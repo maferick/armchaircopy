@@ -1,0 +1,29 @@
+[package]
+name = "with-shackpatch"
+version = "0.6.2"
+description = "Tests Armchair Copy against ShackPatch itself, inside one PC and without a window"
+license = "MIT"
+edition = "2024"
+publish = false
+
+[dependencies]
+armchaircopy = { path = "../.." }
+# What ShackPatch's own source needs. The same as in its Cargo.toml, without the window.
+anyhow = "1.0.105"
+audio_thread_priority = { version = "0.35", default-features = false }
+cpal = { version = "0.18.2", features = ["realtime"] }
+ctrlc = "3.5.4"
+hound = "3.5.1"
+if-addrs = "0.16.0"
+rtrb = "0.4.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.10.9"
+shackpatch = { git = "https://github.com/maferick/shackpatch", tag = "v0.6.2" }
+windows = { version = "0.62", features = ["Win32_NetworkManagement_WindowsFirewall", "Win32_Networking_WinHttp", "Win32_Networking_WinSock", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging", "Win32_System_Console", "Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Threading", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints"] }
+windows-core = "0.62"
+zeroize = "1"
+png = "0.18"
+
+[build-dependencies]
+serde_json = "1.0.157"

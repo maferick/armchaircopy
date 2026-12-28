@@ -1,0 +1,152 @@
+//! Hamlib with its own pretend radio. No serial port is opened. Without Hamlib in this folder there is
+//! nothing to test with, and the tests say so.
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use armchaircopy::config::Config;
+use armchaircopy::engine::{Engine, Options};
+use armchaircopy::radio::guard::{LONGEST, Work};
+use armchaircopy::radio::{KeyBy, PRETEND, RadioMode, RadioSettings, Split, hamlib};
+
+const EXE: &str = env!("CARGO_BIN_EXE_armchaircopy");
+
+fn rigctld() -> Option<PathBuf> {
+    let found = hamlib::find(Path::new(env!("CARGO_MANIFEST_DIR")));
+    if found.is_none() {
+        println!("NOT TESTED: Hamlib is not in this folder.");
+    }
+    found
+}
+
+fn pretend() -> RadioSettings {
+    RadioSettings { model: PRETEND, key_by: KeyBy::Command, ..RadioSettings::default() }
+}
+
+fn wait_for(lines: &mut impl Iterator<Item = String>, wanted: &str) -> Instant {
+    let line = lines.find(|l| l.starts_with(wanted));
+    assert!(line.is_some(), "the guard ended without \"{wanted}\"");
+    Instant::now()
+}
+
+#[test]
+fn the_guard_ends_every_transmission() {
+    let Some(rigctld) = rigctld() else { return };
+    let work = serde_json::to_string(&Work { settings: pretend(), rigctld }).unwrap();
+    let start = || Command::new(EXE).args(["--radio-guard", &work]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+
+    let mut guard = start();
+    let mut to = guard.stdin.take().unwrap();
+    let mut lines = BufReader::new(guard.stdout.take().unwrap()).lines().map_while(Result::ok);
+    wait_for(&mut lines, "good");
+    // The first thing that it does is to make sure.
+    wait_for(&mut lines, "receiving");
+    writeln!(to, "transmit 300 1300 0").unwrap();
+    let asked = Instant::now();
+    let on = wait_for(&mut lines, "transmitting") - asked;
+    let off = wait_for(&mut lines, "receiving") - asked;
+    println!("asked for 300 to 1300 ms, got {on:.0?} to {off:.0?}");
+    assert!(on.as_millis().abs_diff(300) < 100 && off.as_millis().abs_diff(1300) < 200);
+    // Stopped halfway.
+    writeln!(to, "transmit 0 9000 0").unwrap();
+    wait_for(&mut lines, "transmitting");
+    writeln!(to, "receive").unwrap();
+    let asked = Instant::now();
+    assert!(wait_for(&mut lines, "receiving") - asked < Duration::from_millis(300));
+    // Nobody gets more than the longest time.
+    writeln!(to, "transmit 0 100000 0").unwrap();
+    let on = wait_for(&mut lines, "transmitting");
+    let lasted = wait_for(&mut lines, "receiving") - on;
+    assert!(lasted < LONGEST + Duration::from_millis(300), "{lasted:?}");
+    // The program is gone, in the middle of a message.
+    writeln!(to, "transmit 0 9000 0").unwrap();
+    wait_for(&mut lines, "transmitting");
+    let gone = Instant::now();
+    drop(to);
+    let off = wait_for(&mut lines, "receiving") - gone;
+    println!("after the program was gone, the radio received again within {off:.0?}");
+    assert!(off < Duration::from_millis(500) && guard.wait().unwrap().success());
+}
+
+/// The radio goes up for the time of a message, and always comes back.
+#[test]
+fn a_message_with_split() {
+    let Some(rigctld) = rigctld() else { return };
+    for split in [Split::Fake, Split::Radio] {
+        let settings = RadioSettings { split, mode: RadioMode::Usb, ..pretend() };
+        let work = serde_json::to_string(&Work { settings, rigctld: rigctld.clone() }).unwrap();
+        let mut guard = Command::new(EXE).args(["--radio-guard", &work]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let mut to = guard.stdin.take().unwrap();
+        let mut lines = BufReader::new(guard.stdout.take().unwrap()).lines().map_while(Result::ok);
+        writeln!(to, "tune 14074000").unwrap();
+        wait_for(&mut lines, "frequency 14074000");
+        for shift in [500, -1000] {
+            writeln!(to, "transmit 0 400 {shift}").unwrap();
+            wait_for(&mut lines, &format!("moved {}", 14_074_000 + shift));
+            wait_for(&mut lines, "transmitting");
+            wait_for(&mut lines, "receiving");
+            let next = lines.find(|l| l.starts_with("frequency") || l.starts_with("trouble")).unwrap();
+            assert_eq!(next, "frequency 14074000", "{split:?}");
+        }
+        // The program is gone halfway. The radio comes back too.
+        writeln!(to, "transmit 0 9000 500").unwrap();
+        wait_for(&mut lines, "transmitting");
+        drop(to);
+        wait_for(&mut lines, "receiving");
+        assert!(guard.wait().unwrap().success());
+    }
+}
+
+#[test]
+fn the_band_goes_both_ways() {
+    let Some(rigctld) = rigctld() else { return };
+    let all = hamlib::models(&rigctld).unwrap();
+    assert!(all.len() > 250 && all.iter().any(|m| m.name == "Icom IC-7300"), "{}", all.len());
+
+    let folder = std::env::temp_dir().join(format!("armchaircopy-radio-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    // The engine looks for Hamlib next to its settings.
+    let bin = folder.join("hamlib").join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    for f in std::fs::read_dir(rigctld.parent().unwrap()).unwrap().flatten() {
+        std::fs::copy(f.path(), bin.join(f.file_name())).unwrap();
+    }
+    let path = folder.join("armchaircopy.json");
+    Config { radio: pretend(), band: "40m".into(), ..Config::default() }.save(&path).unwrap();
+    let engine = Engine::new(Options { config: path, test: true, test_port: 47_000, exe: Some(EXE.into()), spot_server: None });
+    engine.run();
+    let until = |what: &str, done: &dyn Fn() -> bool| {
+        let start = Instant::now();
+        while !done() {
+            assert!(start.elapsed() < Duration::from_secs(15), "waited too long for {what}: {:?}", engine.radio().unwrap().view());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    // The pretend radio starts on 145 MHz, and the program follows it.
+    until("the first frequency", &|| engine.config().band == "2m");
+    engine.choose_frequency(14_074_000);
+    until("the band that was chosen", &|| engine.radio().unwrap().view().frequency == Some(14_074_000));
+    assert_eq!(engine.config().band, "20m");
+    engine.radio().unwrap().tune(21_074_000).unwrap();
+    until("the program to follow the knob", &|| engine.config().band == "15m");
+    assert!(engine.radio().unwrap().view().trouble.is_none() && !engine.lock().switch.is_on());
+    engine.shut_down();
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+/// A radio that is off, or has another cable. Hamlib's own network radio stands in for it, with nobody there.
+#[test]
+fn a_radio_that_does_not_answer_is_told() {
+    let Some(rigctld) = rigctld() else { return };
+    let settings = RadioSettings { model: 2, port: "127.0.0.1:9".into(), ..pretend() };
+    let work = serde_json::to_string(&Work { settings, rigctld }).unwrap();
+    let mut guard = Command::new(EXE).args(["--radio-guard", &work]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut lines = BufReader::new(guard.stdout.take().unwrap()).lines().map_while(Result::ok);
+    let line = lines.next().unwrap();
+    println!("{line}");
+    assert!(line.starts_with("trouble No link to the radio: "));
+    drop(guard.stdin.take());
+    assert!(guard.wait().unwrap().success());
+}

@@ -1,0 +1,994 @@
+//! Makes everything run: the source of sound, the decoder, the clock check and the sending, each on a
+//! thread of its own. The window only looks at the [`Station`] and tells the engine what the user did.
+//!
+//! Other programs on the network can ask for things too. Nothing that they ask can switch sending on.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result};
+
+use crate::clock::{TIME_SERVER, ask_server, search};
+use crate::config::{Config, Keep, SendTo, SourceKind, Texts};
+use crate::contact::Heard;
+use crate::country::{self, Countries};
+use crate::decoder::{Ask, Decoder, Depth, RATE, best};
+use crate::log::Log;
+use crate::message::{Message, is_call, is_locator};
+use crate::mode::Mode;
+use crate::network::{self, HEARTBEAT, Line, Link, Out, Request, Status};
+use crate::radio::{Keyed, Radio, RadioSettings, hamlib};
+use crate::recorder::Recorder;
+use crate::sending::{Files, Output, Pretend};
+use crate::sound::device::Recording;
+use crate::sound::play::Playback;
+use crate::sound::shackpatch::{self, Listening, Net, Saved, Setup, ToShackPatch};
+use crate::sound::wav::{self, WavFiles};
+use crate::sound::{Running, Said, Source, ToRate, start};
+use crate::spots::{Receiver as Hearer, SERVER, Spots};
+use crate::station::{Event, Station, four};
+use crate::time::{Ms, clock, date, now};
+use crate::worked;
+
+/// Half of a message can be enough, less is not.
+const ENOUGH: f32 = 0.5;
+/// So many periods with sound but without a message, and the clock may be off.
+const EMPTY: u32 = 4;
+/// Quieter than this there is no radio connected, or it is off.
+pub const SILENT_DB: f32 = -75.0;
+
+/// The settings are saved when they did not change for so long.
+const SAVE_AFTER: Duration = Duration::from_millis(400);
+
+enum Job {
+    Decode { turn: u64, period: Ms, mode: Mode, sound: Vec<f32> },
+    /// The user wants the last period decoded once more, as well as it can be done.
+    Again,
+    /// Nothing is decoded: perhaps the clock is off.
+    Search { turn: u64, recorder: Box<Recorder> },
+}
+
+/// Something to report to PSK Reporter: the period, the mode, the dial and the stations.
+type Spotted = (Ms, Mode, u64, Vec<Heard>);
+
+/// A file on the internet that the user can ask for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fetch {
+    Countries,
+    Lotw,
+}
+
+impl Fetch {
+    pub fn url(self) -> &'static str {
+        match self {
+            Fetch::Countries => "https://www.country-files.com/cty/cty.dat",
+            Fetch::Lotw => worked::LOTW_URL,
+        }
+    }
+}
+
+pub struct Options {
+    /// The settings file. The log and the recordings go next to it.
+    pub config: PathBuf,
+    /// Test run: never leaves this PC.
+    pub test: bool,
+    /// Where ShackPatch is in a test run.
+    pub test_port: u16,
+    /// This program, for the guard of the radio. None: the running one.
+    pub exe: Option<PathBuf>,
+    /// For a test: a pretend PSK Reporter on this PC. Without it, a test run reports nothing.
+    pub spot_server: Option<String>,
+}
+
+pub struct Engine {
+    pub station: Mutex<Station>,
+    config: Mutex<Config>,
+    path: PathBuf,
+    test: bool,
+    running: Mutex<Option<Running>>,
+    /// The ShackPatch station, while something needs it.
+    shackpatch: Mutex<Option<(Arc<shackpatch::Station>, Running)>>,
+    /// For tests, where the port of ShackPatch is another one.
+    net: Net,
+    /// The radio, if the settings have one, and what it was started with.
+    radio: Mutex<Option<(Arc<Radio>, RadioSettings)>>,
+    exe: Option<PathBuf>,
+    jobs: OnceLock<SyncSender<Job>>,
+    /// Counts the sources, so that what an old one still had to say is not taken for the new one.
+    turn: AtomicU64,
+    empty: AtomicU64,
+    ask_time_now: AtomicBool,
+    stop: AtomicBool,
+    /// The user listens. Off, the sound device is free.
+    listening: AtomicBool,
+    decoding: AtomicBool,
+    /// When the frequency or the mode last changed. What was heard before that belongs to the old one.
+    moved: AtomicI64,
+    /// The radio was not heard of yet.
+    first_word: AtomicBool,
+    dirty: Mutex<Option<Instant>>,
+    /// The sound of the last period, to decode once more.
+    last: Mutex<Option<(Ms, Mode, Vec<f32>)>>,
+    opened: Mutex<Option<PathBuf>>,
+    spot_server: Option<String>,
+    /// Another program asked something, so the window can draw attention. And to close it.
+    pub attention: AtomicBool,
+    pub front: AtomicBool,
+    pub close: AtomicBool,
+    /// Called when there is something new to show.
+    pub on_change: OnceLock<Box<dyn Fn() + Send + Sync>>,
+}
+
+pub fn log_path(config: &Path) -> PathBuf {
+    config.with_file_name("armchaircopy-log.adi")
+}
+
+fn output(c: &Config, path: &Path, station: Option<Arc<shackpatch::Station>>, radio: Option<Arc<Radio>>) -> Box<dyn Output> {
+    match c.send_to {
+        // Only the sound on this PC switches the radio on this PC. With ShackPatch, its own switch decides.
+        SendTo::Device if !c.play_device.is_empty() => {
+            let inner = Box::new(Playback::new(&c.play_device, c.play_side));
+            match radio {
+                Some(radio) => Box::new(Keyed::new(inner, radio)),
+                None => inner,
+            }
+        }
+        SendTo::Device => Box::new(Pretend::default()),
+        SendTo::ShackPatch if let Some(s) = station => Box::new(ToShackPatch(s)),
+        SendTo::ShackPatch | SendTo::Pretend => Box::new(Pretend::default()),
+        SendTo::Files => Box::new(Files { folder: path.with_file_name("sent"), mode: c.mode }),
+    }
+}
+
+impl Engine {
+    /// Everything in its place, but nothing runs yet.
+    pub fn new(o: Options) -> Arc<Engine> {
+        let (config, mut note) = Config::load(&o.config);
+        let log = Log::open(&log_path(&o.config)).unwrap_or_else(|e| {
+            note = Some(format!("{e:#}."));
+            Log::in_memory(vec![])
+        });
+        let mut station = Station::new(&config, log, output(&config, &o.config, None, None));
+        station.note = note.map(|n| (now(), n));
+        let folder = o.config.parent().unwrap_or(Path::new("."));
+        if let Some(c) = std::fs::read(folder.join(country::FILE)).ok().and_then(|b| Countries::read(&String::from_utf8_lossy(&b)).ok()) {
+            station.countries = Arc::new(c);
+            station.compare_again();
+        }
+        station.lotw = worked::load_lotw(folder);
+        Arc::new(Engine {
+            station: Mutex::new(station),
+            config: Mutex::new(config),
+            path: o.config,
+            net: if o.test { Net::inside(o.test_port) } else { Net::HOME },
+            test: o.test,
+            radio: Mutex::default(),
+            exe: o.exe,
+            running: Mutex::default(),
+            shackpatch: Mutex::default(),
+            jobs: OnceLock::new(),
+            turn: AtomicU64::new(0),
+            empty: AtomicU64::new(0),
+            ask_time_now: AtomicBool::new(true),
+            stop: AtomicBool::new(false),
+            listening: AtomicBool::new(true),
+            decoding: AtomicBool::new(false),
+            moved: AtomicI64::new(0),
+            first_word: AtomicBool::new(true),
+            dirty: Mutex::default(),
+            last: Mutex::default(),
+            opened: Mutex::default(),
+            spot_server: o.spot_server.or_else(|| (!o.test).then(|| SERVER.into())),
+            attention: AtomicBool::new(false),
+            front: AtomicBool::new(false),
+            close: AtomicBool::new(false),
+            on_change: OnceLock::new(),
+        })
+    }
+
+    pub fn run(self: &Arc<Self>) {
+        let (tx, jobs) = sync_channel(2);
+        let _ = self.jobs.set(tx);
+        let me = self.clone();
+        std::thread::spawn(move || me.decode(jobs));
+        let me = self.clone();
+        std::thread::spawn(move || me.keep_time());
+        let (tx, spotted) = channel();
+        let me = self.clone();
+        std::thread::spawn(move || me.tell(&tx));
+        let me = self.clone();
+        std::thread::spawn(move || me.report(&spotted));
+        if !self.test {
+            let me = self.clone();
+            std::thread::spawn(move || me.ask_the_time());
+        }
+        self.keep_links(true);
+        self.listening.store(self.config().listen_at_start, Relaxed);
+        self.start_source();
+    }
+
+    /// Ends all threads. Sending is off at once.
+    pub fn shut_down(&self) {
+        self.stop.store(true, Relaxed);
+        self.lock().set_sending(false, now());
+        *self.running.lock().unwrap() = None;
+        self.save_station();
+        self.save(true);
+        // It gets a moment to say goodbye.
+        let station = self.shackpatch.lock().unwrap().take();
+        if let Some((_, running)) = station {
+            running.end();
+        }
+        *self.radio.lock().unwrap() = None;
+    }
+
+    pub fn lock(&self) -> MutexGuard<'_, Station> {
+        self.station.lock().unwrap()
+    }
+
+    pub fn config(&self) -> Config {
+        self.config.lock().unwrap().clone()
+    }
+
+    /// For pictures: other settings, without saving them or doing anything with them.
+    pub fn pretend(&self, c: Config) {
+        *self.config.lock().unwrap() = c;
+    }
+
+    pub fn shackpatch(&self) -> Option<Arc<shackpatch::Station>> {
+        self.shackpatch.lock().unwrap().as_ref().map(|(s, _)| s.clone())
+    }
+
+    pub fn radio(&self) -> Option<Arc<Radio>> {
+        self.radio.lock().unwrap().as_ref().map(|(r, _)| r.clone())
+    }
+
+    /// Where Hamlib is, if the user put it next to the program.
+    pub fn hamlib(&self) -> Option<PathBuf> {
+        hamlib::find(self.path.parent()?)
+    }
+
+    /// The links to other things that the settings ask for: the ShackPatch station and the radio. A new link
+    /// means a new way out for what is sent, and that switches sending off.
+    fn keep_links(self: &Arc<Self>, new_output: bool) {
+        let radio = self.keep_radio();
+        let shackpatch = self.keep_shackpatch(new_output);
+        if radio || shackpatch || new_output {
+            let c = self.config();
+            let output = output(&c, &self.path, self.shackpatch(), self.radio());
+            self.lock().new_output(output);
+        }
+    }
+
+    fn keep_radio(self: &Arc<Self>) -> bool {
+        let wanted = Some(self.config().radio).filter(RadioSettings::complete);
+        let was = self.radio.lock().unwrap().take();
+        if was.as_ref().map(|(_, s)| s) == wanted.as_ref() {
+            *self.radio.lock().unwrap() = was;
+            return false;
+        }
+        if was.is_some() {
+            // It lets go of the radio before a new one takes the same port. Whatever sends through it goes first.
+            self.lock().new_output(Box::new(Pretend::default()));
+            drop(was);
+        }
+        let Some(settings) = wanted else { return true };
+        let me = Arc::downgrade(self);
+        let changed = Arc::new(move || {
+            if let Some(me) = me.upgrade() {
+                me.changed();
+            }
+        });
+        let start = || {
+            let exe = self.exe.clone().map_or_else(std::env::current_exe, Ok)?;
+            Radio::start(&settings, exe, self.hamlib().context("Hamlib is not next to this program")?, changed)
+        };
+        match start() {
+            Ok(r) => *self.radio.lock().unwrap() = Some((Arc::new(r), settings)),
+            Err(e) => self.lock().say(now(), format!("No link to the radio: {e:#}.")),
+        }
+        true
+    }
+
+    /// Another frequency, for the radio too if there is one.
+    pub fn choose_frequency(self: &Arc<Self>, hz: u64) {
+        self.change(|c| c.set_dial(hz));
+        self.move_the_radio();
+    }
+
+    /// Another mode, at its own place on the same band.
+    pub fn choose_mode(self: &Arc<Self>, mode: Mode) {
+        if self.config().mode != mode {
+            self.change(|c| c.set_mode(mode));
+            self.move_the_radio();
+        }
+    }
+
+    fn move_the_radio(&self) {
+        let c = self.config();
+        if let Some(Err(e)) = self.radio().map(|r| r.tune(c.for_radio(c.dial))) {
+            self.lock().say(now(), format!("{e:#}."));
+        }
+    }
+
+    /// The user turned the knob: the log has to say what the radio is on.
+    fn follow_the_radio(self: &Arc<Self>) {
+        let Some(hz) = self.radio().and_then(|r| r.view().frequency) else { return };
+        let c = self.config();
+        if self.first_word.swap(false, Relaxed) && c.radio_goes_back {
+            self.move_the_radio();
+        } else if hz != c.for_radio(c.dial) {
+            self.change(|c| c.set_dial(c.from_radio(hz)));
+        }
+    }
+
+    /// Joins the ShackPatch station if the settings need it, for listening or for sending, and leaves the
+    /// network if not. The network is used for nothing else.
+    fn keep_shackpatch(&self, new_output: bool) -> bool {
+        let c = self.config();
+        let needed = c.source == SourceKind::ShackPatch || c.send_to == SendTo::ShackPatch;
+        let mut now = self.shackpatch.lock().unwrap();
+        let was = now.is_some();
+        if needed && !was {
+            let setup = Setup {
+                id: c.id.clone(),
+                name: format!("Armchair Copy on {}", std::env::var("COMPUTERNAME").unwrap_or_else(|_| "this PC".into())),
+                member: c.station.as_ref().and_then(Saved::open),
+                line: c.line.clone(),
+                send_to: c.send_pc.clone().filter(|_| c.send_to == SendTo::ShackPatch),
+            };
+            let station = shackpatch::Station::new(setup, self.net);
+            let running = station.start();
+            *now = Some((station, running));
+        } else if !needed && let Some((_, running)) = now.take() {
+            running.end();
+        }
+        let station = now.as_ref().map(|(s, _)| s.clone());
+        drop(now);
+        if (new_output || was != needed)
+            && let Some(s) = &station
+        {
+            s.send_to(c.send_pc.clone().filter(|_| c.send_to == SendTo::ShackPatch));
+        }
+        was != needed
+    }
+
+    fn changed(&self) {
+        if let Some(f) = self.on_change.get() {
+            f();
+        }
+    }
+
+    /// Changes the settings, saves them, and does what follows from it.
+    pub fn change(self: &Arc<Self>, f: impl FnOnce(&mut Config)) {
+        let (old, new) = {
+            let mut c = self.config.lock().unwrap();
+            let old = c.clone();
+            f(&mut c);
+            (old, c.clone())
+        };
+        if old == new {
+            return;
+        }
+        *self.dirty.lock().unwrap() = Some(Instant::now());
+        if (old.dial, old.mode) != (new.dial, new.mode) {
+            self.moved.store(now(), Relaxed);
+        }
+        self.lock().follow(&new);
+        let way_out = |c: &Config| (c.send_to, c.send_pc.clone(), c.play_device.clone(), c.play_side, (c.send_to == SendTo::Files).then_some(c.mode));
+        self.keep_links(way_out(&old) != way_out(&new));
+        if new.source == SourceKind::ShackPatch && old.source == new.source {
+            if old.line != new.line
+                && let Some(s) = self.shackpatch()
+            {
+                s.take(new.line.clone());
+            }
+        } else if (old.source, &old.device, old.side) != (new.source, &new.device, new.side) {
+            self.start_source();
+        }
+        self.changed();
+    }
+
+    /// Listens to what the settings say.
+    pub fn start_source(self: &Arc<Self>) {
+        let c = self.config();
+        let source: Option<Box<dyn Source>> = match c.source {
+            _ if !self.listening.load(Relaxed) => None,
+            SourceKind::None => None,
+            SourceKind::Device if c.device.is_empty() => None,
+            SourceKind::Device => Some(Box::new(Recording { name: c.device.clone(), side: c.side })),
+            SourceKind::ShackPatch => self.shackpatch().map(|s| Box::new(Listening(s)) as Box<dyn Source>),
+        };
+        self.listen_to(source, false);
+    }
+
+    pub fn is_listening(&self) -> bool {
+        self.listening.load(Relaxed)
+    }
+
+    /// Listens, or lets go of the sound. Without listening nothing goes out either.
+    pub fn listen(self: &Arc<Self>, on: bool) {
+        self.listening.store(on, Relaxed);
+        if !on {
+            let mut s = self.lock();
+            s.stop(now());
+            s.set_sending(false, now());
+        }
+        self.start_source();
+    }
+
+    /// Plays recordings through the program instead of the live sound.
+    pub fn play(self: &Arc<Self>, paths: Vec<PathBuf>) {
+        *self.opened.lock().unwrap() = paths.last().cloned();
+        let mode = self.config().mode;
+        self.listen_to(Some(Box::new(WavFiles { paths, mode })), true);
+    }
+
+    /// The recordings in the folder after the one that was opened last.
+    pub fn after_the_last(&self) -> Vec<PathBuf> {
+        self.opened.lock().unwrap().as_deref().map(wav::after).unwrap_or_default()
+    }
+
+    /// Where recordings are kept.
+    pub fn recordings(&self) -> PathBuf {
+        let c = self.config();
+        if c.recordings.is_empty() { self.path.with_file_name("recordings") } else { c.recordings.into() }
+    }
+
+    /// The folder with the settings and the log.
+    pub fn folder(&self) -> PathBuf {
+        self.path.parent().unwrap_or(Path::new(".")).into()
+    }
+
+    /// Decodes the last period once more, as well as it can be done.
+    pub fn decode_again(&self) {
+        if let Some(jobs) = self.jobs.get() {
+            let _ = jobs.try_send(Job::Again);
+        }
+    }
+
+    /// The text file with every message, for this moment.
+    pub fn texts_path(&self, at: Ms) -> Option<PathBuf> {
+        let (y, m, _) = date(at);
+        let name = match self.config().texts {
+            Texts::Off => return None,
+            Texts::One => "armchaircopy-messages.txt".into(),
+            Texts::Yearly => format!("armchaircopy-messages-{y}.txt"),
+            Texts::Monthly => format!("armchaircopy-messages-{y}-{m:02}.txt"),
+        };
+        Some(self.path.with_file_name(name))
+    }
+
+    /// Fetches a file from the internet, because the user asked for it.
+    pub fn fetch(self: &Arc<Self>, what: Fetch, url: String) {
+        let me = self.clone();
+        std::thread::spawn(move || {
+            let text = me.fetch_now(what, &url).unwrap_or_else(|e| format!("Not fetched: {e:#}."));
+            me.lock().say(now(), text);
+            me.changed();
+        });
+    }
+
+    fn fetch_now(&self, what: Fetch, url: &str) -> Result<String> {
+        let part = self.path.with_file_name("armchaircopy-fetching.part");
+        crate::fetch::to_file(url, &part)?;
+        let bytes = std::fs::read(&part)?;
+        let text = String::from_utf8_lossy(&bytes);
+        let (name, said) = match what {
+            Fetch::Countries => {
+                let c = Countries::read(&text)?;
+                let said = format!("The list of countries is new, with {} of them.", c.count);
+                let mut s = self.lock();
+                s.countries = Arc::new(c);
+                s.compare_again();
+                (country::FILE, said)
+            }
+            Fetch::Lotw => {
+                let all = worked::read_lotw(&text);
+                anyhow::ensure!(all.len() > 1000 || self.test, "that is not a list of call signs");
+                let said = format!("{} stations use the Logbook of the World.", all.len());
+                let mut s = self.lock();
+                s.lotw = all;
+                s.compare_again();
+                (worked::LOTW_FILE, said)
+            }
+        };
+        std::fs::rename(&part, self.path.with_file_name(name)).context("the file cannot be kept")?;
+        Ok(said)
+    }
+
+    /// Takes a source that is not in the settings, for measuring.
+    pub fn listen_live(self: &Arc<Self>, source: Box<dyn Source>) {
+        self.listen_to(Some(source), false);
+    }
+
+    fn listen_to(self: &Arc<Self>, source: Option<Box<dyn Source>>, recording: bool) {
+        *self.running.lock().unwrap() = None;
+        let turn = self.turn.fetch_add(1, Relaxed) + 1;
+        self.empty.store(0, Relaxed);
+        self.lock().new_source(recording);
+        if let Some(source) = source {
+            let (tx, rx) = sync_channel(64);
+            let me = self.clone();
+            std::thread::spawn(move || me.hear(rx, turn));
+            *self.running.lock().unwrap() = Some(start(source, tx));
+        }
+        self.changed();
+    }
+
+    fn is_now(&self, turn: u64) -> bool {
+        self.turn.load(Relaxed) == turn && !self.stop.load(Relaxed)
+    }
+
+    /// Takes the sound of one source: draws it, keeps it, and cuts it into periods.
+    fn hear(self: Arc<Self>, sound: Receiver<Said>, turn: u64) {
+        let mut rate: Option<ToRate> = None;
+        let mut recorder = Recorder::default();
+        let mut next: Option<Ms> = None;
+        let mut loudest = 0f32;
+        let mut heard_ms = 0;
+        for said in sound {
+            if !self.is_now(turn) {
+                return;
+            }
+            match said {
+                Said::Trouble(why) => {
+                    let mut s = self.lock();
+                    s.level_db = None;
+                    s.trouble = Some(why);
+                }
+                Said::End => {
+                    // Perhaps another recording follows.
+                    recorder.clear();
+                    (rate, next) = (None, None);
+                }
+                Said::Sound { samples, rate: from, end } => {
+                    loudest = samples.iter().fold(loudest, |m, s| m.max(s.abs()));
+                    heard_ms += samples.len() as Ms * 1000 / from as Ms;
+                    let to_rate = match &mut rate {
+                        Some(r) if r.from() == from => r,
+                        r => r.insert(ToRate::new(from)),
+                    };
+                    let samples = to_rate.convert(samples);
+                    recorder.push(&samples, end as f64);
+                    let mut s = self.lock();
+                    s.trouble = None;
+                    s.waterfall.push(&samples, end);
+                    if heard_ms >= 500 {
+                        s.level_db = Some(20.0 * loudest.max(1e-6).log10());
+                        (loudest, heard_ms) = (0.0, 0);
+                    }
+                    drop(s);
+                    self.cut(&recorder, &mut next, turn);
+                }
+            }
+            self.changed();
+        }
+    }
+
+    /// Gives the decoder a period when it is over.
+    fn cut(&self, recorder: &Recorder, next: &mut Option<Ms>, turn: u64) {
+        let Some(end) = recorder.end() else { return };
+        let mode = self.config.lock().unwrap().mode;
+        let (length, current) = (mode.period_ms(), mode.period_of(end));
+        // At the start, or after somebody set the clock or chose another mode.
+        let fits = |n: &Ms| mode.period_of(*n) == *n && ((0..=length).contains(&(current - n)) || *n == current + length);
+        let period = *next.insert(next.filter(fits).unwrap_or(current));
+        if end < period + mode.decode_at() {
+            return;
+        }
+        *next = Some(period + length);
+        let cut = recorder.cut(period, mode.samples());
+        let Some(jobs) = self.jobs.get() else { return };
+        if cut.there < ENOUGH {
+            return;
+        }
+        let _ = jobs.send(Job::Decode { turn, period, mode, sound: cut.samples });
+        if self.empty.load(Relaxed) >= EMPTY as u64 {
+            self.empty.store(0, Relaxed);
+            let recorder = Box::new(recorder.clone());
+            let _ = jobs.send(Job::Search { turn, recorder });
+        }
+    }
+
+    fn ask(&self, mode: Mode, depth: Depth) -> Ask {
+        // One after the other: the window holds the station while it asks for the settings.
+        let c = self.config();
+        let them = self.lock().sequence.with().map(|w| w.call.clone());
+        let usual = Ask::default();
+        Ask { mode, depth, to_hz: usual.to_hz.max(c.fall.to_hz), me: c.call.clone(), them, ..usual }
+    }
+
+    fn decode(self: Arc<Self>, jobs: Receiver<Job>) {
+        let mut decoder: Box<dyn Decoder> = best();
+        for job in jobs {
+            if self.stop.load(Relaxed) {
+                return;
+            }
+            self.decoding.store(true, Relaxed);
+            match job {
+                Job::Decode { turn, period, mode, sound } if self.is_now(turn) => {
+                    let depth = self.config.lock().unwrap().depth;
+                    let heard: Vec<Heard> = decoder.decode(&sound, &self.ask(mode, depth)).into_iter().map(Heard::new).collect();
+                    let loudest = sound.iter().fold(0f32, |m, s| m.max(s.abs()));
+                    let sound_but_nothing = heard.is_empty() && 20.0 * loudest.max(1e-6).log10() > SILENT_DB;
+                    let mut s = self.lock();
+                    // Somebody may have chosen another mode meanwhile.
+                    if self.is_now(turn) && s.set.mode == mode {
+                        let live = !s.recording;
+                        if sound_but_nothing && live {
+                            self.empty.fetch_add(1, Relaxed);
+                        } else {
+                            self.empty.store(0, Relaxed);
+                        }
+                        let keep = match s.set.keep {
+                            Keep::Nothing => false,
+                            Keep::Decoded => !heard.is_empty(),
+                            Keep::All => true,
+                        };
+                        s.heard(period, heard, now());
+                        drop(s);
+                        if keep
+                            && live
+                            && let Err(e) = wav::write(&self.recordings(), period, &sound, RATE)
+                        {
+                            self.lock().say(now(), format!("The recording is not kept: {e:#}."));
+                        }
+                        *self.last.lock().unwrap() = Some((period, mode, sound));
+                    }
+                }
+                Job::Again => {
+                    let last = self.last.lock().unwrap().clone();
+                    let (text, period) = match last {
+                        None => ("There is no period to decode again yet.".to_string(), None),
+                        Some((period, mode, sound)) => {
+                            let heard: Vec<Heard> = decoder.decode(&sound, &self.ask(mode, Depth::Deep)).into_iter().map(Heard::new).collect();
+                            let n = self.lock().heard_again(period, heard);
+                            (format!("Decoded once more: {n} new."), Some(period))
+                        }
+                    };
+                    let _ = period;
+                    self.lock().say(now(), text);
+                }
+                Job::Search { turn, recorder } if self.is_now(turn) => {
+                    let mode = self.config.lock().unwrap().mode;
+                    let found = search(&recorder, decoder.as_mut(), &self.ask(mode, Depth::Normal));
+                    self.lock().clock.search_says(found);
+                }
+                _ => {}
+            }
+            self.decoding.store(false, Relaxed);
+            self.changed();
+        }
+    }
+
+    /// How things are, for other programs.
+    fn status(&self) -> Status {
+        let decoding = self.decoding.load(Relaxed);
+        let s = self.lock();
+        let c = &s.set;
+        let with = s.sequence.with();
+        Status {
+            dial: c.dial,
+            mode: c.mode,
+            dx_call: with.map(|w| w.call.clone()).unwrap_or_default(),
+            dx_grid: with.and_then(|w| w.grid.clone()).unwrap_or_default(),
+            report: s.report_now().unwrap_or_default(),
+            sending: s.switch.is_on(),
+            on_air: s.on_air.is_some(),
+            decoding,
+            listen_hz: c.listen_hz as u32,
+            send_hz: c.send_hz as u32,
+            call: c.call.clone(),
+            grid: c.here().into(),
+            left_alone: false,
+            special: c.rules.contest.into(),
+            configuration: c.name.clone(),
+            message: s.on_air.as_ref().map(|a| a.what.clone()).or_else(|| s.sequence.text()).unwrap_or_default(),
+        }
+    }
+
+    /// Tells the network, the text file and the reports what happened, and does what other programs ask.
+    fn tell(self: Arc<Self>, spotted: &Sender<Spotted>) {
+        let mut link: Option<Link> = None;
+        let mut opened = None;
+        let (mut beat, mut said) = (Instant::now(), None);
+        while !self.stop.load(Relaxed) {
+            std::thread::sleep(Duration::from_millis(100));
+            let t = self.config().telling;
+            let wanted = t.on.then(|| (t.host.clone(), t.port, t.hops, t.name.clone()));
+            if opened != wanted {
+                if let Some(l) = link.take() {
+                    l.say(&Out::Close);
+                }
+                if let Some((host, port, hops, name)) = &wanted {
+                    match Link::open(host, *port, *hops, name, self.test) {
+                        Ok(l) => {
+                            l.say(&Out::Heartbeat);
+                            (link, beat, said) = (Some(l), Instant::now(), None);
+                        }
+                        Err(e) => self.lock().say(now(), format!("Other programs hear nothing: {e:#}.")),
+                    }
+                }
+                opened = wanted;
+            }
+            let events = std::mem::take(&mut self.lock().events);
+            for e in &events {
+                if let Err(e) = self.on_event(e, link.as_ref(), spotted) {
+                    self.lock().say(now(), format!("{e:#}."));
+                }
+            }
+            let Some(l) = &mut link else { continue };
+            for r in l.asked() {
+                if t.accept {
+                    if self.on_request(r, l) {
+                        self.attention.store(t.blink, Relaxed);
+                        self.front.store(t.front, Relaxed);
+                    }
+                    self.changed();
+                }
+            }
+            let status = self.status();
+            if beat.elapsed() >= HEARTBEAT {
+                beat = Instant::now();
+                l.say(&Out::Heartbeat);
+                said = None;
+            }
+            if said.as_ref() != Some(&status) {
+                l.say(&Out::Status(status.clone()));
+                said = Some(status);
+            }
+        }
+        if let Some(l) = link {
+            l.say(&Out::Close);
+        }
+    }
+
+    fn on_event(&self, e: &Event, link: Option<&Link>, spotted: &Sender<Spotted>) -> Result<()> {
+        let c = self.config();
+        let say = |out: Out| link.iter().for_each(|l| l.say(&out));
+        match e {
+            Event::Heard { period, mode, heard, recording } => {
+                for h in heard {
+                    say(Out::Decode(line_of(h, *period, *mode, true, *recording)));
+                }
+                // Only what is certainly true goes on the map: heard just now, on this frequency.
+                let sure = !recording && self.moved.load(Relaxed) <= *period && self.lock().clock_warning(now()).is_none();
+                if sure && c.spots {
+                    let _ = spotted.send((*period, *mode, c.dial, heard.clone()));
+                }
+                if !recording {
+                    let lines = heard.iter().map(|h| text_line(*period, c.dial, "Rx", *mode, h.snr, h.dt, h.hz, &h.text));
+                    self.write_down(*period, lines.collect())?;
+                }
+            }
+            Event::Sent { at, mode, text } => self.write_down(*at, text_line(*at, c.dial, "Tx", *mode, 0.0, 0.0, c.send_hz, text))?,
+            Event::Logged(entry) => {
+                let (call, grid) = (c.call.clone(), c.here().to_string());
+                say(Out::Logged { entry: entry.clone(), call: call.clone(), grid: grid.clone() });
+                say(Out::Adif { entry: entry.clone(), call: call.clone(), grid: grid.clone() });
+                let t = &c.telling;
+                if t.log_on {
+                    network::send_line(&t.log_host, t.log_port, &entry.adif(&call, &grid), self.test).context("the contact did not go to the other log")?;
+                }
+            }
+            Event::Erased => say(Out::Clear),
+        }
+        Ok(())
+    }
+
+    fn write_down(&self, at: Ms, lines: String) -> Result<()> {
+        use std::io::Write;
+        let Some(path) = self.texts_path(at).filter(|_| !lines.is_empty()) else { return Ok(()) };
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&path).with_context(|| format!("cannot write {}", path.display()))?;
+        f.write_all(lines.as_bytes())?;
+        Ok(())
+    }
+
+    /// Does what another program asks. It cannot switch sending on, and it does not count as somebody being
+    /// here. Gives whether the user should look.
+    fn on_request(self: &Arc<Self>, r: Request, link: &Link) -> bool {
+        let t = now();
+        let by_program = |f: &mut dyn FnMut(&mut Station)| {
+            let mut s = self.lock();
+            s.by_hand = false;
+            f(&mut s);
+            s.by_hand = true;
+        };
+        match r {
+            Request::Clear => self.lock().erase(),
+            Request::Reply { time_ms, text, hz } => {
+                let found = {
+                    let s = self.lock();
+                    let line = |h: &&Heard| h.text == text && matches!(h.message, Message::Cq { .. }) && !s.recording;
+                    s.periods.iter().rev().filter(|p| p.at.rem_euclid(86_400_000) == time_ms as Ms).find_map(|p| Some((p.at, p.heard.iter().find(line)?.clone())))
+                };
+                let Some((at, h)) = found else { return false };
+                by_program(&mut |s| s.answer(at, &h, t));
+                self.go_to(hz as f32);
+                return true;
+            }
+            Request::Close => self.close.store(true, Relaxed),
+            Request::Replay => {
+                let lines: Vec<Line> = {
+                    let s = self.lock();
+                    s.periods.iter().flat_map(|p| p.heard.iter().map(|h| line_of(h, p.at, p.mode, false, s.recording))).collect()
+                };
+                lines.into_iter().for_each(|l| link.say(&Out::Decode(l)));
+                link.say(&Out::Status(self.status()));
+            }
+            Request::Halt { later } => {
+                let mut s = self.lock();
+                if later {
+                    // The message of now may finish.
+                    s.finish(t);
+                } else {
+                    s.set_sending(false, t);
+                }
+            }
+            Request::Free { text, send } => {
+                let mut fits = true;
+                if send && !text.trim().is_empty() {
+                    by_program(&mut |s| fits = s.say_once(&text, t));
+                } else {
+                    self.change(|c| {
+                        c.macros.retain(|m| *m != text);
+                        c.macros.insert(0, text.trim().to_uppercase());
+                    });
+                }
+                return fits;
+            }
+            Request::Location(l) if is_locator(l.trim()) => self.change(|c| c.visiting = l.trim().into()),
+            Request::Highlight { call, back: None, front: None } => drop(self.lock().painted.remove(&call)),
+            Request::Highlight { call, back, front } => drop(self.lock().painted.insert(call, [back, front])),
+            Request::HighlightNothing => self.lock().painted.clear(),
+            Request::Configuration(name) => self.change(|c| _ = c.switch_to(&name)),
+            Request::Configure { mode, listen_hz, call, grid, generate } => {
+                if let Some(m) = mode {
+                    self.choose_mode(m);
+                }
+                if let Some(hz) = listen_hz {
+                    self.change(|c| c.listen_hz = (hz as f32).clamp(200.0, 2900.0));
+                }
+                let call = call.trim().to_uppercase();
+                if generate && is_call(&call) {
+                    by_program(&mut |s| s.call(&call, four(&grid), t));
+                }
+                return true;
+            }
+            Request::Location(_) => {}
+        }
+        false
+    }
+
+    /// The place of a station in the waterfall. What this station sends goes there too, unless it has to stay.
+    pub fn go_to(self: &Arc<Self>, hz: f32) {
+        let hz = hz.clamp(crate::config::LOWEST_SEND_HZ, crate::config::HIGHEST_SEND_HZ);
+        self.change(|c| {
+            c.listen_hz = hz;
+            if !c.hold {
+                c.send_hz = hz;
+            }
+        });
+    }
+
+    /// The user answers a station.
+    pub fn answer(self: &Arc<Self>, at: Ms, h: &Heard) {
+        self.go_to(h.hz);
+        let mut s = self.lock();
+        s.answer(at, h, now());
+        if s.set.click_sends && !s.switch.is_on() && !s.recording {
+            s.set_sending(true, now());
+        }
+    }
+
+    /// Sends the reports to PSK Reporter.
+    fn report(self: Arc<Self>, spotted: &Receiver<Spotted>) {
+        let mut spots = Spots::default();
+        spots.quick = self.test;
+        loop {
+            let next = spotted.recv_timeout(Duration::from_secs(1));
+            if self.stop.load(Relaxed) || matches!(next, Err(RecvTimeoutError::Disconnected)) {
+                return;
+            }
+            let c = self.config();
+            let Some(server) = self.spot_server.as_ref().filter(|_| c.spots && is_call(&c.call)) else {
+                spots.clear();
+                continue;
+            };
+            if let Ok((period, mode, dial, heard)) = next {
+                spots.heard(period, mode, dial, &heard, &c.call);
+            }
+            let antenna = c.bands.get(&c.band).map(|b| b.antenna.clone()).unwrap_or_default();
+            let me = Hearer { call: c.call.clone(), grid: c.here().into(), antenna };
+            if let Err(e) = spots.send(now(), &me, server, c.spots_by_tcp) {
+                self.lock().say(now(), format!("{e:#}."));
+            }
+        }
+    }
+
+    /// Sends when it is time, saves what ShackPatch has to say, and notices when the clock is set.
+    fn keep_time(self: Arc<Self>) {
+        let start = (Instant::now(), now());
+        let mut ahead = 0;
+        while !self.stop.load(Relaxed) {
+            std::thread::sleep(Duration::from_millis(50));
+            let t = now();
+            let jumped = t - start.1 - start.0.elapsed().as_millis() as Ms;
+            if (jumped - ahead).abs() > 300 {
+                self.lock().clock.clear();
+                self.ask_time_now.store(true, Relaxed);
+            }
+            ahead = jumped;
+            let was = self.lock().on_air.clone();
+            self.lock().tick(t);
+            if self.lock().on_air != was {
+                self.changed();
+            }
+            self.save_station();
+            self.follow_the_radio();
+            self.save(false);
+        }
+    }
+
+    /// Saves the settings, when the user is ready with them or at once.
+    fn save(&self, at_once: bool) {
+        let mut dirty = self.dirty.lock().unwrap();
+        if dirty.is_some_and(|d| at_once || d.elapsed() > SAVE_AFTER) {
+            *dirty = None;
+            drop(dirty);
+            let c = self.config();
+            if let Err(e) = c.save(&self.path) {
+                self.lock().say(now(), format!("{e:#}."));
+            }
+        }
+    }
+
+    fn save_station(&self) {
+        let Some(m) = self.shackpatch().and_then(|s| s.to_save()) else { return };
+        let saved = m.map(|m| Saved::from(&m)).transpose();
+        let result = saved.and_then(|saved| {
+            let mut c = self.config.lock().unwrap();
+            if saved.is_none() {
+                c.line = None;
+            }
+            c.station = saved;
+            c.save(&self.path)
+        });
+        if let Err(e) = result {
+            self.lock().say(now(), format!("{e:#}."));
+        }
+    }
+
+    fn ask_the_time(self: Arc<Self>) {
+        let mut last: Option<Instant> = None;
+        while !self.stop.load(Relaxed) {
+            std::thread::sleep(Duration::from_millis(500));
+            let due = last.is_none_or(|l| l.elapsed() > Duration::from_secs(30 * 60)) || self.ask_time_now.load(Relaxed);
+            if !due || !self.config().ask_time_server {
+                continue;
+            }
+            self.ask_time_now.store(false, Relaxed);
+            last = Some(Instant::now());
+            if let Ok(fast) = ask_server(TIME_SERVER) {
+                self.lock().clock.server_says(now(), fast);
+                self.changed();
+            }
+        }
+    }
+}
+
+fn line_of(h: &Heard, at: Ms, mode: Mode, new: bool, recording: bool) -> Line {
+    Line { new, at, snr: h.snr.round() as i32, dt: ((h.dt * 10.0).round() / 10.0) as f64, hz: h.hz.round() as u32, mode, text: h.text.clone(), recording }
+}
+
+/// A line of the text file, in the columns that other programs know.
+#[allow(clippy::too_many_arguments)]
+fn text_line(at: Ms, dial: u64, way: &str, mode: Mode, snr: f32, dt: f32, hz: f32, text: &str) -> String {
+    let ((y, m, d), (h, min, s)) = (date(at), clock(at));
+    let (mhz, mode) = (dial as f64 / 1e6, mode.name());
+    format!("{:02}{m:02}{d:02}_{h:02}{min:02}{s:02} {mhz:9.3} {way} {mode:<6} {snr:6.0} {dt:4.1} {hz:4.0} {text}\r\n", y % 100)
+}

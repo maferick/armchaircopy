@@ -160,6 +160,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
+name = "armchaircopy"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cc",
+ "clap",
+ "cpal",
+ "eframe",
+ "egui-phosphor",
+ "hound",
+ "if-addrs",
+ "png",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "shackpatch",
+ "windows",
+]
+
+[[package]]
 name = "arrayvec"
 version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2293,26 +2313,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "own-ft8"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "cc",
- "clap",
- "cpal",
- "eframe",
- "egui-phosphor",
- "hound",
- "if-addrs",
- "png",
- "rustfft",
- "serde",
- "serde_json",
- "shackpatch",
- "windows",
-]
-
-[[package]]
 name = "p256"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3859,6 +3859,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "with-shackpatch"
+version = "0.6.2"
+dependencies = [
+ "anyhow",
+ "armchaircopy",
+ "audio_thread_priority",
+ "cpal",
+ "ctrlc",
+ "hound",
+ "if-addrs",
+ "png",
+ "rtrb",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "shackpatch",
+ "windows",
+ "windows-core",
+ "zeroize",
 ]
 
 [[package]]

@@ -15,11 +15,11 @@ fn main() {
         .compile("ft8_lib");
     println!("cargo:rerun-if-changed=vendor/ft8_lib");
     println!("cargo:rerun-if-changed=src/decoder/stpcpy.h");
-    println!("cargo:rerun-if-changed=own-ft8.manifest");
+    println!("cargo:rerun-if-changed=armchaircopy.manifest");
     let dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
     // The same as in ShackPatch: no folder names in the program, Windows' own libraries first.
-    println!("cargo:rustc-link-arg-bins=/PDBALTPATH:own-ft8.pdb");
+    println!("cargo:rustc-link-arg-bins=/PDBALTPATH:armchaircopy.pdb");
     println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
     println!("cargo:rustc-link-arg-bins=/MANIFEST:EMBED");
-    println!("cargo:rustc-link-arg-bins=/MANIFESTINPUT:{dir}\\own-ft8.manifest");
+    println!("cargo:rustc-link-arg-bins=/MANIFESTINPUT:{dir}\\armchaircopy.manifest");
 }

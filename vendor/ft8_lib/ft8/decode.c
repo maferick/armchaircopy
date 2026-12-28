@@ -513,7 +513,7 @@ static void ft8_decode_multi_symbols(const WF_ELEM_T* wf, int num_bins, int n_sy
     const int n_bits = 3 * n_syms;
     const int n_tones = (1 << n_bits);
 
-    float s2[512]; // own-ft8: was s2[n_tones], which the Microsoft compiler does not know. n_syms is 3 at most.
+    float s2[512]; // armchaircopy: was s2[n_tones], which the Microsoft compiler does not know. n_syms is 3 at most.
 
     for (int j = 0; j < n_tones; ++j)
     {

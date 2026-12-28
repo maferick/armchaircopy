@@ -1,0 +1,755 @@
+//! The window.
+
+mod callers;
+mod contact;
+mod files;
+mod heard;
+mod logbook;
+mod menu;
+pub mod measure;
+mod painter;
+pub mod pictures;
+mod settings;
+mod theme;
+mod waterfall;
+mod welcome;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::mpsc::Receiver;
+use std::time::Duration;
+
+use anyhow::{Result, anyhow};
+use eframe::egui::{self, Align, Color32, Label, Layout, RichText, Stroke, Ui, vec2};
+use egui_phosphor::regular as icon;
+
+use armchaircopy::callers::{Caller, callers};
+use armchaircopy::config::{Config, SourceKind};
+use armchaircopy::contact::Heard;
+use armchaircopy::engine::{Engine, Options, SILENT_DB};
+use armchaircopy::log::Entry;
+use armchaircopy::mode::Mode;
+use armchaircopy::places::{self, is_unusual, read_short};
+use armchaircopy::station::Station;
+use armchaircopy::time::{self, Ms};
+use settings::Page;
+use theme::*;
+
+#[derive(Clone, Copy, PartialEq)]
+enum View {
+    Main,
+    Settings,
+    Log,
+}
+
+/// What the main screen lists.
+#[derive(Clone, Copy, PartialEq)]
+enum List {
+    /// Only the stations that can be answered.
+    Callers,
+    All,
+    /// What is near the place that the user listens to, and everything of the contact.
+    Here,
+}
+
+/// The small fields under the contact, that are only there when somebody asks for them.
+#[derive(Clone, Copy, PartialEq)]
+enum Extra {
+    Text,
+    Call,
+}
+
+type Work = Box<dyn FnOnce(&Arc<Engine>, Ms)>;
+
+/// What the user did. Done after the screen is drawn, because drawing keeps the station locked.
+enum Do {
+    Answer(Ms, Heard),
+    CallCq,
+    Stop,
+    Sending(bool),
+    Change(Box<dyn FnOnce(&mut Config)>),
+    Play(Vec<PathBuf>),
+    /// Back from a recording to the live sound.
+    Live,
+    Engine(Work),
+}
+
+pub struct Window {
+    engine: Arc<Engine>,
+    view: View,
+    page: Page,
+    /// The message that was clicked, and its period.
+    selected: Option<(Ms, Heard)>,
+    list: List,
+    only_cq: bool,
+    /// The first start: three questions instead of the main screen.
+    welcome: bool,
+    draft: settings::Draft,
+    fall: waterfall::Texture,
+    todo: Vec<Do>,
+    /// Where the right button was used in the waterfall.
+    clicked_hz: f32,
+    extra: Option<Extra>,
+    typed: String,
+    /// A frequency being typed.
+    frequency: String,
+    /// The contact in the form for the log.
+    form: Option<Entry>,
+    /// The file that the user picks in a window of Windows.
+    picking: Option<(files::Pick, Receiver<Option<PathBuf>>)>,
+    /// A first click on something that cannot be undone. The second one does it.
+    sure: Option<&'static str>,
+    /// For pictures: the time stands still.
+    stopped_at: Option<Ms>,
+}
+
+/// A bar across the window.
+fn notice<R>(ui: &mut Ui, show: impl FnOnce(&mut Ui) -> R) {
+    let c = pal(ui.ctx());
+    egui::Frame::new()
+        .fill(c.notice)
+        .stroke(Stroke::new(1.0, c.notice_edge))
+        .corner_radius(6.0)
+        .inner_margin(egui::Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            show(ui)
+        });
+}
+
+/// A line with a text field in it. The words before it stand at the same height.
+fn field_line<R>(ui: &mut Ui, show: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = 28.0;
+        ui.horizontal(show).inner
+    })
+    .inner
+}
+
+fn small(ui: &mut Ui, text: impl Into<String>, color: Color32) {
+    ui.add(Label::new(RichText::new(text).font(body(13.0)).color(color)).wrap());
+}
+
+/// A row of lamps for how loud something is: from -80 dB to the most there can be.
+fn lamps(ui: &mut Ui, db: f32, n: i32) {
+    let c = pal(ui.ctx());
+    let lit = ((db + 80.0) / 80.0 * n as f32).round() as i32;
+    let (rect, _) = ui.allocate_exact_size(vec2(n as f32 * 7.0 - 2.0, 12.0), egui::Sense::hover());
+    for i in 0..n {
+        let at = egui::Rect::from_min_size(rect.min + vec2(i as f32 * 7.0, 0.0), vec2(5.0, 12.0));
+        ui.painter().rect_filled(at, 1.0, if i < lit { if i == n - 1 { AMBER } else { LAMP } } else { c.off });
+    }
+}
+
+impl Window {
+    pub fn new(engine: Arc<Engine>) -> Window {
+        let c = engine.config();
+        let welcome = c.locator.is_empty() && c.source == SourceKind::None;
+        Window {
+            engine,
+            view: View::Main,
+            page: Page::Station,
+            selected: None,
+            list: List::Callers,
+            only_cq: false,
+            welcome,
+            draft: settings::Draft::default(),
+            fall: waterfall::Texture::default(),
+            todo: vec![],
+            clicked_hz: 1500.0,
+            extra: None,
+            typed: String::new(),
+            frequency: String::new(),
+            form: None,
+            picking: None,
+            sure: None,
+            stopped_at: None,
+        }
+    }
+
+    /// The name of a screen, and the way back.
+    fn title(&mut self, ui: &mut Ui, text: &str) {
+        ui.horizontal(|ui| {
+            if ui.button(format!("{}  Back", icon::ARROW_LEFT)).clicked() {
+                self.view = View::Main;
+            }
+            ui.add_space(6.0);
+            ui.label(RichText::new(text).font(strong(20.0)));
+        });
+    }
+
+    fn now(&self) -> Ms {
+        self.stopped_at.unwrap_or_else(time::now)
+    }
+
+    fn change(&mut self, f: impl FnOnce(&mut Config) + 'static) {
+        self.todo.push(Do::Change(Box::new(f)));
+    }
+
+    /// Something for the engine to do.
+    fn work(&mut self, f: impl FnOnce(&Arc<Engine>, Ms) + 'static) {
+        self.todo.push(Do::Engine(Box::new(f)));
+    }
+
+    fn open_settings(&mut self, page: Page) {
+        self.draft.loaded = false;
+        (self.view, self.page) = (View::Settings, page);
+    }
+
+    /// One frame.
+    pub fn draw(&mut self, ui: &mut Ui) {
+        let dropped = ui.input(|i| i.raw.dropped_files.first().and_then(|f| Some(f.path().to_path_buf()).filter(|p| p.is_file())));
+        if let Some(p) = dropped {
+            self.todo.push(Do::Play(vec![p]));
+        }
+        if let Some((what, answer)) = self.picking.as_ref().and_then(|(what, p)| Some((*what, p.try_recv().ok()?))) {
+            self.picking = None;
+            if let Some(p) = answer {
+                self.picked(what, p);
+            }
+        }
+        let c = pal(ui.ctx());
+        let bar = |x, y| egui::Frame::new().fill(c.panel).inner_margin(egui::Margin::symmetric(x, y));
+        let engine = self.engine.clone();
+        let config = engine.config();
+        if self.welcome {
+            {
+                let s = engine.lock();
+                egui::CentralPanel::default().frame(bar(18, 18)).show(ui, |ui| self.first_start(ui, &s, &config));
+            }
+            for t in std::mem::take(&mut self.todo) {
+                self.act(ui.ctx(), t);
+            }
+            return;
+        }
+        {
+            let s = engine.lock();
+            let callers = callers(&s, self.now());
+            self.follow_selected(&s, &callers);
+            self.keys(ui, &s, &callers);
+            egui::Panel::top("header")
+                .exact_size(56.0)
+                .show_separator_line(false)
+                .frame(bar(18, 8))
+                .show(ui, |ui| self.header(ui, &s, &config));
+            egui::Panel::bottom("footer").exact_size(40.0).frame(bar(18, 4)).show(ui, |ui| self.footer(ui, &s, &config));
+            // The switch for sending is there in every view.
+            egui::Panel::right("contact")
+                .exact_size(336.0)
+                .resizable(false)
+                .show_separator_line(false)
+                .frame(egui::Frame::new().fill(c.panel).inner_margin(egui::Margin { left: 4, right: 18, top: 4, bottom: 10 }))
+                .show(ui, |ui| self.contact(ui, &s, &config));
+            egui::CentralPanel::default().frame(bar(18, 4)).show(ui, |ui| {
+                self.banners(ui, &s, &config);
+                match self.view {
+                    View::Main => self.main(ui, &s, &config, &callers),
+                    View::Settings => self.settings(ui, &s, &config),
+                    View::Log => self.logbook(ui, &s, &config),
+                }
+            });
+        }
+        // Somebody is here, so sending does not have to go off by itself.
+        if ui.input(|i| i.pointer.any_click() || i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))) {
+            engine.lock().switch.touched(self.now());
+        }
+        for t in std::mem::take(&mut self.todo) {
+            self.act(ui.ctx(), t);
+        }
+    }
+
+    fn act(&mut self, ctx: &egui::Context, what: Do) {
+        let (e, now) = (&self.engine, self.now());
+        match what {
+            Do::Answer(at, h) => e.answer(at, &h),
+            Do::CallCq => e.lock().call_cq(now),
+            Do::Stop => e.lock().stop(now),
+            Do::Sending(on) => e.lock().set_sending(on, now),
+            Do::Change(f) => {
+                e.change(f);
+                let c = e.config();
+                set_look(ctx, c.look, c.size);
+            }
+            Do::Play(p) => {
+                (self.selected, self.view) = (None, View::Main);
+                e.play(p);
+            }
+            Do::Live => {
+                self.selected = None;
+                e.start_source();
+            }
+            Do::Engine(f) => f(e, now),
+        }
+        ctx.request_repaint();
+    }
+
+    fn header(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
+        let c = pal(ui.ctx());
+        let now = self.now();
+        ui.horizontal_centered(|ui| {
+            ui.label(RichText::new(if config.call.is_empty() { "No call sign yet" } else { &config.call }).font(strong(24.0)));
+            if !config.here().is_empty() {
+                ui.label(RichText::new(config.here()).font(body(16.0)).color(c.muted));
+            }
+            ui.add_space(8.0);
+            ui.scope(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                for m in Mode::ALL {
+                    let r = ui.add(egui::Button::new(RichText::new(m.name()).font(strong(16.0))).selected(config.mode == m));
+                    if r.on_hover_text(format!("Periods of {}", m.period_text())).clicked() {
+                        self.work(move |e, _| e.choose_mode(m));
+                    }
+                }
+            });
+            self.dial(ui, config);
+            if let Some(r) = self.engine.radio().map(|r| r.view()) {
+                let (text, color) = match r.trouble {
+                    Some(_) => ("Radio does not answer", c.warn_text),
+                    None => ("Radio linked", c.good_text),
+                };
+                ui.label(RichText::new(text).font(body(13.0)).color(color));
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                self.menu(ui, s, config);
+                for (view, text) in [(View::Settings, format!("{}  Settings", icon::GEAR)), (View::Log, format!("{}  Log", icon::NOTEBOOK))] {
+                    if ui.add(egui::Button::new(text).selected(self.view == view)).clicked() {
+                        self.draft.loaded = false;
+                        self.view = if self.view == view { View::Main } else { view };
+                    }
+                }
+                ui.add_space(8.0);
+                self.period_clock(ui, s, now);
+            });
+        });
+    }
+
+    /// The band and the frequency.
+    fn dial(&mut self, ui: &mut Ui, config: &Config) {
+        let c = pal(ui.ctx());
+        let mhz = |hz: u64| {
+            let khz = format!("{:.4}", hz as f64 / 1e6);
+            khz.strip_suffix('0').unwrap_or(&khz).to_string()
+        };
+        let mut chosen = None;
+        egui::ComboBox::from_id_salt("band").selected_text(format!("{}   {} MHz", config.band, mhz(config.dial))).width(148.0).height(480.0).show_ui(ui, |ui| {
+            for p in places::of(&config.places, config.mode, config.region) {
+                let band = places::band_of(p.hz).unwrap_or("");
+                let note = if p.note.is_empty() { String::new() } else { format!("   {}", p.note) };
+                if ui.selectable_label(p.hz == config.dial, format!("{band}   {}{note}", mhz(p.hz))).clicked() {
+                    chosen = Some(p.hz);
+                }
+            }
+            ui.separator();
+            ui.label(RichText::new("Another frequency in MHz, or a band").font(body(13.0)).color(c.muted));
+            let r = ui.add(egui::TextEdit::singleline(&mut self.frequency).hint_text("14.074").desired_width(110.0));
+            if r.lost_focus()
+                && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                && let Some(hz) = read_short(&self.frequency, config.dial, |b| places::on_band(&config.places, config.mode, config.region, b))
+            {
+                chosen = Some(hz);
+                self.frequency.clear();
+                ui.close();
+            }
+        });
+        if let Some(hz) = chosen {
+            self.work(move |e, _| e.choose_frequency(hz));
+        }
+        if is_unusual(&config.places, config.mode, config.dial) {
+            ui.label(RichText::new(icon::WARNING).font(body(18.0)).color(c.warn_text)).on_hover_text(format!("Nearly nobody uses {} on this frequency.", config.mode.name()));
+        }
+    }
+
+    /// The time in UTC, and how far the period is.
+    fn period_clock(&self, ui: &mut Ui, s: &Station, now: Ms) {
+        let c = pal(ui.ctx());
+        ui.label(RichText::new("UTC").font(body(13.0)).color(c.muted));
+        ui.add(Label::new(RichText::new(time::hms(now)).font(strong(24.0))));
+        let mode = s.set.mode;
+        let (rect, r) = ui.allocate_exact_size(vec2(110.0, 10.0), egui::Sense::hover());
+        r.on_hover_text(format!("The period of {}. Messages appear at its end.", mode.period_text()));
+        let p = ui.painter();
+        p.rect_filled(rect, 5.0, c.off);
+        let done = (now - mode.period_of(now)) as f32 / mode.period_ms() as f32;
+        let mut full = rect;
+        full.set_width((rect.width() * done).max(rect.height()));
+        p.rect_filled(full, 5.0, if s.on_air.is_some() { RED } else { RING });
+    }
+
+    /// Things that need the user's attention.
+    fn banners(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
+        let c = pal(ui.ctx());
+        if let Some([what, how]) = s.clock_warning(self.now()) {
+            notice(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(icon::CLOCK).font(body(30.0)).color(c.warn_text));
+                    ui.vertical(|ui| {
+                        ui.add(Label::new(RichText::new(what).font(strong(17.0)).color(c.warn_text)).wrap());
+                        ui.add(Label::new(how).wrap());
+                    });
+                });
+            });
+            ui.add_space(4.0);
+        }
+        if s.recording {
+            notice(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("This is a recording. Nothing in it can be answered.");
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.button("Back to live sound").clicked() {
+                            self.todo.push(Do::Live);
+                        }
+                        if ui.button("Next recording").on_hover_text("The next one in the same folder").clicked() {
+                            self.next_recording(false);
+                        }
+                    });
+                });
+            });
+            ui.add_space(4.0);
+        }
+        let missing = match () {
+            _ if s.recording || self.view == View::Settings || !self.engine.is_listening() => None,
+            _ if config.source == SourceKind::None || config.source == SourceKind::Device && config.device.is_empty() => {
+                Some("Choose where the sound of the radio comes from.".to_string())
+            }
+            _ if config.call.is_empty() || config.here().is_empty() => Some("Fill in your call sign and locator.".to_string()),
+            _ => s.trouble.clone(),
+        };
+        if let Some(text) = missing {
+            notice(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.button("Open settings").clicked() {
+                            let page = if config.here().is_empty() { Page::Station } else { Page::Sound };
+                            self.open_settings(page);
+                        }
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(text).wrap()));
+                    });
+                });
+            });
+            ui.add_space(4.0);
+        }
+    }
+
+    fn footer(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
+        let c = pal(ui.ctx());
+        ui.horizontal_centered(|ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let listening = self.engine.is_listening();
+                let ear = if listening { icon::EAR } else { icon::EAR_SLASH };
+                let hint = if listening { "Listening. Click to stop, and to let go of the sound device." } else { "Not listening. Click to start." };
+                if ui.add(egui::Button::new(ear).selected(listening)).on_hover_text(hint).clicked() {
+                    self.work(move |e, _| e.listen(!listening));
+                }
+                let (text, color) = match s.level_db {
+                    _ if !listening && !s.recording => ("Not listening", c.warn_text),
+                    _ if s.trouble.is_some() || config.source == SourceKind::None && !s.recording => ("No sound", c.warn_text),
+                    None => ("Waiting for sound", c.muted),
+                    Some(db) if db < SILENT_DB => ("The sound is silent", c.warn_text),
+                    Some(db) if db > -1.0 => ("The sound is too loud", c.warn_text),
+                    Some(_) => ("Sound is good", c.good_text),
+                };
+                ui.label(RichText::new(text).color(color));
+                if let Some(db) = s.level_db {
+                    lamps(ui, db, 12);
+                }
+                ui.add_space(16.0);
+                let clock = if s.clock_is_good(self.now()) { ("Clock is right", c.good_text) } else { ("Clock not checked yet", c.muted) };
+                if s.clock_warning(self.now()).is_none() && !s.recording {
+                    ui.label(RichText::new(clock.0).color(clock.1));
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    // A minute is enough to read it.
+                    if let Some((_, text)) = s.note.as_ref().filter(|(at, _)| (0..60_000).contains(&(self.now() - at))) {
+                        ui.add(Label::new(text).truncate());
+                    }
+                });
+            });
+        });
+    }
+
+    fn main(&mut self, ui: &mut Ui, s: &Station, config: &Config, callers: &[Caller]) {
+        let height = (ui.available_height() * 0.27).clamp(110.0, 260.0);
+        self.waterfall(ui, s, config, height);
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            for (list, text) in [(List::Callers, "Calling now"), (List::All, "All messages"), (List::Here, "Near you")] {
+                let text = RichText::new(text).font(strong(17.0));
+                let r = ui.add(egui::Button::new(text).selected(self.list == list));
+                let r = if list == List::Here { r.on_hover_text("Messages at the place that you listen to, and everything of your contact") } else { r };
+                if r.clicked() {
+                    self.list = list;
+                }
+            }
+            if self.list == List::All {
+                ticks(ui, |ui| ui.checkbox(&mut self.only_cq, "Only CQ"));
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let lock = if config.hold { icon::LOCK_SIMPLE } else { icon::LOCK_SIMPLE_OPEN };
+                let hint = if config.hold { "You always send here. Click to let it follow the station that you answer." } else { "It follows the station that you answer. Click to keep it here." };
+                if ui.button(lock).on_hover_text(hint).clicked() {
+                    self.change(|c| c.hold = !c.hold);
+                }
+                let mut hz = config.send_hz;
+                let r = ui.add(egui::DragValue::new(&mut hz).range(armchaircopy::config::LOWEST_SEND_HZ..=armchaircopy::config::HIGHEST_SEND_HZ).max_decimals(0).suffix(" Hz"));
+                if r.on_hover_text("Drag it, or click and type").changed() {
+                    self.change(move |c| c.send_hz = hz);
+                }
+                ui.label(RichText::new("You send at").font(body(13.0)).color(pal(ui.ctx()).muted));
+            });
+        });
+        match self.list {
+            List::Callers => self.callers(ui, s, callers),
+            _ => self.heard(ui, s, config),
+        }
+    }
+
+    /// The chosen station may have called again, and then its newest message counts. Whoever calls this
+    /// station is chosen without a click, but never in the middle of something else.
+    fn follow_selected(&mut self, s: &Station, callers: &[Caller]) {
+        if let Some((at, h)) = &self.selected
+            && self.list == List::Callers
+        {
+            let now = callers.iter().find(|c| h.message.from() == Some(&c.call));
+            if now.is_none_or(|c| c.at != *at) {
+                self.selected = now.map(|c| (c.at, c.heard.clone()));
+            }
+        }
+        if self.selected.is_none() && s.sequence.step().is_none() && !s.recording {
+            self.selected = callers.iter().find(|c| c.calls_me).map(|c| (c.at, c.heard.clone()));
+        }
+    }
+
+    /// One key, one meaning. The keys with Alt, Ctrl and F1 to F12 are those of WSJT-X.
+    fn keys(&mut self, ui: &Ui, s: &Station, callers: &[Caller]) {
+        use egui::Key;
+        self.usual_keys(ui, s);
+        if ui.ctx().memory(|m| m.focused().is_some()) {
+            return;
+        }
+        let key = |k| ui.input(|i| i.key_pressed(k) && i.modifiers.is_none());
+        if key(Key::Escape) {
+            if s.sequence.step().is_some() || s.on_air.is_some() {
+                self.todo.push(Do::Stop);
+            } else if self.view != View::Main {
+                self.view = View::Main;
+            } else {
+                self.selected = None;
+            }
+        }
+        if key(Key::S) {
+            self.todo.push(Do::Sending(!s.switch.is_on()));
+        }
+        if self.view != View::Main {
+            return;
+        }
+        if key(Key::M) {
+            self.list = if self.list == List::Callers { List::All } else { List::Callers };
+        }
+        if self.list == List::Callers && !callers.is_empty() {
+            let i = callers.iter().position(|c| self.selected.as_ref().is_some_and(|(_, h)| h.message.from() == Some(&c.call)));
+            let to = match i {
+                _ if key(Key::ArrowDown) => Some(i.map_or(0, |i| (i + 1).min(callers.len() - 1))),
+                _ if key(Key::ArrowUp) => Some(i.map_or(0, |i| i.saturating_sub(1))),
+                _ => None,
+            };
+            if let Some(c) = to.map(|i| &callers[i]) {
+                self.selected = Some((c.at, c.heard.clone()));
+            }
+        }
+        if s.sequence.step().is_none() && !s.recording {
+            if key(Key::Enter)
+                && let Some((at, h)) = self.selected.clone()
+            {
+                self.todo.push(Do::Answer(at, h));
+            }
+            if key(Key::C) && !s.set.here().is_empty() {
+                self.todo.push(Do::CallCq);
+            }
+        }
+    }
+}
+
+impl eframe::App for Window {
+    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+        self.draw(ui);
+        // Another program asked for something.
+        if self.engine.attention.swap(false, Relaxed) {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+        }
+        if self.engine.front.swap(false, Relaxed) {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+        if self.engine.close.swap(false, Relaxed) {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        // The clock and the bar of the period move by themselves.
+        ui.ctx().request_repaint_after(Duration::from_millis(200));
+    }
+}
+
+pub fn run(o: Options, opengl: bool) -> Result<()> {
+    let engine = Engine::new(o);
+    let (look, size) = (engine.config().look, engine.config().size);
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("Armchair Copy")
+            .with_app_id("armchaircopy")
+            .with_icon(theme::icon())
+            .with_inner_size([1240.0, 800.0])
+            .with_min_inner_size([960.0, 600.0]),
+        renderer: if opengl { eframe::Renderer::Glow } else { eframe::Renderer::Wgpu },
+        centered: true,
+        ..Default::default()
+    };
+    let e = engine.clone();
+    let result = eframe::run_native(
+        "Armchair Copy",
+        options,
+        Box::new(move |cc| {
+            theme::apply(&cc.egui_ctx, look, size);
+            let ctx = cc.egui_ctx.clone();
+            // At most ten frames a second: on a PC without a graphics card drawing costs a lot.
+            let _ = e.on_change.set(Box::new(move || ctx.request_repaint_after(Duration::from_millis(100))));
+            // Only now, so that a failed start of the window leaves nothing running.
+            e.run();
+            Ok(Box::new(Window::new(e)))
+        }),
+    );
+    engine.shut_down();
+    // The threads get a moment to say goodbye to ShackPatch.
+    std::thread::sleep(Duration::from_millis(100));
+    result.map_err(|e| anyhow!("cannot open the window: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use eframe::egui::{Context, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2};
+
+    use super::*;
+
+    /// The window without a window: what a user does goes in, and the settings and the station come out.
+    struct Hands {
+        ctx: Context,
+        window: Window,
+        time: f64,
+    }
+
+    impl Hands {
+        fn new() -> Hands {
+            let config = std::env::temp_dir().join("armchaircopy-hands-never-written.json");
+            let engine = Engine::new(Options { config, test: true, test_port: 47_000, exe: None, spot_server: None });
+            let ctx = Context::default();
+            theme::apply(&ctx, armchaircopy::config::Look::Dark, 1.0);
+            engine.pretend(Config { locator: "AA00".into(), dial: 14_074_000, ..Config::default() });
+            engine.lock().follow(&engine.config());
+            let mut window = Window::new(engine);
+            window.welcome = false;
+            let mut h = Hands { ctx, window, time: 0.0 };
+            (0..3).for_each(|_| h.frame(vec![]));
+            h
+        }
+
+        fn frame(&mut self, events: Vec<Event>) {
+            self.time += 0.1;
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1240.0, 800.0))),
+                time: Some(self.time),
+                focused: true,
+                events,
+                ..RawInput::default()
+            };
+            let mut out = self.ctx.run_ui(input, |ui| self.window.draw(ui));
+            out.textures_delta.clear();
+        }
+
+        fn key(&mut self, modifiers: Modifiers, key: Key) {
+            self.frame(vec![Event::ModifiersChanged(modifiers), Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }]);
+            self.frame(vec![Event::Key { key, physical_key: None, pressed: false, repeat: false, modifiers }, Event::ModifiersChanged(Modifiers::NONE)]);
+        }
+
+        fn click(&mut self, x: f32, y: f32) {
+            let button = |pressed| Event::PointerButton { pos: pos2(x, y), button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+            self.frame(vec![Event::PointerMoved(pos2(x, y))]);
+            self.frame(vec![button(true)]);
+            self.frame(vec![button(false)]);
+            self.frame(vec![]);
+        }
+
+        fn write(&mut self, text: &str) {
+            self.frame(vec![Event::Text(text.into())]);
+        }
+
+        fn config(&self) -> Config {
+            self.window.engine.config()
+        }
+    }
+
+    const CTRL: Modifiers = Modifiers { alt: false, ctrl: true, shift: false, mac_cmd: false, command: true };
+
+    #[test]
+    fn the_keys_of_wsjtx() {
+        let mut h = Hands::new();
+        h.key(Modifiers::NONE, Key::F12);
+        h.key(CTRL, Key::F12);
+        assert_eq!((h.config().listen_hz, h.config().send_hz), (1502.0, 1501.0));
+        h.key(Modifiers::SHIFT, Key::F11);
+        assert_eq!(h.config().send_hz, 1441.0);
+        h.key(Modifiers::NONE, Key::PageUp);
+        assert_eq!((h.config().band.as_str(), h.config().dial), ("17m", 18_100_000));
+        h.key(Modifiers { shift: true, ..CTRL }, Key::F11);
+        assert_eq!(h.config().dial, 18_098_000);
+        h.key(CTRL, Key::R);
+        assert!(h.config().rules.rrr);
+        // Nothing goes out before sending is on.
+        h.key(CTRL, Key::Num6);
+        assert!(h.window.engine.lock().sequence.step().is_some() && !h.window.engine.lock().switch.is_on());
+        h.key(Modifiers::ALT, Key::N);
+        assert!(h.window.engine.lock().switch.is_on());
+        h.key(Modifiers::ALT, Key::H);
+        let step = h.window.engine.lock().sequence.step();
+        assert!(step.is_none() && !h.window.engine.lock().switch.is_on(), "{step:?}");
+    }
+
+    #[test]
+    fn a_setting_is_found_and_changed() {
+        let mut h = Hands::new();
+        h.window.draft.pretend = Some(Default::default());
+        h.key(Modifiers::NONE, Key::F2);
+        assert!(h.window.view == View::Settings);
+        // The first field of the first page is the call sign. Nothing changes before it is right.
+        h.click(420.0, 154.0);
+        h.key(CTRL, Key::A);
+        h.write("k1");
+        assert_eq!(h.config().call, "PA0BWL");
+        h.write("abc");
+        h.key(Modifiers::NONE, Key::Enter);
+        assert_eq!(h.config().call, "K1ABC");
+        h.click(420.0, 190.0);
+        h.key(CTRL, Key::A);
+        h.write("zz99");
+        h.click(1000.0, 600.0);
+        assert_eq!(h.config().locator, "AA00", "not a locator, so it stays as it was");
+        // The search, and then the first box on the page.
+        h.click(770.0, 75.0);
+        h.write("disable tx after 73");
+        h.frame(vec![]);
+        assert!(!h.config().off_after_bye);
+        h.click(300.0, 186.0);
+        assert!(h.config().off_after_bye);
+    }
+
+    #[test]
+    fn every_page_of_the_settings_changes_nothing_by_itself() {
+        let mut h = Hands::new();
+        h.window.draft.pretend = Some(Default::default());
+        let was = h.config();
+        for (page, ..) in Page::ALL {
+            h.window.open_settings(page);
+            h.window.draft.pretend = Some(Default::default());
+            (0..4).for_each(|_| h.frame(vec![]));
+            assert!(h.config() == was, "{page:?}");
+        }
+    }
+}

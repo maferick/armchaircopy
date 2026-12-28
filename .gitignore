@@ -1,5 +1,8 @@
 /target
 # What the program writes next to itself: the settings hold the station key.
-own-ft8*.json
-own-ft8-log.adi
+armchaircopy*.json
+armchaircopy-log.adi
 /sent
+/dist
+# Hamlib as it comes out of its zip file, for the test with its pretend radio.
+/hamlib*

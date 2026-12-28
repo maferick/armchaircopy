@@ -1,5 +1,6 @@
-use own_ft8::decoder::{Decode, Decoder, Ft8Lib, PERIOD, RATE, STARTS_AT};
-use own_ft8::tones::sound_of;
+use armchaircopy::decoder::{Ask, Decode, Decoder, Depth, Ft8Lib, RATE};
+use armchaircopy::mode::Mode;
+use armchaircopy::tones::sound_of;
 
 /// Noise that is the same in every run, with an average power of 1.
 struct Noise(u64);
@@ -16,14 +17,20 @@ impl Noise {
     }
 }
 
+const PERIOD: usize = Mode::Ft8.samples();
+
+fn ask(mode: Mode, depth: Depth) -> Ask {
+    Ask { mode, depth, ..Ask::default() }
+}
+
 /// A period with these messages: text, seconds late, frequency, dB.
-fn period(messages: &[(&str, f32, f32, f32)], seed: u64) -> Vec<f32> {
+fn period(mode: Mode, messages: &[(&str, f32, f32, f32)], seed: u64) -> Vec<f32> {
     let mut noise = Noise(seed);
-    let mut out: Vec<f32> = (0..PERIOD).map(|_| noise.next()).collect();
+    let mut out: Vec<f32> = (0..mode.samples()).map(|_| noise.next()).collect();
     for (text, dt, hz, snr) in messages {
         let power = 10f32.powf(snr / 10.0) * 2500.0 / 6000.0;
-        let start = ((STARTS_AT + dt) * RATE as f32) as isize;
-        for (i, s) in sound_of(text, *hz as f64, RATE).unwrap().iter().enumerate() {
+        let start = ((mode.starts_ms() as f32 / 1000.0 + dt) * RATE as f32) as isize;
+        for (i, s) in sound_of(mode, text, *hz as f64, RATE).unwrap().iter().enumerate() {
             if let Some(o) = usize::try_from(start + i as isize).ok().and_then(|i| out.get_mut(i)) {
                 *o += s * (2.0 * power).sqrt();
             }
@@ -50,7 +57,7 @@ fn hears_what_the_program_sends() {
         ("CQ DX G4ABC/P IO91", 0.0, 2600.0, -5.0),
     ];
     let mut total = 0.0;
-    let found = Ft8Lib::new().decode(&period(&sent, 1234567));
+    let found = Ft8Lib::new().decode(&period(Mode::Ft8, &sent, 1234567), &ask(Mode::Ft8, Depth::Normal));
     show(&found);
     for (text, dt, hz, snr) in sent {
         let d = found.iter().find(|d| d.text == text).unwrap_or_else(|| panic!("{text} not found"));
@@ -64,22 +71,62 @@ fn hears_what_the_program_sends() {
 #[test]
 fn noise_and_silence_give_nothing() {
     let mut d = Ft8Lib::new();
-    for seed in 1..20 {
-        assert_eq!(d.decode(&period(&[], seed * 7919)), []);
+    for (seed, mode) in (1..20).flat_map(|s| Mode::ALL.map(|m| (s, m))) {
+        assert_eq!(d.decode(&period(mode, &[], seed * 7919), &ask(mode, Depth::Deep)), []);
     }
-    assert_eq!(d.decode(&vec![0.0; PERIOD]), []);
+    assert_eq!(d.decode(&vec![0.0; PERIOD], &ask(Mode::Ft8, Depth::Deep)), []);
 }
 
-/// WSJT-X's own FT8 sample recording. These are all messages that ft8_lib finds in it.
 #[test]
-fn finds_these_messages_in_the_recording_of_wsjtx() {
-    let mut wav = hound::WavReader::open("test-material/wsjtx-samples/210703_133430.wav").unwrap();
+fn hears_ft4_too() {
+    let sent = [
+        ("CQ PA0BWL AA00", 0.0, 400.0, 0.0),
+        ("K1ABC PA0BWL -12", 0.5, 753.0, -8.0),
+        ("PA0BWL K1ABC R-07", -0.2, 1202.4, -12.0),
+        ("K1ABC PA0BWL RR73", 0.3, 1650.0, 10.0),
+    ];
+    let found = Ft8Lib::new().decode(&period(Mode::Ft4, &sent, 1234567), &ask(Mode::Ft4, Depth::Deep));
+    show(&found);
+    for (text, dt, hz, snr) in sent {
+        let d = found.iter().find(|d| d.text == text).unwrap_or_else(|| panic!("{text} not found"));
+        // Counted from half a second, and from the first real symbol.
+        let dt = dt + 0.3 + 0.048 - 0.5;
+        assert!((d.dt - dt).abs() < 0.03 && (d.hz - hz).abs() < 3.0 && (d.snr - snr).abs() < 2.5, "{d:?}");
+    }
+    assert_eq!(found.len(), sent.len());
+}
+
+/// A message that begins in the middle, because the user was late.
+#[test]
+fn the_end_of_a_message_can_be_enough() {
+    for mode in Mode::ALL {
+        let whole = period(mode, &[("K1ABC PA0BWL RR73", 0.0, 1500.0, -4.0)], 99);
+        let none = period(mode, &[], 99);
+        let missing = mode.latest_start() as usize * RATE as usize / 1000;
+        let sound: Vec<f32> = none[..missing].iter().chain(&whole[missing..]).copied().collect();
+        let found = Ft8Lib::new().decode(&sound, &ask(mode, Depth::Deep));
+        assert!(found.iter().any(|d| d.text == "K1ABC PA0BWL RR73"), "{mode:?}: {found:?}");
+    }
+}
+
+fn recording(name: &str, mode: Mode, depth: Depth) -> Vec<String> {
+    let mut wav = hound::WavReader::open(format!("test-material/wsjtx-samples/{name}.wav")).unwrap();
     assert_eq!((wav.spec().sample_rate, wav.spec().channels), (RATE, 1));
     let mut sound: Vec<f32> = wav.samples::<i16>().map(|s| s.unwrap() as f32 / 32768.0).collect();
-    sound.resize(PERIOD, 0.0);
-    let found = Ft8Lib::new().decode(&sound);
+    sound.resize(mode.samples(), 0.0);
+    let start = std::time::Instant::now();
+    let found = Ft8Lib::new().decode(&sound, &ask(mode, depth));
+    println!("{name} {depth:?}: {} messages in {:.0?}", found.len(), start.elapsed());
     show(&found);
-    let texts: Vec<&str> = found.iter().map(|d| d.text.as_str()).collect();
+    found.into_iter().map(|d| d.text).collect()
+}
+
+/// WSJT-X's own FT8 sample recording. These are all messages that ft8_lib finds in it at its first look.
+#[test]
+fn finds_these_messages_in_the_recording_of_wsjtx() {
+    let fast = recording("210703_133430", Mode::Ft8, Depth::Fast);
+    let texts = recording("210703_133430", Mode::Ft8, Depth::Normal);
+    let deep = recording("210703_133430", Mode::Ft8, Depth::Deep);
     for must in [
         "N1PJT HB9CQK -10",
         "K1JT HA0DU KN07",
@@ -90,6 +137,14 @@ fn finds_these_messages_in_the_recording_of_wsjtx() {
         "W1FC F5BZB -08",
         "XE2X HA2NP RR73",
     ] {
-        assert!(texts.contains(&must), "{must} is missing from {texts:?}");
+        assert!(texts.contains(&must.into()) && deep.contains(&must.into()), "{must} is missing from {texts:?}");
     }
+    assert!(fast.len() >= 6 && deep.len() > texts.len(), "{} {} {}", fast.len(), texts.len(), deep.len());
+}
+
+#[test]
+fn finds_messages_in_the_ft4_recording_of_wsjtx() {
+    let normal = recording("000000_000002", Mode::Ft4, Depth::Normal);
+    let deep = recording("000000_000002", Mode::Ft4, Depth::Deep);
+    assert!(deep.len() >= normal.len() && normal.len() >= 5, "{} {}", normal.len(), deep.len());
 }

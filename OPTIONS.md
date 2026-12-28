@@ -1,0 +1,478 @@
+# Every option of WSJT-X, and what Armchair Copy does with it
+
+**181 of the 248 options that matter for FT8 and FT4 are in.** WSJT-X has 312 options in all. 59 of them are only for other modes, and 5 have no meaning here.
+
+| State | Options | Meaning |
+|---|---|---|
+| Built | 181 | It is in the program |
+| Planned | 98 | It comes later. The step is named |
+| Not applicable | 5 | It has no meaning in this program |
+| Left out | 28 | We chose not to have it. The reason is named |
+
+Built means that it is in the program. The tests use recordings, a pretend radio, and pretend programs and websites on the same PC. Nothing was tried yet with a real radio, with GridTracker, JTAlert or Log4OM, or with PSK Reporter itself.
+
+The steps that come next:
+
+1. **Contest messages.** The decoder in this version cannot read the messages of Field Day, FT Roundup and EU VHF. A better decoder also reads weaker answers by using what it knows of your contact (AP).
+2. **Fox and Hound**, for expeditions. It needs the same decoder.
+3. **Other modes**: FST4, FST4W, JT4, JT9, JT65, Q65, MSK144, WSPR and Echo. Each needs its own decoder. The program has one place where a mode is added, but no part of these is there yet.
+4. **Small things**, each by itself.
+
+One line is one option. Buttons that together choose one thing are one line. The list was made from the source of WSJT-X and its user guide, and `tools/options.py` checks that no button, field or menu item is forgotten.
+
+## Settings, General
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| My Call | Your call sign | Built | Settings, Your station |
+| My Grid | Your locator | Built | Settings, Your station |
+| AutoGrid | Another program, such as one with a GPS, may change your locator | Built | Settings, Other programs, with "They may ask for something" |
+| IARU Region | Your part of the world, for the right frequencies | Built | Settings, Your station |
+| Message generation for type 2 callsigns | Which messages carry the whole of a call sign like PJ4/K1ABC | Left out | One way that works is chosen for you: such a call sign goes in every message, without a locator |
+| Font | The letters of the program | Built | Settings, Look: three sizes. The kind of letter stays the same |
+| Decoded Text Font | The letters of the messages | Built | Settings, Look: their size |
+| Blank line between decoding periods | A line between the periods in the list | Built | Settings, Look |
+| Display distance in miles | Miles instead of kilometres | Built | Settings, Look |
+| Highlight DX Grid in message | Marks the locator of the station of now in every message | Planned | Step 4: small things |
+| Highlight DX Call in message | Marks the call sign of the station of now in every message | Planned | Step 4: small things. Its messages do have a list of their own |
+| Show principal prefix instead of country name | PA instead of Netherlands | Built | Settings, Look |
+| Start new period decodes at top | The newest messages at the top | Built | Settings, Look |
+| Tx messages to Rx frequency window | Your own messages between those you hear | Built | Always so |
+| Show DXCC, grid and worked-before status | Shows the country, and what is new for you | Built | Settings, Look and What is new |
+| Decode after EME delay | Waits longer, for a signal that came by the moon | Planned | Step 3: other modes |
+| Tx watchdog | Sending goes off when nobody touched the program for some minutes | Built | Settings, Sending |
+| Enable VHF and submode features | Shows what JT4, JT65 and Q65 need on VHF | Planned | Step 3: other modes |
+| Single decode | Looks for one signal instead of all | Planned | Step 3: other modes |
+| Allow Tx frequency changes while transmitting | The dial may change while a message goes out | Left out | On purpose: a change of band stops the message first, so that nothing goes out on the wrong band |
+| Monitor off at startup | Does not listen until you say so | Built | Settings, Listening |
+| Monitor returns to last used frequency | Sets the radio to the frequency of last time | Built | Settings, Radio |
+| Alternate F1-F6 bindings | F1 to F6 choose your messages, as in contest programs | Built | Settings, Contacts |
+| Disable Tx after sending 73 | Sending goes off after each contact | Built | Settings, Sending |
+| CW ID after 73 | Your call sign in Morse after each contact | Built | Settings, Sending |
+| Periodic CW ID interval | Your call sign in Morse every so many minutes | Built | Settings, Sending |
+| Double-click on call sets Tx enable | A double-click on a station also turns sending on | Built | Settings, Sending |
+| Calling CQ forces Call 1st | Goes back to "answer the first one" with each CQ | Left out | Not needed: your choice stays as you made it |
+
+## Settings, Radio
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Rig | The model of your radio | Built | Settings, Radio, with a field to search in some 300 models |
+| Poll Interval | How often to ask the radio for its frequency | Built | Settings, Radio |
+| Serial Port, or Network Server | Where the radio is connected | Built | Settings, Radio |
+| Baud Rate | The speed of that port | Built | Settings, Radio |
+| Data Bits | Detail of the port | Built | Settings, Radio, The cable |
+| Stop Bits | Detail of the port | Built | Settings, Radio, The cable |
+| Handshake | Detail of the port | Built | Settings, Radio, The cable |
+| Force Control Lines, DTR | Keeps this wire on or off, for an interface that needs it | Built | Settings, Radio, The cable |
+| Force Control Lines, RTS | The same for the other wire | Built | Settings, Radio, The cable |
+| PTT Method | What makes the radio transmit: its VOX, a command, or a wire | Built | Settings, Radio |
+| PTT Port | The port with that wire | Built | Settings, Radio |
+| Transmit Audio Source | Whether the radio takes the sound from its rear or its front | Built | Settings, Radio |
+| Mode | Sets the radio to USB, or USB data | Built | Settings, Radio |
+| Split Operation | Keeps your tones where the radio sends them cleanly | Built | Settings, Radio |
+| Test CAT | Tries the link with the radio | Built | Settings, Radio |
+| Test PTT | Makes the radio transmit for a moment | Built | Settings, Radio. For one second, and only with sending on |
+| Hamlib 64-bit or 32-bit | Which kind of Hamlib to use | Not applicable | This program is only made for Windows with 64 bits |
+| Update Hamlib | Downloads a newer Hamlib | Left out | The program downloads no programs. You put a newer folder next to it |
+| Revert Update | Goes back to the older Hamlib | Left out | The same: put the older folder back |
+
+## Settings, Audio
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Input | The device that the sound of the radio comes from | Built | Settings, Listening. Or ShackPatch |
+| Input channel | Left, right, or both | Built | Settings, Listening |
+| Output | The device that your sound goes to | Built | Settings, Sending. Or ShackPatch |
+| Output channel | Left, right, or both | Built | Settings, Sending |
+| Save Directory | The folder for recordings | Built | Settings, Listening |
+| AzEl Directory | The folder for the direction of the moon | Planned | Step 3: other modes |
+| Remember power settings by band, Transmit | Another loudness for each band | Built | Settings, Sending |
+| Remember power settings by band, Tune | The same for the tone for tuning | Built | Settings, Sending |
+
+## Settings, Tx Macros
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Add | Keeps a text of your own | Built | Settings, Contacts |
+| Delete | Takes it out again | Built | Settings, Contacts |
+| Drag a line up or down | The order of your texts | Planned | Step 4: small things. The newest comes first now |
+
+## Settings, Reporting
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Prompt me to log QSO | Shows a form after each contact | Built | Settings, Log |
+| Log automatically | Each contact goes in the log by itself | Built | Settings, Log. Not only in contests |
+| Convert mode to RTTY | For logging programs that do not know FT8 | Built | Settings, Log |
+| dB reports to comments | The reports also in the comment | Built | Settings, Log |
+| Clear DX call and grid after logging | Empties the fields after a contact | Built | Always so |
+| Op Call | Who is at the radio, if that is not you | Built | Settings, Your station |
+| Enable PSK Reporter Spotting | Tells a website with a map which stations you hear | Built | Settings, Other programs. Off until you turn it on |
+| Use TCP/IP connection | A steadier way to reach that website | Built | Settings, Other programs |
+| UDP Server | Where GridTracker, JTAlert or Log4OM listens | Built | Settings, Other programs |
+| UDP Server port number | The number of its port | Built | Settings, Other programs |
+| Outgoing interfaces | Which network a message to a group of programs takes | Planned | Step 4: small things. Windows chooses it now |
+| Multicast TTL | How many networks such a message may cross | Built | Settings, Other programs |
+| Accept UDP requests | Those programs may ask for something, such as answering a station | Built | Settings, Other programs. They can never turn sending on |
+| Notify on accepted UDP request | The taskbar blinks when they do | Built | Settings, Other programs |
+| Accepted UDP request restores window | The window comes to the front | Built | Settings, Other programs |
+| Enable logged contact ADIF broadcast | Each contact also goes to a logging program | Built | Settings, Other programs |
+| N1MM Server name | Where that program is | Built | Settings, Other programs |
+| N1MM Server port number | The number of its port | Built | Settings, Other programs |
+
+## Settings, Frequencies
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Frequency Calibration, Slope | How far the dial of the radio is off, in parts per million | Built | Settings, Frequencies |
+| Frequency Calibration, Intercept | How far it is off, in Hz | Built | Settings, Frequencies |
+| Working Frequencies: Insert | Adds a frequency for a mode | Built | Settings, Frequencies |
+| Working Frequencies: Delete | Takes one out | Built | Settings, Frequencies |
+| Working Frequencies: IARU Region | Shows it only in your part of the world | Built | Settings, Frequencies |
+| Working Frequencies: Description | Your note with it | Built | Settings, Frequencies |
+| Working Frequencies: Preferred | The first choice on a band | Built | Settings, Frequencies |
+| Working Frequencies: Start and End | Shows it only for some days, as for an expedition | Planned | Step 4: small things |
+| Working Frequencies: Reset | Back to the usual list | Built | Settings, Frequencies |
+| Working Frequencies: Load, Merge, Save as | Keeps the list in a file, or takes one over | Planned | Step 4: small things |
+| Station Information: Offset | How much a transverter moves the frequency | Built | Settings, Frequencies |
+| Station Information: Antenna Description | Your antenna on each band | Built | Settings, Frequencies |
+
+## Settings, Colors
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Decode Highlighting | Which messages get a colour, which colour, and what goes first | Built | Settings, What is new: all 16 kinds of WSJT-X |
+| Foreground color | A colour for the letters too | Left out | On purpose: letters stay black or white, so they can always be read |
+| Reset Highlighting | Back to the usual colours | Built | Settings, What is new |
+| Highlight by Mode | Counts FT8 and FT4 apart | Built | Settings, What is new |
+| Only grid Fields sought | Only the first two letters of a locator count | Built | Settings, What is new |
+| Include extra WAE entities | Also countries that only count for European awards | Built | Settings, What is new |
+| Highlight also messages with 73 or RR73 | Also marks stations that end a contact | Built | Settings, What is new |
+| Rescan ADIF Log | Reads the log file again | Built | In the menu |
+| Download Latest CTY.dat | Gets the newest list of countries | Built | Settings, What is new |
+| Fetch Now | Gets the list of users of Logbook of the World | Built | Settings, What is new |
+| Users CSV file URL | Where that list is | Left out | It is always the same address, so it is in the program |
+| Age of last upload less than | Leaves out users who were away for long | Built | Settings, What is new |
+
+## Settings, Advanced
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Tx Delay | The time between switching the radio and the sound | Built | Settings, Radio |
+| Degrade S/N of .wav file | Adds noise to a recording, to test the decoder | Left out | Only for makers of decoders |
+| Receiver bandwidth | Goes with the one above | Left out | Only for makers of decoders |
+| Tone spacing x 2 | For special transmitters on long wave | Left out | FT8 sent like this can only be read by a special receiver |
+| Tone spacing x 4 | The same, four times | Left out | The same |
+| Waterfall spectra | Fewer false lines, or weaker signals, in the waterfall | Left out | One good choice is built in |
+| Random erasure patterns | How hard the JT65 decoder tries | Planned | Step 3: other modes |
+| Aggressive decoding level | How far the JT65 decoder may guess | Planned | Step 3: other modes |
+| Two-pass decoding | Looks for JT65 signals below others | Planned | Step 3: other modes. For FT8 the program does this already |
+| NA VHF Contest | Contest with locators instead of reports | Built | Settings, Contacts, Contests |
+| WW Digi Contest | The same | Built | Settings, Contacts, Contests |
+| ARRL Digi Contest | The same | Built | Settings, Contacts, Contests |
+| CQ with individual contest name | Another word in your CQ than TEST | Built | Next to "Call CQ" |
+| EU VHF Contest | Contest with a report, a number and a long locator | Planned | Step 1: contest messages |
+| ARRL Field Day | Contest with the class and the section of a station | Planned | Step 1: contest messages |
+| FT Roundup | Contest with a state or a number | Planned | Step 1: contest messages |
+| Fox | You are the rare station that answers many at once | Planned | Step 2: Fox and Hound |
+| Hound | You call such a station | Planned | Step 2: Fox and Hound |
+| SuperFox mode | The newer signal for the same | Planned | Step 2: Fox and Hound |
+| OTP | A code that shows that a Fox is real | Planned | Step 2: Fox and Hound |
+| Show OTP messages | Checks that code, over the internet | Planned | Step 2: Fox and Hound |
+| Q65 Pileup | A short contact in Q65 | Planned | Step 3: other modes |
+| OK, Cancel | Keeps or forgets what you changed | Left out | Not needed: every change works at once, and wrong text is not taken |
+
+## Main window, messages
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Band Activity | All messages | Built | Main screen, All messages |
+| Rx Frequency | Messages at the place where you listen, and those of your contact | Built | Main screen, "Near you" |
+| Double-click on a message | Starts a contact with that station | Built | Main screen |
+| Right-click on the lists | More to do, such as Erase | Built | Main screen, and copying a message |
+| CQ only | Only stations that call CQ | Built | Main screen |
+| Erase | Empties the lists | Built | In the menu |
+| Decode | Decodes the last period again | Built | In the menu |
+| Monitor | Starts listening | Built | Bottom of the main screen |
+| Stop | Stops listening | Built | The same button |
+| Log QSO | Puts the contact in the log | Built | In the menu |
+| Enable Tx | Sending on or off | Built | Main screen, always in the same place |
+| Halt Tx | Stops at once | Built | Main screen, and the Esc key |
+| Tune | A steady tone, for tuning | Built | Main screen. It stops by itself after 12 seconds |
+| Menus | Hides the menus, for more room | Not applicable | There is no row of menus to hide |
+| Progress bar | How far the period is | Built | Main screen, at the top |
+| Status bar | What the program does, and what you send | Built | Main screen, at the bottom and in the panel at the right |
+| Watchdog countdown | How long until sending goes off by itself | Built | Main screen, in the last three minutes |
+
+## Main window, frequency and level
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Band list | Another band or frequency. You can also type one | Built | Main screen |
+| The round light | Shows if the link with the radio works | Built | Bottom of the main screen |
+| Level meter | How loud the sound of the radio is | Built | Bottom of the main screen |
+| Pwr | How loud your sound is | Built | Main screen, at the right |
+| DX Call | The station that you want to call | Built | Main screen, Call a station |
+| DX Grid | Its locator | Built | Taken from its messages, or from your log |
+| Az and distance | Where to turn the antenna, and how far it is | Built | Main screen, with the contact |
+| Lookup | Finds the locator of a station from before | Built | By itself, from the messages of today and your log |
+| Add | Keeps the locator of a station | Built | By itself, with each contact in the log |
+| Date and time | The time that all stations use | Built | Main screen, at the top, with a check of your clock |
+
+## Main window, how you work
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Tx Hz | Your place in the waterfall | Built | Main screen |
+| Rx Hz | Where you listen | Built | Click in the waterfall, or Settings, Sending |
+| Tx to Rx frequency | Sends where you listen | Built | Right button in the waterfall |
+| Rx to Tx frequency | Listens where you send | Built | Right button in the waterfall |
+| Hold Tx Freq | You stay at your place, whoever you answer | Built | Main screen, the lock |
+| Report | The report that you give | Built | Main screen, with the contact |
+| Tx even/1st | Which half of the periods is yours | Built | Settings, Contacts, and keys. After a click on a station it is always right |
+| Auto Seq | Goes on by itself when the other station answers | Built | Settings, Contacts |
+| CQ: None, First, Max Dist | Who gets an answer after your CQ | Built | Next to "Call CQ". The strongest instead of the first |
+| Best S+P | Answers a new country or call sign by itself | Left out | On purpose: you choose whom you answer. New ones do get a colour |
+| Tx serial number | The number of your contact in a contest | Planned | Step 1: contest messages |
+| Tx CQ | Calls CQ on one frequency and works on another | Planned | Step 3: other modes. It is for MSK144 |
+| FT8 | Goes to FT8 | Built | Main screen |
+| FT4 | Goes to FT4 | Built | Main screen |
+| H | Goes to Hound | Planned | Step 2: Fox and Hound |
+| MSK | Goes to MSK144 | Planned | Step 3: other modes |
+| Q65 | Goes to Q65 | Planned | Step 3: other modes |
+| JT65 | Goes to JT65 | Planned | Step 3: other modes |
+
+## Main window, your messages
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Generate Std Msgs | Makes the usual messages for a contact | Built | By itself |
+| Next | Which message goes out in the next period | Built | Main screen: click on a message |
+| Now | The same, but at once | Built | Alt+1 to Alt+6 |
+| Tx 1 to 4 and Tx 6, the text | Changing the usual messages by hand | Left out | They are always right by themselves. For another text there is "Send a text" |
+| Tx 5 | A text of your own, at most 13 characters | Built | Main screen, Send a text |
+| Double-click on Tx 4 | RR73 instead of RRR | Built | Settings, Contacts |
+| Double-click on Tx 1 | Answers with a report, without your locator | Built | Settings, Contacts |
+
+## Main window, for Fox
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| List of callers | Who calls you, and in what order | Planned | Step 2: Fox and Hound |
+| List of contacts | How many you answer at once | Planned | Step 2: Fox and Hound |
+| CQ choice | Which CQ a Fox sends | Planned | Step 2: Fox and Hound |
+| More CQs | A CQ between the other messages | Planned | Step 2: Fox and Hound |
+| Free Text, Send msg | A text from a Fox | Planned | Step 2: Fox and Hound |
+| Allow Dupes | Works a station twice | Planned | Step 2: Fox and Hound |
+| Reset | Empties those lists | Planned | Step 2: Fox and Hound |
+| Rx All Freqs | A Hound hears the other Hounds too | Planned | Step 2: Fox and Hound |
+
+## Main window, for other modes
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Submode | A wider or narrower kind of the same mode | Planned | Step 3: other modes |
+| T/R | How long a period is | Planned | Step 3: other modes. FT8 and FT4 have one length |
+| F Tol | How far around your place to look | Planned | Step 3: other modes. In FT8 the program looks everywhere |
+| Sync | How sure the decoder has to be | Planned | Step 3: other modes |
+| Max Drift | For signals that move | Planned | Step 3: other modes |
+| NB | Takes out clicks from the noise | Planned | Step 3: other modes |
+| F Low, F High | Which part to look in | Planned | Step 3: other modes |
+| Sh, Tx6 | Very short messages | Planned | Step 3: other modes |
+| Fast | The fast kinds of JT9 | Planned | Step 3: other modes |
+| SWL | Shows the short messages of others | Planned | Step 3: other modes |
+| Clear Avg | Begins again with adding up periods | Planned | Step 3: other modes |
+| Echo Avg | How many echoes to add up | Planned | Step 3: other modes |
+| Measure | Keeps numbers for calibration | Planned | Step 3: other modes |
+| WSPR and FST4W frequencies | Where WSPR sends and listens | Planned | Step 3: other modes |
+| Tx Pct, Round Robin, Tx Next | How often WSPR sends | Planned | Step 3: other modes |
+| Band Hopping Schedule | WSPR on another band at each time of day | Planned | Step 3: other modes |
+| Upload spots | Tells WSPRnet what you hear | Planned | Step 3: other modes |
+| WSPR messages | What is in a WSPR message | Planned | Step 3: other modes |
+
+## Menu File
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Open | Decodes a recording | Built | In the menu, or drop the file on the window |
+| Open next in directory | The next recording in the folder | Built | In the menu |
+| Decode remaining files in directory | All other recordings in the folder | Built | In the menu |
+| Delete all *.wav files in SaveDir | Deletes your recordings | Built | In the menu, Clean up. Only recordings that the program made |
+| Erase ALL.TXT | Deletes the text file with all messages | Built | In the menu, Clean up |
+| Erase wsjtx_log.adi | Begins a new log | Built | In the menu, Clean up. The old one is kept |
+| Erase WSPR hashtable | Forgets call signs in WSPR | Planned | Step 3: other modes |
+| Erase list of Q65 callers | Forgets callers in Q65 | Planned | Step 3: other modes |
+| Reset Cabrillo log | Begins a new contest log | Planned | Step 1: contest messages |
+| Export Cabrillo log | Makes the file to send in after a contest | Planned | Step 1: contest messages |
+| Open log directory | Opens the folder with your files | Built | In the menu |
+| Settings | Opens the settings | Built | In the menu, with a field to search in all of them |
+| Exit | Closes the program | Built | The cross of the window |
+
+## Menu Configurations
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Switch To | Another set of settings, for example for portable | Built | In the menu, and Settings, Your station |
+| Clone | Makes a copy of a set | Built | Settings, Your station |
+| Clone Into | Copies the settings of now into another set | Built | Settings, Your station |
+| Reset | Puts a set back as at the first start | Built | Settings, Your station |
+| Rename | Another name for a set | Built | Settings, Your station |
+| Delete | Deletes a set | Built | Settings, Your station |
+
+## Menu View
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Waterfall | Shows the waterfall | Built | Always on the main screen |
+| Active Stations | A list of stations that you can call now | Built | Main screen, "Calling now" |
+| Color highlighting scheme | Shows what the colours mean | Built | Settings, What is new. The message itself tells it too |
+| SWL Mode | Hides everything but the messages | Left out | The buttons take little room here |
+| Contest log | The log of a contest | Planned | Step 1: contest messages |
+| Fox log | The log of a Fox | Planned | Step 2: Fox and Hound |
+| Astronomical data | Where the moon and the sun are | Planned | Step 3: other modes |
+| Message averaging | Which periods were added up | Planned | Step 3: other modes |
+| Echo Graph | A picture of your echoes from the moon | Planned | Step 3: other modes |
+| Fast Graph | A picture of very short signals | Planned | Step 3: other modes |
+| Message Creator | Makes short codes, such as "call me on 40 m" | Left out | Only some programs understand those codes. "Send a text" works for everybody |
+| QSY Monitor | Shows such codes | Left out | The same |
+| Enable Message Popups | Shows such a code in a window | Left out | The same |
+
+## Menu Mode
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| FT8 | The mode that nearly everybody uses | Built | Main screen |
+| FT4 | Twice as fast, for contests | Built | Main screen |
+| FST4 | For long wave | Planned | Step 3: other modes |
+| FST4W | For long wave, without contacts | Planned | Step 3: other modes |
+| JT4 | For very high bands | Planned | Step 3: other modes |
+| JT9 | Slow and narrow | Planned | Step 3: other modes |
+| JT65 | For contacts by the moon | Planned | Step 3: other modes |
+| Q65 | For difficult paths on VHF | Planned | Step 3: other modes |
+| MSK144 | For contacts by falling stars | Planned | Step 3: other modes |
+| WSPR | Shows how far a very weak signal goes | Planned | Step 3: other modes |
+| Echo | Hears your own echo from the moon | Planned | Step 3: other modes |
+| FreqCal | Measures how far the dial of the radio is off | Planned | Step 3: other modes |
+
+## Menu Decode
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Fast, Normal, Deep | How hard to look for messages | Built | Settings, Listening |
+| Enable AP | Uses what is known of your contact to read weaker answers | Planned | Step 1: contest messages. The decoder has to be able to do it |
+| Enable AP for DX Call | The same, with the call sign of the other station | Planned | Step 1: contest messages |
+| Enable AP (JT65) | The same for JT65 | Planned | Step 3: other modes |
+| Averaging | Adds up periods for a very weak signal | Planned | Step 3: other modes |
+| Enable deep search | Compares with call signs that are known | Planned | Step 3: other modes |
+
+## Menu Save
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| None, Save decoded, Save all | Which periods to keep as a recording | Built | Settings, Listening |
+| ALL.TXT | A text file with all messages, one for each year or month | Built | Settings, Log |
+
+## Menu Tools
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Reference spectrum | Measures your receiver, for an even waterfall | Left out | "Make the noise even" does that without measuring |
+| Phase response, Equalization tools | Makes up for the filter of a radio, for MSK144 | Planned | Step 3: other modes |
+| Frequency calibration | Finds the numbers for calibration | Planned | Step 3: other modes. You can type the numbers already |
+
+## Menu Help
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Keyboard shortcuts | A list of the keys | Built | Settings, This program, or F1. The keys are those of WSJT-X |
+| Special mouse commands | What the mouse can do | Built | The same list |
+| About, Copyright notice | The version and the licence | Built | Settings, This program |
+| User Guide | How everything works | Planned | Step 4: small things. There is a readme of one page now |
+| Release Notes | What is new | Not applicable | There is only one version yet |
+| Download Samples | Gets recordings to try the program with | Planned | Step 4: small things |
+| Type 1 prefixes and suffixes | For call signs in JT65 and older | Planned | Step 3: other modes |
+| Other guides | Papers about WSJT-X itself | Not applicable | They are about another program |
+
+## Waterfall window
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Waterfall | What is on the band. A click sets your place | Built | Main screen |
+| Bins/Pixel | Zooms in or out | Built | Settings, Look: from and to |
+| Start | Where the picture begins | Built | Settings, Look |
+| N Avg | How fast it runs | Built | Settings, Look |
+| Palette | Its colours | Built | Settings, Look: four sets of colours |
+| Adjust | Colours that you made yourself | Left out | Four good sets are enough |
+| Flatten | Makes the noise even | Built | Settings, Look |
+| Ref Spec | Uses the measured spectrum of your receiver | Left out | "Make the noise even" does that without measuring |
+| Waterfall gain | Contrast | Built | Settings, Look |
+| Waterfall zero | Brightness | Built | Settings, Look |
+| Current, Cumulative | A line with the strength, of now or of a while | Built | Settings, Look |
+| Spectrum gain and zero | The size of that line | Left out | It fits by itself |
+| Spec | How much room that line gets | Left out | It is drawn over the waterfall, and takes no room |
+| Smooth | Makes that line smoother | Planned | Step 3: other modes. It is for JT4 |
+| Split | Where JT65 ends and JT9 begins | Planned | Step 3: other modes |
+| Controls | Hides the buttons of the waterfall | Not applicable | There are none in the way |
+
+## Log QSO window
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Call | The other station | Built | The form for the log |
+| Start, End | When the contact was | Planned | Step 4: small things. The times are filled in, but you cannot change them |
+| Mode, Band | Where it was | Built | Filled in, not to be changed |
+| Rpt Sent, Rpt Rcvd | The reports | Built | The form for the log |
+| Grid | Their locator | Built | The form for the log |
+| Name | Their name | Built | The form for the log |
+| Tx power | Your power | Built | The form for the log |
+| Comments | Your comment | Built | The form for the log |
+| Operator | Who was at the radio | Built | The form for the log |
+| Exch sent, Exch rcvd | What you gave and got in a contest | Built | The form for the log |
+| Prop Mode | How the signal travelled | Built | The form for the log |
+| Retain | The same again next time | Built | Settings, Log, Always in the log |
+| OK, Cancel | Puts it in the log or not | Built | The form for the log |
+
+## Active Stations window
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| The list | Stations, with distance. A click answers | Built | Main screen, "Calling now" |
+| Ready only | Only stations that you can call now | Built | That is what "Calling now" shows |
+| Wanted only | Only stations that are new for you | Planned | Step 4: small things. New ones do get a colour |
+| Max age, Max number | How long a station stays in the list | Left out | A station goes when it stops calling |
+| Score, Rate, Band changes | How you do in a contest | Planned | Step 1: contest messages |
+
+## Contest windows
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Number of contacts | How many contacts in the contest | Planned | Step 1: contest messages |
+| Export Cabrillo, 14 fields | What the makers of a contest want to know of you | Planned | Step 1: contest messages |
+
+## Windows for other modes
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Doppler tracking | Follows a signal that came by the moon | Planned | Step 3: other modes |
+| RIT, Dither | Details of the same | Planned | Step 3: other modes |
+| Message averaging | Which periods were added up | Planned | Step 3: other modes |
+| Fast Graph | A picture of very short signals, with its sliders | Planned | Step 3: other modes |
+| Echo Graph | A picture of echoes, with its sliders | Planned | Step 3: other modes |
+
+## Message windows
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Reply Yes or No | Answers a short code | Left out | Only some programs understand those codes |
+| Message Creator, 82 buttons | Makes a code for a band, a mode or a remark | Left out | The same |
+| QSY Monitor | Shows those codes | Left out | The same |
+
+## Keys and more
+
+| In WSJT-X | What it does | State | Where, when or why |
+|---|---|---|---|
+| Keys | 35 keys, for people who like them | Built | Settings, This program, Keys |
+| Network messages of WSJT-X | So that GridTracker, JTAlert and Log4OM understand this program | Built | Settings, Other programs |
+| Other languages | WSJT-X is there in nine languages | Planned | Step 4: small things. This program is in plain English |
+| --rig-name | Two copies of the program at once, for two radios | Planned | Step 4: small things |

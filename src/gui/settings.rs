@@ -1,0 +1,1157 @@
+//! The settings screen: pages on the left, and a search that looks through all of them.
+
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, channel};
+
+use eframe::egui::{self, Align, DragValue, Id, Label, Layout, RichText, ScrollArea, Sense, Slider, TextEdit, Ui, vec2};
+use egui_phosphor::regular as icon;
+
+use armchaircopy::clock::Verdict;
+use armchaircopy::config::{Band, Colors, Config, Curve, HIGHEST_SEND_HZ, Keep, LOWEST_SEND_HZ, Look, SendTo, SourceKind, Texts};
+use armchaircopy::contact::{Respond, Turn, is_wanted};
+use armchaircopy::decoder::{Depth, tones_of};
+use armchaircopy::engine::Fetch;
+use armchaircopy::log::PROPAGATION;
+use armchaircopy::message::{is_call, is_locator};
+use armchaircopy::mode::Mode;
+use armchaircopy::places::{self, Place, Region, bands, read_frequency};
+use armchaircopy::radio::hamlib::{self, Model};
+use armchaircopy::radio::{BEFORE_MS, Handshake, KeyBy, PRETEND, PROGRAMS, RadioMode, SoundFrom, Split};
+use armchaircopy::sound::device::{Side, names};
+use armchaircopy::sound::play;
+use armchaircopy::sound::shackpatch::{LineId, View as StationView};
+use armchaircopy::station::Station;
+use armchaircopy::worked::{self, Kind};
+
+use super::menu::KEYS;
+use super::theme::*;
+use super::{Do, Window, field_line, files, lamps, small};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Page {
+    Station,
+    Sound,
+    Sending,
+    Contacts,
+    Radio,
+    Frequencies,
+    Log,
+    Colours,
+    Programs,
+    Look,
+    Program,
+}
+
+impl Page {
+    pub const ALL: [(Page, &str, &str); 11] = [
+        (Page::Station, icon::USER, "Your station"),
+        (Page::Sound, icon::EAR, "Listening"),
+        (Page::Sending, icon::BROADCAST, "Sending"),
+        (Page::Contacts, icon::CHATS, "Contacts"),
+        (Page::Radio, icon::RADIO, "Radio"),
+        (Page::Frequencies, icon::WAVE_SINE, "Frequencies"),
+        (Page::Log, icon::NOTEBOOK, "Log"),
+        (Page::Colours, icon::PALETTE, "What is new"),
+        (Page::Programs, icon::SHARE_NETWORK, "Other programs"),
+        (Page::Look, icon::EYE, "Look"),
+        (Page::Program, icon::GEAR, "This program"),
+    ];
+}
+
+type Show = fn(&mut Window, &mut Ui, &Station, &mut Config);
+
+/// A piece of the settings, with the words that somebody may look for besides what is on the screen.
+/// The words of WSJT-X are among them.
+struct Group {
+    page: Page,
+    title: &'static str,
+    words: &'static str,
+    show: Show,
+}
+
+const fn g(page: Page, title: &'static str, words: &'static str, show: Show) -> Group {
+    Group { page, title, words, show }
+}
+
+const GROUPS: [Group; 41] = [
+    g(Page::Station, "Your station", "my call sign grid locator iaru region", Window::your_station),
+    g(Page::Station, "Somebody else at the radio", "operator op call guest", operator),
+    g(Page::Station, "Several sets of settings", "configurations switch clone copy rename delete reset portable contest", sets),
+    g(Page::Sound, "Sound of the radio", "audio input soundcard device left right shackpatch microphone line", Window::sound),
+    g(Page::Sound, "Start", "monitor off at startup", start),
+    g(Page::Sound, "How hard to look for messages", "decode depth fast normal deep decoder", depth),
+    g(Page::Sound, "Keep recordings", "save all decoded wav directory folder", recordings),
+    g(Page::Sound, "Listen to a recording", "open wav play file", Window::recording),
+    g(Page::Sending, "Where your sound goes", "audio output soundcard device pretend practice shackpatch power pwr level loudness", Window::sending),
+    g(Page::Sending, "Your place in the waterfall", "tx frequency hold tx freq offset hz", place),
+    g(Page::Sending, "Safety", "watchdog timer disable tx after 73 double-click call sets tx enable", safety),
+    g(Page::Sending, "Your call sign in Morse", "cw id after 73 interval", morse),
+    g(Page::Contacts, "How a contact goes", "auto seq sequence call 1st cq max dist none rr73 rrr tx1 even odd tries", contacts),
+    g(Page::Contacts, "Contests", "special operating activity vhf ww digi arrl digital contest cq test directed", contest),
+    g(Page::Contacts, "Your own texts", "macros free text tx5", macros),
+    g(Page::Contacts, "F1 to F6", "alternate f1-f6 bindings keys function", function_keys),
+    g(Page::Radio, "Your radio", "rig cat control hamlib com port serial baud speed test cat flrig rigctld", Window::radio),
+    g(Page::Radio, "The cable", "data bits stop bits handshake force control lines dtr rts high low", cable),
+    g(Page::Radio, "What makes the radio transmit", "ptt method vox cat dtr rts test ptt transmit audio source rear front", Window::keying),
+    g(Page::Radio, "Mode and tones", "usb data pkt mode split operation rig fake it", mode_and_split),
+    g(Page::Radio, "Small things", "poll interval monitor returns to last used frequency tx delay sequencer amplifier", radio_small),
+    g(Page::Frequencies, "Where the modes are", "working frequencies table band khz mhz reset", Window::places),
+    g(Page::Frequencies, "Your bands", "station information antenna offset transverter description", Window::your_bands),
+    g(Page::Frequencies, "When the dial of the radio is off", "frequency calibration slope intercept ppm", calibration),
+    g(Page::Log, "When a contact is complete", "prompt me to log qso automatically power comments", logging),
+    g(Page::Log, "Your old log", "import adif wsjtx_log.adi rescan log4om", old_log),
+    g(Page::Log, "Always in the log", "tx power comments propagation mode retain op call", always),
+    g(Page::Log, "For older logging programs", "convert mode to rtty db reports to comments", older),
+    g(Page::Log, "All messages in a text file", "all.txt split yearly monthly disable writing", texts),
+    g(Page::Colours, "Colours", "highlighting dxcc continent zone grid call cq lotw show new", colours),
+    g(Page::Colours, "What counts as new", "highlight by mode only grid fields extra dxcc wae", counting),
+    g(Page::Colours, "Countries and Logbook of the World", "cty.dat country file lotw user csv download days since upload", Window::lists),
+    g(Page::Programs, "Tell other programs what happens", "udp server port multicast ttl gridtracker jtalert log4om accept requests network", telling),
+    g(Page::Programs, "Send each contact to a logging program", "secondary udp server n1mm adif broadcast", second),
+    g(Page::Programs, "PSK Reporter", "spotting internet reporting service tcp ip", spots),
+    g(Page::Look, "Colours and size", "font theme dark light", look),
+    g(Page::Look, "Lists", "decoded text font miles distance blank line period tail newest country principal prefix", lists_look),
+    g(Page::Look, "Waterfall", "palette gain zero flatten start hz bins speed spectrum cumulative current n avg timestamp", waterfall),
+    g(Page::Program, "Clock", "time server ntp sync dt", Window::clock),
+    g(Page::Program, "Keys", "keyboard shortcuts mouse commands", keys),
+    g(Page::Program, "About", "version licence help", about),
+];
+
+/// Text being typed, and what was looked up when the screen opened.
+#[derive(Default)]
+pub struct Draft {
+    pub loaded: bool,
+    pub code: String,
+    pub recording: String,
+    pub devices: Vec<String>,
+    pub outputs: Vec<String>,
+    pub ports: Vec<String>,
+    /// Where Hamlib is, and the radios that it knows.
+    pub hamlib: Option<PathBuf>,
+    pub models: Vec<Model>,
+    looking: Option<Receiver<Vec<Model>>>,
+    search: String,
+    /// What somebody looks for in the settings.
+    pub find: String,
+    new_place: String,
+    new_macro: String,
+    /// For pictures: what ShackPatch would say.
+    pub pretend: Option<StationView>,
+}
+
+fn title(ui: &mut Ui, text: &str) {
+    ui.add_space(12.0);
+    ui.label(RichText::new(text).font(strong(17.0)));
+}
+
+fn muted(ui: &mut Ui, text: impl Into<String>) {
+    let c = pal(ui.ctx());
+    small(ui, text, c.muted);
+}
+
+/// A field that changes the setting when somebody is done typing, and only if it is right.
+/// Returns whether what is in it now is right.
+fn typed(ui: &mut Ui, name: &str, value: &mut String, width: f32, hint: &str, right: impl Fn(&str) -> bool) -> bool {
+    let id = Id::unique(("typed", name));
+    let kept = ui.data(|d| d.get_temp::<String>(id));
+    let mut text = kept.clone().unwrap_or_else(|| value.clone());
+    let r = ui.add(TextEdit::singleline(&mut text).id(id.with("box")).desired_width(width).hint_text(hint));
+    let good = right(text.trim());
+    if r.lost_focus() {
+        let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        if good && !escape {
+            *value = text.trim().to_string();
+        }
+        if good || escape {
+            ui.data_mut(|d| d.remove::<String>(id));
+            return good;
+        }
+    }
+    if r.has_focus() || kept.is_some() && !good {
+        ui.data_mut(|d| d.insert_temp(id, text));
+    }
+    good
+}
+
+fn anything(_: &str) -> bool {
+    true
+}
+
+fn named<R>(ui: &mut Ui, name: &str, show: impl FnOnce(&mut Ui) -> R) -> R {
+    field_line(ui, |ui| {
+        let start = ui.cursor().left();
+        ui.label(name);
+        ui.add_space((start + 150.0 - ui.cursor().left()).max(0.0));
+        show(ui)
+    })
+}
+
+/// A few choices next to each other.
+fn choose<T: PartialEq + Copy>(ui: &mut Ui, now: &mut T, all: &[(T, &str)]) {
+    ticks(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            for (v, text) in all {
+                ui.radio_value(now, *v, *text);
+            }
+        })
+    });
+}
+
+fn below<T: PartialEq + Copy>(ui: &mut Ui, now: &mut T, all: &[(T, &str)]) {
+    ticks(ui, |ui| {
+        for (v, text) in all {
+            ui.radio_value(now, *v, *text);
+        }
+    });
+}
+
+fn tick(ui: &mut Ui, now: &mut bool, text: &str) {
+    ticks(ui, |ui| ui.checkbox(now, text));
+}
+
+fn percent(ui: &mut Ui, level: &mut f32) -> bool {
+    let mut p = *level * 100.0;
+    ui.add(Slider::new(&mut p, 0.0..=100.0).step_by(1.0).max_decimals(0).suffix(" %"));
+    let changed = (p / 100.0 - *level).abs() > 0.001;
+    if changed {
+        *level = p / 100.0;
+    }
+    changed
+}
+
+fn propagation(ui: &mut Ui, now: &mut String) {
+    let shown = PROPAGATION.iter().find(|(k, _)| k == now).map_or("Not known", |(_, n)| n);
+    egui::ComboBox::from_id_salt("always propagation").selected_text(shown).width(170.0).show_ui(ui, |ui| {
+        ui.selectable_value(now, String::new(), "Not known");
+        for (k, name) in PROPAGATION {
+            ui.selectable_value(now, k.into(), name);
+        }
+    });
+}
+
+impl Window {
+    /// Looks up what there is to choose from, once for each time that the screen opens.
+    pub fn load(&mut self) {
+        if !self.draft.loaded {
+            let pretend = self.draft.pretend.take();
+            let mut d = Draft { loaded: true, find: std::mem::take(&mut self.draft.find), ..Draft::default() };
+            if pretend.is_some() {
+                d.pretend = pretend;
+                (d.hamlib, d.models) = (std::mem::take(&mut self.draft.hamlib), std::mem::take(&mut self.draft.models));
+            } else {
+                (d.devices, d.outputs, d.ports) = (names(), play::names(), hamlib::ports());
+                d.hamlib = self.engine.hamlib();
+                if let Some(h) = d.hamlib.clone() {
+                    let (to, from) = channel();
+                    std::thread::spawn(move || to.send(hamlib::models(&h).unwrap_or_default()));
+                    d.looking = Some(from);
+                }
+            }
+            self.draft = d;
+        }
+    }
+
+    /// Lets a piece of the screen change a copy, and takes over what changed.
+    pub fn edit(&mut self, ui: &mut Ui, s: &Station, config: &Config, show: Show) {
+        let mut new = config.clone();
+        show(self, ui, s, &mut new);
+        if new != *config {
+            let old = config.clone();
+            self.change(move |c| c.take_over(&old, &new));
+        }
+    }
+
+    pub fn settings(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
+        self.load();
+        ui.horizontal(|ui| {
+            self.title(ui, "Settings");
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let hint = format!("{}  Search the settings", icon::MAGNIFYING_GLASS);
+                ui.add(TextEdit::singleline(&mut self.draft.find).id(Id::unique("find")).hint_text(hint).desired_width(240.0));
+            });
+        });
+        ui.add_space(4.0);
+        let wanted: Vec<String> = self.draft.find.to_lowercase().split_whitespace().map(String::from).collect();
+        egui::Panel::left("pages").exact_size(158.0).resizable(false).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
+            for (page, icon, name) in Page::ALL {
+                let on = self.page == page && wanted.is_empty();
+                let text = RichText::new(format!("{icon}  {name}")).font(if on { strong(16.0) } else { body(16.0) });
+                let button = egui::Button::new(text).selected(on).frame(on).min_size(vec2(151.0, 32.0)).right_text("");
+                if ui.add(button).clicked() {
+                    self.page = page;
+                    self.draft.find.clear();
+                }
+            }
+        });
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
+            ScrollArea::vertical().id_salt(self.page as usize).auto_shrink(false).show(ui, |ui| {
+                ui.set_max_width(ui.available_width().min(620.0));
+                let mut found = false;
+                for g in &GROUPS {
+                    let page = Page::ALL.iter().find(|(p, ..)| *p == g.page).map_or("", |(_, _, n)| n);
+                    let all = format!("{page} {} {}", g.title, g.words).to_lowercase();
+                    let fits = if wanted.is_empty() { g.page == self.page } else { wanted.iter().all(|w| all.contains(w)) };
+                    if !fits {
+                        continue;
+                    }
+                    found = true;
+                    if wanted.is_empty() {
+                        title(ui, g.title);
+                    } else {
+                        title(ui, &format!("{page}: {}", g.title));
+                    }
+                    ui.push_id(g.title, |ui| self.edit(ui, s, config, g.show));
+                }
+                if !found {
+                    ui.add_space(20.0);
+                    muted(ui, "Nothing in the settings has that name. The names that WSJT-X uses can be found too.");
+                }
+                ui.add_space(20.0);
+            });
+        });
+    }
+
+    pub fn your_station(&mut self, ui: &mut Ui, _: &Station, config: &mut Config) {
+        let c = pal(ui.ctx());
+        let right = |t: &str| is_call(&t.to_uppercase());
+        if !named(ui, "Call sign", |ui| typed(ui, "call", &mut config.call, 130.0, "PA0BWL", right)) {
+            small(ui, "This is not a call sign yet.", c.warn_text);
+        }
+        config.call.make_ascii_uppercase();
+        if !named(ui, "Locator", |ui| typed(ui, "locator", &mut config.locator, 130.0, "AA00aa", |t| t.is_empty() || is_locator(t))) {
+            small(ui, "A locator is two letters and two digits, and perhaps two more letters.", c.warn_text);
+        } else if config.locator.is_empty() {
+            muted(ui, "Needed for calling CQ. Four characters are sent.");
+        }
+        if self.welcome {
+            return;
+        }
+        named(ui, "Part of the world", |ui| {
+            let shown = Region::ALL.iter().find(|(r, _)| *r == config.region).map_or("", |(_, n)| n);
+            egui::ComboBox::from_id_salt("region").selected_text(shown).width(170.0).show_ui(ui, |ui| {
+                for (r, name) in Region::ALL {
+                    ui.selectable_value(&mut config.region, r, name);
+                }
+            });
+        });
+        muted(ui, "Decides which frequencies are in the list, because band plans differ.");
+    }
+
+    pub fn sound(&mut self, ui: &mut Ui, _: &Station, config: &mut Config) {
+        ticks(ui, |ui| {
+            ui.radio_value(&mut config.source, SourceKind::ShackPatch, "From ShackPatch, over the network");
+            ui.radio_value(&mut config.source, SourceKind::Device, "From a recording device on this PC");
+        });
+        ui.add_space(4.0);
+        match config.source {
+            SourceKind::None => muted(ui, "Choose one of these. With ShackPatch no virtual cable is needed."),
+            SourceKind::ShackPatch => self.shackpatch(ui, config),
+            SourceKind::Device => {
+                pick(ui, "device", &mut config.device, "Choose a device", self.draft.devices.iter().map(|d| (d.clone(), d.clone())));
+                choose(ui, &mut config.side, &[(Side::Both, "Both sides"), (Side::Left, "Left"), (Side::Right, "Right")]);
+            }
+        }
+    }
+
+    fn recording(&mut self, ui: &mut Ui, _: &Station, _: &mut Config) {
+        ui.horizontal(|ui| {
+            if ui.button("Open...").clicked() {
+                self.open_recording();
+            }
+            ui.add(TextEdit::singleline(&mut self.draft.recording).id(Id::unique("recording")).hint_text("or type where it is").desired_width(300.0));
+            let path = self.draft.recording.trim().trim_matches('"').to_string();
+            if ui.add_enabled(!path.is_empty(), egui::Button::new("Play")).clicked() {
+                self.todo.push(Do::Play(vec![PathBuf::from(path)]));
+            }
+        });
+        muted(ui, "You can also drop a WAV file on this window. Its name tells the time, as in 261228_140530.wav.");
+    }
+
+    fn shackpatch(&mut self, ui: &mut Ui, config: &mut Config) {
+        let c = pal(ui.ctx());
+        let Some(v) = self.draft.pretend.clone().or_else(|| self.engine.shackpatch().map(|s| s.view())) else {
+            muted(ui, "Not running while a recording plays.");
+            return;
+        };
+        if v.is_member {
+            let was = config.line.clone().or(v.taking.clone());
+            let mut line = was.clone();
+            for pc in &v.pcs {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(icon::DESKTOP).font(body(18.0)).color(c.muted));
+                    ui.label(RichText::new(&pc.name).font(strong(16.0)));
+                    let (text, color) = if pc.linked { ("linked", c.good_text) } else { ("not there now", c.warn_text) };
+                    ui.label(RichText::new(text).font(body(13.0)).color(color));
+                });
+                for l in &pc.lines {
+                    let id = LineId { pc: pc.id.clone(), label: l.label.clone() };
+                    ui.horizontal(|ui| {
+                        // The colour of the cord, as on ShackPatch's own screen.
+                        let (rect, _) = ui.allocate_exact_size(vec2(26.0, 20.0), Sense::hover());
+                        ui.painter().rect_filled(rect.shrink2(vec2(8.0, 0.0)), 3.0, cord_color(l.color));
+                        ticks(ui, |ui| ui.radio_value(&mut line, Some(id), RichText::new(&l.name).font(body(16.0))));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.add_space(20.0);
+                            lamps(ui, l.level_db, 8);
+                        });
+                    });
+                }
+                if pc.linked && pc.lines.is_empty() {
+                    small(ui, format!("Nothing is sent here yet. In ShackPatch on {}, put a cord from the radio to this program.", pc.name), c.warn_text);
+                }
+            }
+            if line != was {
+                config.line = line;
+            }
+            if ui.button("Leave this station").on_hover_text("To come back, you need a code from ShackPatch again.").clicked() {
+                self.work(|e, _| {
+                    if let Some(s) = e.shackpatch() {
+                        s.leave();
+                    }
+                });
+            }
+            return;
+        }
+        ui.add(Label::new("On a PC with ShackPatch, open Settings and click \"Add a PC\". Then type the code that it shows.").wrap());
+        match v.showing_code.first() {
+            None => muted(ui, if v.nearby > 0 { "ShackPatch is nearby, but shows no code yet." } else { "Looking for ShackPatch on your network..." }),
+            Some((id, name)) => {
+                field_line(ui, |ui| {
+                    ui.label(format!("Code on {name}"));
+                    let code = &mut self.draft.code;
+                    let r = ui.add(TextEdit::singleline(code).id(Id::unique("code")).char_limit(7).desired_width(80.0).hint_text("123456"));
+                    code.retain(|c| c.is_ascii_digit());
+                    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let clicked = ui.add_enabled(code.len() == 6 && !v.joining, egui::Button::new("Join")).clicked();
+                    if (clicked || enter) && code.len() == 6 {
+                        let (code, id) = (std::mem::take(code), id.clone());
+                        self.work(move |e, _| {
+                            if let Some(s) = e.shackpatch() {
+                                s.join(&id, &code);
+                            }
+                        });
+                    }
+                });
+            }
+        }
+        if let Some(why) = v.refused {
+            small(ui, why, c.warn_text);
+        }
+        muted(ui, "If Windows asks whether this program may use your network, allow it.");
+    }
+
+    fn sending(&mut self, ui: &mut Ui, _: &Station, config: &mut Config) {
+        below(
+            ui,
+            &mut config.send_to,
+            &[
+                (SendTo::Pretend, "Practice only, nothing goes out"),
+                (SendTo::Files, "Practice, and keep a recording of each message"),
+                (SendTo::ShackPatch, "Through ShackPatch, to the PC with the transmitter"),
+                (SendTo::Device, "To the interface on this PC"),
+            ],
+        );
+        match config.send_to {
+            SendTo::Pretend => {}
+            SendTo::Files => muted(ui, "The recordings go in the folder \"sent\", next to the program."),
+            SendTo::ShackPatch => self.send_through_shackpatch(ui, config),
+            SendTo::Device => {
+                pick(ui, "play", &mut config.play_device, "Choose a device", self.draft.outputs.iter().map(|d| (d.clone(), d.clone())));
+                choose(ui, &mut config.play_side, &[(Side::Both, "Both sides"), (Side::Left, "Left"), (Side::Right, "Right")]);
+                muted(ui, "Choose the interface of the radio, not your speakers. The program never picks one by itself.");
+            }
+        }
+        if matches!(config.send_to, SendTo::ShackPatch | SendTo::Device) {
+            let (mut level, mut tune) = (config.level(), config.tuning_level());
+            if named(ui, "Loudness", |ui| percent(ui, &mut level)) {
+                config.set_level(level);
+            }
+            if named(ui, "Loudness of the tone", |ui| percent(ui, &mut tune)) {
+                config.set_tuning_level(tune);
+            }
+            tick(ui, &mut config.levels_by_band, "Remember the loudness for every band");
+        }
+        muted(ui, "Sending is always off when the program starts.");
+    }
+
+    fn send_through_shackpatch(&mut self, ui: &mut Ui, config: &mut Config) {
+        let c = pal(ui.ctx());
+        let v = self.draft.pretend.clone().or_else(|| self.engine.shackpatch().map(|s| s.view())).unwrap_or_default();
+        if !v.is_member {
+            small(ui, "Join your ShackPatch station first.", c.warn_text);
+            self.shackpatch(ui, config);
+            return;
+        }
+        let mut pc = config.send_pc.clone().unwrap_or_default();
+        pick(ui, "send pc", &mut pc, "Choose the PC", v.pcs.iter().map(|p| (p.id.clone(), p.name.clone())));
+        config.send_pc = Some(pc).filter(|p| !p.is_empty());
+        if let Some(pc) = &config.send_pc {
+            let name = v.name_of(pc);
+            muted(ui, format!("In ShackPatch on {name}, put a cord from \"FT8 to send\" to the transmitter, and arm it there. This program cannot arm it."));
+        }
+    }
+
+    fn radio(&mut self, ui: &mut Ui, _: &Station, config: &mut Config) {
+        let c = pal(ui.ctx());
+        if self.draft.hamlib.is_none() {
+            muted(ui, "To let the program read and set the frequency, unzip Hamlib next to it. That is a free library for some 300 radios. Without it, you turn the knob yourself.");
+            return;
+        }
+        // Looking up the radios takes a moment, so that happens elsewhere.
+        if let Some(Ok(all)) = self.draft.looking.as_ref().map(|l| l.try_recv()) {
+            (self.draft.models, self.draft.looking) = (all, None);
+        }
+        let r = &mut config.radio;
+        let was = r.model;
+        named(ui, "Radio", |ui| {
+            let shown = if r.model == 0 { "No radio".to_string() } else { r.name.clone() };
+            egui::ComboBox::from_id_salt("radio").selected_text(shown).width(260.0).height(320.0).show_ui(ui, |ui| {
+                ui.add(TextEdit::singleline(&mut self.draft.search).id(Id::unique("search")).hint_text("Type a part of the name"));
+                ui.selectable_value(&mut r.model, 0, "No radio");
+                let wanted = self.draft.search.to_lowercase();
+                let programs = PROGRAMS.iter().map(|(id, name, _)| (*id, name.to_string()));
+                let radios = self.draft.models.iter().filter(|m| !PROGRAMS.iter().any(|(id, ..)| *id == m.id)).map(|m| (m.id, m.name.clone()));
+                for (id, name) in programs.chain(radios).filter(|(_, n)| n.to_lowercase().contains(&wanted)) {
+                    if ui.selectable_value(&mut r.model, id, &name).clicked() {
+                        r.name = name;
+                    }
+                }
+            });
+        });
+        if r.model != was {
+            // A port is not an address.
+            r.port = PROGRAMS.iter().find(|(id, ..)| *id == r.model).map_or(String::new(), |(_, _, at)| at.to_string());
+        }
+        if r.is_program() {
+            named(ui, "Its address", |ui| typed(ui, "address", &mut r.port, 180.0, "127.0.0.1:4532", |t| t.contains(':')));
+        } else if r.model != 0 && r.model != PRETEND {
+            named(ui, "Port", |ui| {
+                port(ui, "port", &mut r.port, "Choose", &self.draft.ports);
+                ui.label("Speed");
+                let shown = r.speed.map_or("Usual".into(), |s| s.to_string());
+                egui::ComboBox::from_id_salt("speed").selected_text(shown).width(90.0).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut r.speed, None, "Usual");
+                    for v in [1200, 2400, 4800, 9600, 19_200, 38_400, 57_600, 115_200] {
+                        ui.selectable_value(&mut r.speed, Some(v), v.to_string());
+                    }
+                });
+            });
+        }
+        if r.model == 0 {
+            muted(ui, "Without a radio here you turn the knob yourself, and tell the program the band.");
+            return;
+        }
+        ui.horizontal(|ui| {
+            if ui.button("Test the link").clicked() {
+                self.work(|e, now| {
+                    let text = match e.radio().map(|r| r.view()) {
+                        None => "There is no link yet. Choose the radio and its port.".into(),
+                        Some(v) => match (v.trouble, v.frequency) {
+                            (Some(t), _) => format!("The radio does not answer: {t}."),
+                            (None, Some(hz)) => format!("The radio answers. It is on {:.4} MHz.", hz as f64 / 1e6),
+                            (None, None) => "The radio is linked, but did not tell its frequency yet.".into(),
+                        },
+                    };
+                    e.lock().say(now, text);
+                });
+            }
+            if let Some(v) = self.engine.radio().map(|r| r.view()) {
+                let (text, color) = match (&v.trouble, v.frequency) {
+                    (Some(t), _) => (format!("Does not answer: {t}"), c.warn_text),
+                    (None, Some(hz)) => (format!("Linked, on {:.4} MHz", hz as f64 / 1e6), c.good_text),
+                    (None, None) => ("Linked".into(), c.good_text),
+                };
+                ui.add(Label::new(RichText::new(text).color(color)).wrap());
+            }
+        });
+    }
+
+    fn keying(&mut self, ui: &mut Ui, s: &Station, config: &mut Config) {
+        let c = pal(ui.ctx());
+        let r = &mut config.radio;
+        if r.model == 0 {
+            muted(ui, "Your interface does it when it hears sound (VOX), or ShackPatch does it on the other PC. Choose a radio above for the other ways.");
+            return;
+        }
+        choose(ui, &mut r.key_by, &[(KeyBy::Vox, "The sound (VOX)"), (KeyBy::Command, "A command"), (KeyBy::Rts, "RTS"), (KeyBy::Dtr, "DTR")]);
+        if matches!(r.key_by, KeyBy::Rts | KeyBy::Dtr) {
+            named(ui, "On port", |ui| port(ui, "key port", &mut r.key_port, "The same port", &self.draft.ports));
+        }
+        if r.key_by == KeyBy::Command {
+            named(ui, "Sound comes in at", |ui| choose(ui, &mut r.sound, &[(SoundFrom::Usual, "Usual"), (SoundFrom::Rear, "The rear"), (SoundFrom::Front, "The front")]));
+        }
+        if r.key_by == KeyBy::Vox {
+            return;
+        }
+        let on = s.switch.is_on();
+        let button = ui.add_enabled(on, egui::Button::new("Test transmitting"));
+        let button = button.on_disabled_hover_text("Turn sending on first, at the right");
+        if button.on_hover_text("The radio transmits for one second, without sound").clicked() {
+            self.work(|e, now| e.lock().try_key(now));
+        }
+        small(ui, "Not tried with a real radio yet. Use a dummy load first, and set the radio's own time limit for transmitting.", c.warn_text);
+    }
+
+    fn places(&mut self, ui: &mut Ui, _: &Station, config: &mut Config) {
+        let mut gone = None;
+        let mut main = None;
+        egui::Grid::new("places").num_columns(7).spacing(vec2(14.0, 3.0)).striped(true).show(ui, |ui| {
+            for name in ["Mode", "Band", "MHz", "Region", "Note", "First", ""] {
+                muted(ui, name);
+            }
+            ui.end_row();
+            for (i, p) in config.places.iter_mut().enumerate() {
+                let band = places::band_of(p.hz).unwrap_or("");
+                ui.label(p.mode.name());
+                ui.label(band);
+                ui.label(RichText::new(format!("{:.4}", p.hz as f64 / 1e6)).font(strong(15.0)));
+                egui::ComboBox::from_id_salt(("region", i)).selected_text(Region::ALL.iter().find(|(r, _)| *r == p.region).map_or("", |(r, n)| if *r == Region::All { "All" } else { n })).width(120.0).show_ui(ui, |ui| {
+                    for (r, name) in Region::ALL {
+                        ui.selectable_value(&mut p.region, r, if r == Region::All { "All" } else { name });
+                    }
+                });
+                ui.scope(|ui| {
+                    ui.set_min_width(120.0);
+                    typed(ui, &format!("note {} {}", p.mode.name(), p.hz), &mut p.note, 100.0, "", anything);
+                });
+                if ui.add(egui::Button::new(icon::STAR).selected(p.main)).on_hover_text("The first choice on this band").clicked() {
+                    main = Some((p.mode, band, if p.main { 0 } else { p.hz }));
+                }
+                if ui.button(icon::X).on_hover_text("Take it out of the list").clicked() {
+                    gone = Some(i);
+                }
+                ui.end_row();
+            }
+        });
+        if let Some((mode, band, hz)) = main {
+            for p in config.places.iter_mut().filter(|p| p.mode == mode && places::band_of(p.hz) == Some(band)) {
+                p.main = p.hz == hz;
+            }
+        }
+        if let Some(i) = gone.filter(|_| config.places.len() > 1) {
+            config.places.remove(i);
+        }
+        ui.horizontal(|ui| {
+            ui.add(TextEdit::singleline(&mut self.draft.new_place).id(Id::unique("new place")).hint_text("14.074").desired_width(90.0));
+            let hz = read_frequency(&self.draft.new_place);
+            for mode in Mode::ALL {
+                if ui.add_enabled(hz.is_some(), egui::Button::new(format!("Add for {}", mode.name()))).clicked()
+                    && let Some(hz) = hz
+                {
+                    config.places.push(Place { mode, hz, region: Region::All, main: false, note: String::new() });
+                    places::sort(&mut config.places);
+                    self.draft.new_place.clear();
+                }
+            }
+            if ui.button("Back to the usual list").clicked() {
+                config.places = places::usual();
+            }
+        });
+    }
+
+    fn your_bands(&mut self, ui: &mut Ui, _: &Station, config: &mut Config) {
+        muted(ui, "The antenna is for your own notes, and PSK Reporter gets it too. With a transverter, fill in how much the radio is higher (+) or lower (-) than the real frequency.");
+        egui::Grid::new("bands").num_columns(3).spacing(vec2(14.0, 3.0)).striped(true).show(ui, |ui| {
+            for name in ["Band", "Antenna", "Transverter, MHz"] {
+                muted(ui, name);
+            }
+            ui.end_row();
+            for b in bands() {
+                let mut band = config.bands.get(b).cloned().unwrap_or_default();
+                let was = band.clone();
+                ui.label(b);
+                typed(ui, &format!("antenna {b}"), &mut band.antenna, 170.0, "", anything);
+                let mut mhz = band.offset as f64 / 1e6;
+                if ui.add(DragValue::new(&mut mhz).speed(0.0).range(-1300.0..=1300.0).max_decimals(4)).changed() {
+                    band.offset = (mhz * 1e6).round() as i64;
+                }
+                ui.end_row();
+                if band != was {
+                    if band == Band::default() {
+                        config.bands.remove(b);
+                    } else {
+                        config.bands.insert(b.into(), band);
+                    }
+                }
+            }
+        });
+    }
+
+    fn lists(&mut self, ui: &mut Ui, s: &Station, config: &mut Config) {
+        ui.label(format!("The program knows {} countries.", s.countries.count));
+        if ui.button("Get the newest list of countries").on_hover_text(Fetch::Countries.url()).clicked() {
+            self.work(|e, _| e.fetch(Fetch::Countries, Fetch::Countries.url().into()));
+        }
+        ui.add_space(4.0);
+        let n = s.lotw.len();
+        ui.label(if n == 0 { "There is no list of Logbook of the World users yet.".into() } else { format!("{n} stations use the Logbook of the World.") });
+        if ui.button("Get the list of Logbook of the World users").on_hover_text(Fetch::Lotw.url()).clicked() {
+            self.work(|e, _| e.fetch(Fetch::Lotw, Fetch::Lotw.url().into()));
+        }
+        named(ui, "Active within", |ui| ui.add(DragValue::new(&mut config.lotw_days).range(1..=3650).suffix(" days")));
+        muted(ui, "These come from the internet when you click, and never by themselves.");
+    }
+
+    fn clock(&mut self, ui: &mut Ui, s: &Station, config: &mut Config) {
+        let c = pal(ui.ctx());
+        tick(ui, &mut config.ask_time_server, "Check the clock over the internet");
+        let (text, color) = match s.clock.verdict(self.now()) {
+            Verdict::Good => ("The clock of this PC is right.", c.good_text),
+            Verdict::Off(_) => ("The clock of this PC is wrong.", c.warn_text),
+            Verdict::Unknown => ("Not checked yet.", c.muted),
+        };
+        small(ui, text, color);
+        muted(ui, "It asks the time server that Windows uses too. The stations you hear are used as well.");
+    }
+}
+
+fn port(ui: &mut Ui, id: &str, now: &mut String, none: &str, all: &[String]) {
+    egui::ComboBox::from_id_salt(id).selected_text(if now.is_empty() { none.to_string() } else { now.clone() }).width(110.0).show_ui(ui, |ui| {
+        ui.selectable_value(now, String::new(), none);
+        for p in all {
+            ui.selectable_value(now, p.clone(), p);
+        }
+    });
+}
+
+fn operator(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    named(ui, "Call sign of the operator", |ui| typed(ui, "operator", &mut c.operator, 130.0, "", |t| t.is_empty() || is_call(&t.to_uppercase())));
+    c.operator.make_ascii_uppercase();
+    muted(ui, "Goes in the log with each contact. Leave it empty when that is you.");
+}
+
+fn sets(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    muted(ui, "For example one for home and one for portable. Each has its own settings; the log is shared.");
+    named(ui, "In use now", |ui| {
+        let others: Vec<String> = c.others.iter().map(|o| o.name.clone()).collect();
+        let was = c.name.clone();
+        typed(ui, "set name", &mut c.name, 150.0, "", |t| t == was || !t.is_empty() && !others.iter().any(|o| o == t));
+        if ui.button("Make a copy").clicked() {
+            let name = (2..).map(|n| format!("{} {n}", c.name)).find(|n| c.is_free(n)).unwrap_or_default();
+            w.change(move |c| c.copy_as(&name));
+        }
+        if ui.button("As at the first start").on_hover_text("Everything in this set except your call sign and locator").clicked() {
+            if w.sure == Some("reset") {
+                w.sure = None;
+                w.change(Config::reset);
+            } else {
+                w.sure = Some("reset");
+            }
+        }
+    });
+    if w.sure == Some("reset") {
+        small(ui, "Click once more to put all these settings back.", pal(ui.ctx()).warn_text);
+    }
+    for i in 0..c.others.len() {
+        let mut name = c.others[i].name.clone();
+        ui.horizontal(|ui| {
+            let taken: Vec<String> = c.others.iter().map(|o| o.name.clone()).chain([c.name.clone()]).filter(|n| *n != name).collect();
+            typed(ui, &format!("other set {i}"), &mut name, 150.0, "", |t| !t.is_empty() && !taken.iter().any(|o| o == t));
+            if ui.button("Use this").clicked() {
+                let name = c.others[i].name.clone();
+                w.change(move |c| _ = c.switch_to(&name));
+                w.draft.loaded = false;
+            }
+            if ui.button("Copy the settings of now into it").clicked() {
+                let name = c.others[i].name.clone();
+                w.change(move |c| {
+                    c.others.retain(|o| o.name != name);
+                    c.copy_as(&name);
+                });
+            }
+            if ui.button(icon::TRASH).on_hover_text("Click twice to delete it").clicked() {
+                if w.sure == Some("set") {
+                    let name = c.others[i].name.clone();
+                    w.change(move |c| c.others.retain(|o| o.name != name));
+                    w.sure = None;
+                } else {
+                    w.sure = Some("set");
+                }
+            }
+        });
+        c.others[i].name = name;
+    }
+}
+
+fn start(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    tick(ui, &mut c.listen_at_start, "Listen as soon as the program starts");
+}
+
+fn depth(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    below(
+        ui,
+        &mut c.depth,
+        &[
+            (Depth::Fast, "Fast, for a slow PC"),
+            (Depth::Normal, "Normal"),
+            (Depth::Deep, "Deep: finds the most, and takes a little longer"),
+        ],
+    );
+}
+
+fn recordings(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    choose(ui, &mut c.keep, &[(Keep::Nothing, "Nothing"), (Keep::Decoded, "Periods with messages"), (Keep::All, "Every period")]);
+    named(ui, "Folder", |ui| {
+        typed(ui, "recordings", &mut c.recordings, 300.0, "next to the program", anything);
+    });
+    ui.horizontal(|ui| {
+        if ui.add_enabled(w.engine.recordings().is_dir(), egui::Button::new("Open the folder")).clicked() {
+            files::show(&w.engine.recordings());
+        }
+        muted(ui, "One period of FT8 is 360 kB, so a whole day is 2 GB.");
+    });
+}
+
+fn place(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    named(ui, "You send at", |ui| ui.add(Slider::new(&mut c.send_hz, LOWEST_SEND_HZ..=HIGHEST_SEND_HZ).step_by(1.0).suffix(" Hz")));
+    named(ui, "You listen at", |ui| ui.add(Slider::new(&mut c.listen_hz, LOWEST_SEND_HZ..=HIGHEST_SEND_HZ).step_by(1.0).suffix(" Hz")));
+    tick(ui, &mut c.hold, "Always send at your own place, whoever you answer");
+}
+
+fn safety(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    let mut goes_off = c.alone_min > 0;
+    field_line(ui, |ui| {
+        tick(ui, &mut goes_off, "Sending goes off when nobody touched the program for");
+        let mut min = if c.alone_min == 0 { 10 } else { c.alone_min };
+        ui.add_enabled(goes_off, DragValue::new(&mut min).range(1..=99).suffix(" min"));
+        c.alone_min = if goes_off { min } else { 0 };
+    });
+    tick(ui, &mut c.off_after_bye, "Sending goes off after each contact");
+    tick(ui, &mut c.click_sends, "A double-click on a station also turns sending on");
+}
+
+fn morse(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    tick(ui, &mut c.morse_after_bye, "After each contact");
+    let mut on = c.morse_every_min > 0;
+    field_line(ui, |ui| {
+        tick(ui, &mut on, "Every");
+        let mut min = if c.morse_every_min == 0 { 10 } else { c.morse_every_min };
+        ui.add_enabled(on, DragValue::new(&mut min).range(1..=60).suffix(" min"));
+        c.morse_every_min = if on { min } else { 0 };
+    });
+    muted(ui, "Some countries ask for this. Most do not.");
+}
+
+fn contacts(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    let r = &mut c.rules;
+    tick(ui, &mut r.auto, "Go on by itself when the other station answers");
+    named(ui, "After your CQ, answer", |ui| {
+        let shown = Respond::ALL.iter().find(|(x, _)| *x == r.respond).map_or("", |(_, n)| n);
+        egui::ComboBox::from_id_salt("respond").selected_text(shown).width(180.0).show_ui(ui, |ui| {
+            for (x, name) in Respond::ALL {
+                ui.selectable_value(&mut r.respond, x, name);
+            }
+        });
+    });
+    named(ui, "Call CQ in", |ui| choose(ui, &mut r.turn, &[(Turn::Next, "The next period"), (Turn::Even, "Even periods"), (Turn::Odd, "Odd periods")]));
+    named(ui, "Stop without an answer", |ui| {
+        ui.label("after");
+        ui.add(DragValue::new(&mut r.tries).range(1..=60).suffix(" times"));
+        ui.label("and a CQ after");
+        ui.add(DragValue::new(&mut r.cq_tries).range(1..=240).suffix(" times"));
+    });
+    let mut rr73 = !r.rrr;
+    tick(ui, &mut rr73, "End with RR73, one message shorter than RRR and 73");
+    r.rrr = !rr73;
+    tick(ui, &mut r.skip_locator, "Answer a CQ with the report at once, without your locator");
+}
+
+fn contest(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    tick(ui, &mut c.rules.contest, "A contest where stations exchange locators");
+    muted(ui, "For the NA VHF, WW Digi and ARRL Digital contests. Field Day, RTTY Roundup, EU VHF, and Fox and Hound are not in this version, because its decoder cannot read their messages.");
+    named(ui, "CQ is for", |ui| {
+        typed(ui, "wanted", &mut c.rules.wanted, 90.0, "everybody", |t| is_wanted(&t.to_uppercase()));
+        c.rules.wanted.make_ascii_uppercase();
+        muted(ui, "Up to four letters, such as DX or POTA, or three digits.");
+    });
+}
+
+fn macros(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    muted(ui, "Texts of at most 13 characters that you can pick under \"Send a text\".");
+    let (mut gone, mut up) = (None, None);
+    for (i, m) in c.macros.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            let right = |t: &str| tones_of(Mode::Ft8, &t.to_uppercase()).is_some();
+            if !typed(ui, &format!("macro {i}"), m, 170.0, "", right) {
+                small(ui, "too long, or a sign that FT8 does not have", pal(ui.ctx()).warn_text);
+            }
+            m.make_ascii_uppercase();
+            if ui.add_enabled(i > 0, egui::Button::new(icon::ARROW_UP)).clicked() {
+                up = Some(i);
+            }
+            if ui.button(icon::X).clicked() {
+                gone = Some(i);
+            }
+        });
+    }
+    if let Some(i) = up {
+        c.macros.swap(i, i - 1);
+    }
+    if let Some(i) = gone {
+        c.macros.remove(i);
+    }
+    ui.horizontal(|ui| {
+        ui.add(TextEdit::singleline(&mut w.draft.new_macro).id(Id::unique("new macro")).hint_text("TNX 73 GL").desired_width(170.0));
+        w.draft.new_macro.make_ascii_uppercase();
+        let text = w.draft.new_macro.trim().to_string();
+        let fits = !text.is_empty() && tones_of(Mode::Ft8, &text).is_some();
+        if ui.add_enabled(fits, egui::Button::new("Add")).clicked() {
+            c.macros.push(text);
+            w.draft.new_macro.clear();
+        }
+    });
+}
+
+fn function_keys(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    tick(ui, &mut c.keys_send, "F1 to F6 choose your next message, as in contest programs");
+}
+
+fn cable(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    let r = &mut c.radio;
+    if r.model == 0 || r.model == PRETEND || r.is_program() {
+        muted(ui, "Only for a radio on a serial port.");
+        return;
+    }
+    muted(ui, "\"Usual\" is right for nearly every radio.");
+    named(ui, "Data bits", |ui| choose(ui, &mut r.data_bits, &[(None, "Usual"), (Some(7), "7"), (Some(8), "8")]));
+    named(ui, "Stop bits", |ui| choose(ui, &mut r.stop_bits, &[(None, "Usual"), (Some(1), "1"), (Some(2), "2")]));
+    named(ui, "Handshake", |ui| {
+        choose(ui, &mut r.handshake, &[(Handshake::Usual, "Usual"), (Handshake::None, "None"), (Handshake::XonXoff, "XON/XOFF"), (Handshake::Hardware, "Hardware")])
+    });
+    let wires = [(None, "Usual"), (Some(true), "Always on"), (Some(false), "Always off")];
+    named(ui, "DTR", |ui| choose(ui, &mut r.dtr, &wires));
+    named(ui, "RTS", |ui| choose(ui, &mut r.rts, &wires));
+}
+
+fn mode_and_split(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    let r = &mut c.radio;
+    if r.model == 0 {
+        muted(ui, "For this the program needs a link with the radio. Set the radio to USB, or USB data, yourself.");
+        return;
+    }
+    named(ui, "Set the radio to", |ui| choose(ui, &mut r.mode, &[(RadioMode::Leave, "Leave it"), (RadioMode::Usb, "USB"), (RadioMode::Data, "USB data")]));
+    ui.add_space(4.0);
+    ui.label("Keep your tones between 1500 and 2000 Hz");
+    below(
+        ui,
+        &mut r.split,
+        &[
+            (Split::None, "No"),
+            (Split::Radio, "Yes, with the split of the radio"),
+            (Split::Fake, "Yes, by moving the radio while it sends"),
+        ],
+    );
+    muted(ui, "Low tones can make the radio send their overtones too. With this your signal is clean wherever you send.");
+    if r.split != Split::None && r.key_by == KeyBy::Vox {
+        small(ui, "With VOX the radio cannot be moved in time. Choose another way to transmit.", pal(ui.ctx()).warn_text);
+    }
+}
+
+fn radio_small(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    named(ui, "Ask for the frequency", |ui| {
+        let mut every = c.radio.ask_every.max(1);
+        if ui.add(DragValue::new(&mut every).range(1..=60).prefix("every ").suffix(" s")).changed() {
+            c.radio.ask_every = every;
+        }
+    });
+    named(ui, "Transmit before the sound", |ui| {
+        let mut before = c.radio.before_ms.unwrap_or(BEFORE_MS);
+        if ui.add(DragValue::new(&mut before).range(0..=500).suffix(" ms")).changed() {
+            c.radio.before_ms = Some(before);
+        }
+    });
+    muted(ui, "A power amplifier may need more time to switch.");
+    tick(ui, &mut c.radio_goes_back, "At the start, set the radio to the frequency of last time");
+}
+
+fn calibration(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    named(ui, "Off by", |ui| {
+        ui.add(DragValue::new(&mut c.off_ppm).range(-100.0..=100.0).speed(0.01).max_decimals(3).suffix(" ppm"));
+        ui.label("and");
+        ui.add(DragValue::new(&mut c.off_hz).range(-1000.0..=1000.0).speed(0.1).max_decimals(1).suffix(" Hz"));
+    });
+    muted(ui, "Only for a radio that the program is linked with. Most modern radios need nothing here.");
+}
+
+fn logging(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    below(ui, &mut c.logging.ask, &[(false, "It goes in the log by itself"), (true, "Show a form first, to add a name or a comment")]);
+}
+
+fn old_log(w: &mut Window, ui: &mut Ui, _: &Station, _: &mut Config) {
+    if ui.button("Take over another log...").clicked() {
+        w.pick_log();
+    }
+    muted(ui, "Any ADIF file, such as the log of WSJT-X. Then the program knows whom you worked before. The other file stays as it is.");
+}
+
+fn always(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    let l = &mut c.logging;
+    named(ui, "Your power, in watts", |ui| typed(ui, "power", &mut l.power, 70.0, "", |t| t.bytes().all(|b| b.is_ascii_digit() || b == b'.')));
+    named(ui, "Comment", |ui| typed(ui, "comment", &mut l.comment, 260.0, "", anything));
+    named(ui, "Way of travel", |ui| propagation(ui, &mut l.propagation));
+    tick(ui, &mut l.reports_in_comment, "Also put the mode and the reports in the comment");
+}
+
+fn older(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    tick(ui, &mut c.logging.as_rtty, "Write RTTY instead of FT8 or FT4");
+    muted(ui, "Only for a program that does not know these modes.");
+}
+
+fn texts(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    choose(ui, &mut c.texts, &[(Texts::Off, "No"), (Texts::One, "One file"), (Texts::Yearly, "A file for each year"), (Texts::Monthly, "For each month")]);
+    muted(ui, "Every message with its time, frequency and strength, in the same lines as the file ALL.TXT of WSJT-X.");
+    if ui.button("Open the folder with the log").clicked() {
+        files::show(&w.engine.folder());
+    }
+}
+
+fn colours(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    muted(ui, "What fits first, from the top, gives a message its colour. New is compared with your log.");
+    let (mut up, n) = (None, c.marks.len());
+    for (i, m) in c.marks.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            if ui.add_enabled(i > 0, egui::Button::new(icon::ARROW_UP).small()).clicked() {
+                up = Some(i);
+            }
+            if ui.add_enabled(i + 1 < n, egui::Button::new(icon::ARROW_DOWN).small()).clicked() {
+                up = Some(i + 1);
+            }
+            ui.color_edit_button_srgb(&mut m.color);
+            tick(ui, &mut m.on, m.kind.names().0);
+        });
+    }
+    if let Some(i) = up {
+        c.marks.swap(i, i - 1);
+    }
+    ui.horizontal(|ui| {
+        if ui.button("Back to the usual colours").clicked() {
+            c.marks = worked::usual();
+        }
+        if ui.button("Only who calls you and who calls CQ").clicked() {
+            c.marks.iter_mut().for_each(|m| m.on = matches!(m.kind, Kind::CallsYou | Kind::Cq | Kind::Sent));
+        }
+    });
+}
+
+fn counting(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    let n = &mut c.counting;
+    tick(ui, &mut n.by_mode, "Count FT8 and FT4 apart");
+    tick(ui, &mut n.fields_only, "Only the first two letters of a locator count");
+    tick(ui, &mut n.extra_countries, "Also the countries that count only for some European awards");
+    tick(ui, &mut n.also_73, "Also mark stations that are ending a contact");
+}
+
+fn is_host(t: &str) -> bool {
+    !t.is_empty() && t.bytes().all(|b| b.is_ascii_alphanumeric() || b".-:".contains(&b))
+}
+
+fn telling(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    let t = &mut c.telling;
+    tick(ui, &mut t.on, "For GridTracker, JTAlert, Log4OM and others");
+    muted(ui, "It speaks the language of WSJT-X, so those programs need no other settings. They were not tried yet with this program.");
+    ui.add_enabled_ui(t.on, |ui| {
+        named(ui, "To address", |ui| {
+            typed(ui, "host", &mut t.host, 130.0, "127.0.0.1", is_host);
+            ui.label("port");
+            ui.add(DragValue::new(&mut t.port).speed(0.0).range(1..=65535).custom_formatter(|n, _| format!("{n:.0}")));
+        });
+        muted(ui, "127.0.0.1 is this PC. A group address, such as 224.0.0.1, reaches several programs at once.");
+        named(ui, "Networks to cross", |ui| ui.add(DragValue::new(&mut t.hops).range(0..=255)));
+        named(ui, "Known there as", |ui| typed(ui, "known as", &mut t.name, 170.0, "Armchair Copy", |t| !t.is_empty()));
+        muted(ui, "If a program does not notice this one, type WSJT-X here.");
+        tick(ui, &mut t.accept, "They may ask for something, such as answering a station");
+        muted(ui, "They can never turn sending on.");
+        ui.add_enabled_ui(t.accept, |ui| tick(ui, &mut t.blink, "Then the program blinks in the taskbar"));
+        ui.add_enabled_ui(t.accept, |ui| tick(ui, &mut t.front, "Then the window comes to the front"));
+    });
+}
+
+fn second(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    let t = &mut c.telling;
+    tick(ui, &mut t.log_on, "Each new contact in your log also goes to another program");
+    ui.add_enabled_ui(t.log_on, |ui| {
+        named(ui, "To address", |ui| {
+            typed(ui, "log host", &mut t.log_host, 130.0, "127.0.0.1", is_host);
+            ui.label("port");
+            ui.add(DragValue::new(&mut t.log_port).speed(0.0).range(1..=65535).custom_formatter(|n, _| format!("{n:.0}")));
+        });
+    });
+}
+
+fn spots(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    tick(ui, &mut c.spots, "Tell PSK Reporter which stations you hear");
+    muted(ui, "That is a free website with a map of who hears whom. It gets your call sign, your locator, your antenna and the stations that you hear, and shows them to everybody.");
+    ui.add_enabled_ui(c.spots, |ui| tick(ui, &mut c.spots_by_tcp, "Use a steady link (TCP)"));
+    muted(ui, "It is off until you turn it on. Recordings are never reported, and nothing is when the clock is wrong. It was only tried with a pretend website.");
+}
+
+fn look(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    choose(ui, &mut c.look, &[(Look::Windows, "Like Windows"), (Look::Light, "Light"), (Look::Dark, "Dark")]);
+    choose(ui, &mut c.size, &[(1.0, "Normal size"), (1.15, "Larger"), (1.35, "Largest")]);
+}
+
+fn lists_look(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    named(ui, "Text of the messages", |ui| ui.add(Slider::new(&mut c.text_size, 11.0..=28.0).step_by(1.0)));
+    tick(ui, &mut c.show_country, "Show the country");
+    tick(ui, &mut c.short_countries, "Short, as PA instead of Netherlands");
+    tick(ui, &mut c.miles, "Miles instead of kilometres");
+    tick(ui, &mut c.period_lines, "A line between periods");
+    tick(ui, &mut c.newest_on_top, "The newest messages at the top");
+}
+
+fn waterfall(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    let f = &mut c.fall;
+    named(ui, "Colours", |ui| choose(ui, &mut f.colors, &[(Colors::Sea, "Sea"), (Colors::Fire, "Fire"), (Colors::Green, "Green"), (Colors::Grey, "Grey")]));
+    named(ui, "Brightness", |ui| ui.add(Slider::new(&mut f.brightness, -1.0..=1.0).step_by(0.05)));
+    named(ui, "Contrast", |ui| ui.add(Slider::new(&mut f.contrast, -1.0..=1.0).step_by(0.05)));
+    named(ui, "From", |ui| {
+        ui.add(DragValue::new(&mut f.from_hz).range(0.0..=2500.0).speed(10.0).max_decimals(0).suffix(" Hz"));
+        ui.label("to");
+        ui.add(DragValue::new(&mut f.to_hz).range(500.0..=5000.0).speed(10.0).max_decimals(0).suffix(" Hz"));
+        f.to_hz = f.to_hz.max(f.from_hz + 500.0);
+    });
+    named(ui, "Shows the last", |ui| choose(ui, &mut f.seconds, &[(15, "15 s"), (30, "30 s"), (60, "1 min"), (120, "2 min"), (240, "4 min")]));
+    named(ui, "Line with the strength", |ui| choose(ui, &mut f.curve, &[(Curve::Off, "None"), (Curve::Now, "Now"), (Curve::Average, "Average")]));
+    tick(ui, &mut f.flatten, "Make the noise even, also at the edges of the filter");
+    tick(ui, &mut f.times, "A line and the time at each period");
+}
+
+fn keys(_: &mut Window, ui: &mut Ui, _: &Station, _: &mut Config) {
+    egui::Grid::new("keys").num_columns(2).spacing(vec2(20.0, 3.0)).striped(true).show(ui, |ui| {
+        for (key, what) in KEYS {
+            ui.label(RichText::new(key).font(strong(15.0)));
+            ui.label(what);
+            ui.end_row();
+        }
+        for (mouse, what) in [
+            ("Click in the waterfall", "Send there"),
+            ("Shift and click there", "Listen there"),
+            ("Ctrl and click there", "Send and listen there"),
+            ("Double-click a station", "Answer it"),
+            ("Right button", "More to do with a message or a place"),
+        ] {
+            ui.label(RichText::new(mouse).font(strong(15.0)));
+            ui.label(what);
+            ui.end_row();
+        }
+    });
+}
+
+fn about(_: &mut Window, ui: &mut Ui, _: &Station, _: &mut Config) {
+    muted(ui, format!("Armchair Copy {}, made for PA0BWL. MIT licence.", env!("CARGO_PKG_VERSION")));
+    muted(ui, "\"Armchair copy\" is what hams say of a signal so clear that you can lean back in your chair and listen.");
+    muted(ui, format!("Messages are decoded by {}.", armchaircopy::decoder::best().name()));
+    muted(ui, "The list of countries is by Jim Reisert, AD1C (country-files.com).");
+}
+
+/// A list to choose one from: what is kept, and what is shown.
+fn pick(ui: &mut Ui, id: &str, now: &mut String, none: &str, all: impl Iterator<Item = (String, String)>) {
+    let all: Vec<_> = all.collect();
+    let shown = all.iter().find(|(k, _)| k == now).map(|(_, v)| v.clone());
+    let shown = shown.unwrap_or_else(|| if now.is_empty() { none.into() } else { format!("{now} (not there now)") });
+    egui::ComboBox::from_id_salt(id).selected_text(shown).width((ui.available_width() - 20.0).min(420.0)).truncate().show_ui(ui, |ui| {
+        for (key, name) in all {
+            ui.selectable_value(now, key, name);
+        }
+    });
+}

@@ -1,0 +1,660 @@
+//! Everything the program remembers, kept in `armchaircopy.json` next to it.
+//!
+//! Whether sending is on is not among it, on purpose.
+
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+
+use crate::contact::Rules;
+use crate::decoder::Depth;
+use crate::mode::Mode;
+use crate::places::{self, Place, Region, band_of};
+use crate::radio::RadioSettings;
+use crate::sound::device::Side;
+use crate::sound::shackpatch::{LineId, Saved, new_id};
+use crate::worked::{self, Counting, Mark};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Look {
+    #[default]
+    Windows,
+    Light,
+    Dark,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SourceKind {
+    /// The user has not chosen yet.
+    #[default]
+    None,
+    ShackPatch,
+    Device,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SendTo {
+    #[default]
+    Pretend,
+    Files,
+    /// To the interface on this PC.
+    Device,
+    /// As a line to the PC with the transmitter.
+    ShackPatch,
+}
+
+/// Which periods are kept as recordings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Keep {
+    #[default]
+    Nothing,
+    /// Only periods in which something was decoded.
+    Decoded,
+    All,
+}
+
+/// The text file with every message.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Texts {
+    #[default]
+    Off,
+    One,
+    Yearly,
+    Monthly,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Colors {
+    #[default]
+    Sea,
+    Fire,
+    Grey,
+    Green,
+}
+
+/// The line under the waterfall that shows the strength of every frequency.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Curve {
+    #[default]
+    Off,
+    /// Now.
+    Now,
+    /// The average of what is in the picture.
+    Average,
+}
+
+/// How the waterfall looks.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Fall {
+    pub colors: Colors,
+    /// -1 to 1.
+    pub brightness: f32,
+    pub contrast: f32,
+    /// Takes away the shape that the filter of the radio gives to the noise.
+    pub flatten: bool,
+    pub from_hz: f32,
+    pub to_hz: f32,
+    /// Seconds from top to bottom.
+    pub seconds: u32,
+    pub curve: Curve,
+    /// A line and the time at the start of each period.
+    pub times: bool,
+}
+
+impl Default for Fall {
+    fn default() -> Self {
+        Fall { colors: Colors::Sea, brightness: 0.0, contrast: 0.0, flatten: false, from_hz: 0.0, to_hz: 3000.0, seconds: 30, curve: Curve::Off, times: true }
+    }
+}
+
+/// Telling other programs what happens, in the way of WSJT-X.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Telling {
+    pub on: bool,
+    /// Where they listen. An address of a group, such as 224.0.0.1, reaches several programs.
+    pub host: String,
+    pub port: u16,
+    /// How many networks a message to a group may cross.
+    pub hops: u32,
+    /// Whether they may ask for something, such as answering a station.
+    pub accept: bool,
+    /// Whether the window blinks when they do.
+    pub blink: bool,
+    /// Whether it comes to the front, too.
+    pub front: bool,
+    /// The name that they see.
+    pub name: String,
+    /// Every contact in the log also goes here, as one ADIF line.
+    pub log_on: bool,
+    pub log_host: String,
+    pub log_port: u16,
+}
+
+impl Default for Telling {
+    fn default() -> Self {
+        Telling {
+            on: true,
+            host: "127.0.0.1".into(),
+            port: 2237,
+            hops: 1,
+            accept: false,
+            blink: true,
+            front: false,
+            name: "Armchair Copy".into(),
+            log_on: false,
+            log_host: "127.0.0.1".into(),
+            log_port: 2333,
+        }
+    }
+}
+
+/// What the program knows about one band of this station.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Band {
+    pub antenna: String,
+    /// For a transverter: this much is added for the radio. In Hz.
+    pub offset: i64,
+    /// How loud messages are on this band, and how loud the tone for tuning is.
+    pub level: Option<f32>,
+    pub tune_level: Option<f32>,
+}
+
+/// What goes in the log besides the contact itself.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Logging {
+    /// Shows a form first. Otherwise a contact goes in by itself.
+    pub ask: bool,
+    pub power: String,
+    pub comment: String,
+    pub propagation: String,
+    pub reports_in_comment: bool,
+    /// Writes RTTY instead of the name of the mode, for programs that do not know it.
+    pub as_rtty: bool,
+}
+
+/// The settings with a name that are not in use now.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Aside {
+    pub name: String,
+    pub settings: serde_json::Value,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub call: String,
+    /// Four or six characters, or empty.
+    pub locator: String,
+    /// Where a program on the network says that this station is now. Not kept.
+    #[serde(skip)]
+    pub visiting: String,
+    /// Who is at the radio, if that is somebody else.
+    pub operator: String,
+    pub region: Region,
+
+    pub source: SourceKind,
+    pub device: String,
+    pub side: Side,
+    pub listen_at_start: bool,
+    pub mode: Mode,
+    pub band: String,
+    /// What the dial of the radio says, in Hz.
+    pub dial: u64,
+    pub depth: Depth,
+    pub keep: Keep,
+    /// Folder for the recordings. Empty: next to the program.
+    pub recordings: String,
+    pub texts: Texts,
+
+    pub send_to: SendTo,
+    /// For ShackPatch: the PC with the transmitter, by its id.
+    pub send_pc: Option<String>,
+    /// For the interface on this PC: its playback device.
+    pub play_device: String,
+    pub play_side: Side,
+    /// How loud, from 0 to 1.
+    pub send_level: f32,
+    pub tune_level: f32,
+    /// Another level on every band.
+    pub levels_by_band: bool,
+    pub bands: BTreeMap<String, Band>,
+    /// Lowest tone of what this station sends.
+    pub send_hz: f32,
+    /// Stays there. Otherwise it goes to the place of a station that is answered.
+    pub hold: bool,
+    /// The place in the waterfall that the user listens to.
+    pub listen_hz: f32,
+    pub rules: Rules,
+    /// Sending goes off when nobody touched the program for so many minutes. 0: never.
+    pub alone_min: u32,
+    pub off_after_bye: bool,
+    /// A click on a station also switches sending on.
+    pub click_sends: bool,
+    pub macros: Vec<String>,
+    pub morse_after_bye: bool,
+    /// The call sign in Morse every so many minutes. 0: never.
+    pub morse_every_min: u32,
+    /// F1 to F6 choose a message, as in contest programs.
+    pub keys_send: bool,
+
+    pub logging: Logging,
+    pub marks: Vec<Mark>,
+    pub counting: Counting,
+    pub lotw_days: u32,
+
+    pub telling: Telling,
+    /// Tells PSK Reporter which stations are heard here.
+    pub spots: bool,
+    pub spots_by_tcp: bool,
+
+    pub places: Vec<Place>,
+    /// How much the dial of the radio is off: parts per million, and Hz.
+    pub off_ppm: f32,
+    pub off_hz: f32,
+    pub radio: RadioSettings,
+    /// At the start, the radio goes to the last frequency. Otherwise the program follows the radio.
+    pub radio_goes_back: bool,
+
+    pub ask_time_server: bool,
+    pub look: Look,
+    /// How large everything on the screen is. 1 is normal.
+    pub size: f32,
+    /// How large the text of the messages is.
+    pub text_size: f32,
+    pub miles: bool,
+    /// PA instead of Netherlands.
+    pub short_countries: bool,
+    pub show_country: bool,
+    pub period_lines: bool,
+    pub newest_on_top: bool,
+    pub fall: Fall,
+
+    /// This program's id in a ShackPatch station.
+    pub id: String,
+    pub station: Option<Saved>,
+    pub line: Option<LineId>,
+
+    /// The name of these settings, and the others.
+    pub name: String,
+    pub others: Vec<Aside>,
+}
+
+pub const LOWEST_SEND_HZ: f32 = 200.0;
+pub const HIGHEST_SEND_HZ: f32 = 2900.0;
+/// These belong to this PC and not to one set of settings.
+const COMMON: [&str; 6] = ["id", "station", "line", "look", "size", "others"];
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            call: "PA0BWL".into(),
+            locator: String::new(),
+            visiting: String::new(),
+            operator: String::new(),
+            region: Region::One,
+            source: SourceKind::None,
+            device: String::new(),
+            side: Side::Both,
+            listen_at_start: true,
+            mode: Mode::Ft8,
+            band: "20m".into(),
+            dial: 0,
+            depth: Depth::Deep,
+            keep: Keep::Nothing,
+            recordings: String::new(),
+            texts: Texts::Off,
+            send_to: SendTo::Pretend,
+            send_pc: None,
+            play_device: String::new(),
+            play_side: Side::Both,
+            send_level: 0.5,
+            tune_level: 0.5,
+            levels_by_band: false,
+            bands: BTreeMap::new(),
+            send_hz: 1500.0,
+            hold: true,
+            listen_hz: 1500.0,
+            rules: Rules::default(),
+            alone_min: 10,
+            off_after_bye: false,
+            click_sends: false,
+            macros: vec!["TNX 73 GL".into()],
+            morse_after_bye: false,
+            morse_every_min: 0,
+            keys_send: false,
+            logging: Logging::default(),
+            marks: worked::usual(),
+            counting: Counting::default(),
+            lotw_days: 365,
+            telling: Telling::default(),
+            spots: false,
+            spots_by_tcp: false,
+            places: places::usual(),
+            off_ppm: 0.0,
+            off_hz: 0.0,
+            radio: RadioSettings::default(),
+            radio_goes_back: false,
+            ask_time_server: true,
+            look: Look::Windows,
+            size: 1.0,
+            text_size: 15.0,
+            miles: false,
+            short_countries: false,
+            show_country: true,
+            period_lines: true,
+            newest_on_top: false,
+            fall: Fall::default(),
+            id: new_id(),
+            station: None,
+            line: None,
+            name: "Standard".into(),
+            others: vec![],
+        }
+    }
+}
+
+/// The folder that the program is in. The log and the recordings go there too.
+pub fn folder() -> Result<PathBuf> {
+    let exe = std::env::current_exe().context("cannot find the program's own folder")?;
+    Ok(exe.parent().context("the program has no folder")?.into())
+}
+
+impl Config {
+    fn fresh() -> Config {
+        let mut c = Config::default();
+        c.repair();
+        c
+    }
+
+    /// The settings, and a note for the user if they could not be read. Damaged settings are put aside.
+    pub fn load(path: &Path) -> (Config, Option<String>) {
+        let text = match std::fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Config::fresh(), None),
+            Err(e) => return (Config::fresh(), Some(format!("The settings cannot be read: {e}."))),
+        };
+        match serde_json::from_str::<Config>(&text) {
+            Ok(mut c) => {
+                c.repair();
+                (c, None)
+            }
+            Err(_) => {
+                let aside = path.with_extension("damaged.json");
+                let _ = std::fs::rename(path, &aside);
+                (Config::fresh(), Some("The settings were damaged. The program starts with new ones.".into()))
+            }
+        }
+    }
+
+    /// Whatever was in the file, the program can work with it.
+    fn repair(&mut self) {
+        let fix = |v: &mut f32, from: f32, to: f32, usual: f32| *v = if v.is_finite() { v.clamp(from, to) } else { usual };
+        fix(&mut self.send_hz, LOWEST_SEND_HZ, HIGHEST_SEND_HZ, 1500.0);
+        fix(&mut self.listen_hz, LOWEST_SEND_HZ, HIGHEST_SEND_HZ, 1500.0);
+        fix(&mut self.send_level, 0.0, 1.0, 0.5);
+        fix(&mut self.tune_level, 0.0, 1.0, 0.5);
+        fix(&mut self.size, 0.8, 2.0, 1.0);
+        fix(&mut self.text_size, 11.0, 28.0, 15.0);
+        fix(&mut self.off_ppm, -100.0, 100.0, 0.0);
+        fix(&mut self.off_hz, -1000.0, 1000.0, 0.0);
+        fix(&mut self.fall.brightness, -1.0, 1.0, 0.0);
+        fix(&mut self.fall.contrast, -1.0, 1.0, 0.0);
+        fix(&mut self.fall.from_hz, 0.0, 2500.0, 0.0);
+        fix(&mut self.fall.to_hz, self.fall.from_hz + 500.0, 5000.0, 3000.0);
+        self.fall.seconds = self.fall.seconds.clamp(15, 240);
+        self.rules.tries = self.rules.tries.clamp(1, 60);
+        self.rules.cq_tries = self.rules.cq_tries.clamp(1, 240);
+        if self.id.is_empty() {
+            self.id = new_id();
+        }
+        if self.places.is_empty() {
+            self.places = places::usual();
+        }
+        places::sort(&mut self.places);
+        // A newer version may know more to mark.
+        for m in worked::usual() {
+            if !self.marks.iter().any(|x| x.kind == m.kind) {
+                self.marks.push(m);
+            }
+        }
+        match band_of(self.dial) {
+            Some(b) => self.band = b.into(),
+            None => self.dial = places::on_band(&self.places, self.mode, self.region, &self.band).unwrap_or(14_074_000),
+        }
+    }
+
+    /// The locator of this moment.
+    pub fn here(&self) -> &str {
+        if self.visiting.is_empty() { &self.locator } else { &self.visiting }
+    }
+
+    /// Another frequency, and with it perhaps another band.
+    pub fn set_dial(&mut self, hz: u64) {
+        self.dial = hz;
+        if let Some(b) = band_of(hz) {
+            self.band = b.into();
+        }
+    }
+
+    /// Another mode, at its own place on the same band.
+    pub fn set_mode(&mut self, mode: Mode) {
+        if let Some(hz) = places::on_band(&self.places, mode, self.region, &self.band).filter(|_| self.mode != mode) {
+            self.dial = hz;
+        }
+        self.mode = mode;
+    }
+
+    /// How loud a message is on the band of now.
+    pub fn level(&self) -> f32 {
+        self.bands.get(&self.band).filter(|_| self.levels_by_band).and_then(|b| b.level).unwrap_or(self.send_level)
+    }
+
+    pub fn tuning_level(&self) -> f32 {
+        self.bands.get(&self.band).filter(|_| self.levels_by_band).and_then(|b| b.tune_level).unwrap_or(self.tune_level)
+    }
+
+    pub fn set_level(&mut self, level: f32) {
+        self.send_level = level;
+        if self.levels_by_band {
+            self.bands.entry(self.band.clone()).or_default().level = Some(level);
+        }
+    }
+
+    pub fn set_tuning_level(&mut self, level: f32) {
+        self.tune_level = level;
+        if self.levels_by_band {
+            self.bands.entry(self.band.clone()).or_default().tune_level = Some(level);
+        }
+    }
+
+    /// What the radio has to be set to for this frequency, with its transverter and its error.
+    pub fn for_radio(&self, hz: u64) -> u64 {
+        let offset = band_of(hz).and_then(|b| self.bands.get(b)).map_or(0, |b| b.offset);
+        let there = (hz as i64 + offset) as f64;
+        (there * (1.0 + self.off_ppm as f64 * 1e-6) + self.off_hz as f64).round().max(0.0) as u64
+    }
+
+    /// The other way around: what a frequency of the radio really is.
+    pub fn from_radio(&self, hz: u64) -> u64 {
+        let there = ((hz as f64 - self.off_hz as f64) / (1.0 + self.off_ppm as f64 * 1e-6)).round() as i64;
+        let offset = self.bands.get(&self.band).map_or(0, |b| b.offset);
+        // Behind the transverter of this band, or else as it is.
+        let behind = u64::try_from(there - offset).ok().filter(|hz| offset != 0 && band_of(*hz) == Some(&self.band));
+        behind.unwrap_or(there.max(0) as u64)
+    }
+
+    /// Takes over what somebody changed from `old` to `new`, and leaves the rest as it is now.
+    pub fn take_over(&mut self, old: &Config, new: &Config) {
+        let value = |c: &Config| serde_json::to_value(c).unwrap_or_default();
+        let (old, new, mut now) = (value(old), value(new), value(self));
+        for (k, v) in new.as_object().into_iter().flatten().filter(|(k, v)| old.get(k) != Some(v)) {
+            now[k] = v.clone();
+        }
+        if let Ok(c) = serde_json::from_value::<Config>(now) {
+            *self = Config { visiting: self.visiting.clone(), ..c };
+        }
+    }
+
+    fn packed(&self) -> serde_json::Value {
+        let mut v = serde_json::to_value(self).unwrap_or_default();
+        if let Some(o) = v.as_object_mut() {
+            COMMON.iter().for_each(|k| drop(o.remove(*k)));
+        }
+        v
+    }
+
+    fn unpacked(&self, mut settings: serde_json::Value, name: &str) -> Option<Config> {
+        let common = serde_json::to_value(self).ok()?;
+        for k in COMMON {
+            settings[k] = common[k].clone();
+        }
+        let mut c: Config = serde_json::from_value(settings).ok()?;
+        c.name = name.into();
+        c.repair();
+        Some(c)
+    }
+
+    /// Whether this name can still be given.
+    pub fn is_free(&self, name: &str) -> bool {
+        !name.trim().is_empty() && self.name != name.trim() && !self.others.iter().any(|o| o.name == name.trim())
+    }
+
+    /// Puts these settings aside and takes the others with that name. False if there are none.
+    pub fn switch_to(&mut self, name: &str) -> bool {
+        let Some(i) = self.others.iter().position(|o| o.name == name) else { return false };
+        let Some(mut new) = self.unpacked(self.others[i].settings.clone(), name) else { return false };
+        new.others[i] = Aside { name: self.name.clone(), settings: self.packed() };
+        new.others.sort_by(|a, b| a.name.cmp(&b.name));
+        *self = new;
+        true
+    }
+
+    /// Keeps a copy of these settings under another name.
+    pub fn copy_as(&mut self, name: &str) {
+        if self.is_free(name) {
+            self.others.push(Aside { name: name.trim().into(), settings: self.packed() });
+            self.others.sort_by(|a, b| a.name.cmp(&b.name));
+        }
+    }
+
+    /// Everything as it was at the first start, except what belongs to this PC.
+    pub fn reset(&mut self) {
+        let fresh = Config { call: self.call.clone(), locator: self.locator.clone(), ..Config::default() };
+        if let Some(c) = self.unpacked(fresh.packed(), &self.name) {
+            *self = c;
+        }
+    }
+
+    /// Written next to it first, so that a power cut leaves the old settings or the new ones.
+    pub fn save(&self, path: &Path) -> Result<()> {
+        let part = path.with_extension("part.json");
+        let write = || -> std::io::Result<()> {
+            let mut f = std::fs::File::create(&part)?;
+            f.write_all(&serde_json::to_vec_pretty(self)?)?;
+            f.sync_all()?;
+            std::fs::rename(&part, path)
+        };
+        write().with_context(|| format!("cannot save the settings in {}", path.display()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_and_read_back() {
+        let path = std::env::temp_dir().join(format!("armchaircopy-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let (mut c, note) = Config::load(&path);
+        assert!(note.is_none() && c.call == "PA0BWL" && c.source == SourceKind::None);
+        (c.locator, c.source) = ("AA00xx".into(), SourceKind::Device);
+        c.save(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        // Nothing in it may say that sending is on.
+        assert!(!text.contains("sending") && !text.contains("switch") && !text.contains("transmit"));
+        let (again, _) = Config::load(&path);
+        assert_eq!((again.locator, again.source, again.id), (c.locator, c.source, c.id));
+        // Old settings without newer fields, and damaged ones.
+        std::fs::write(&path, "{\"call\":\"K1ABC\",\"send_hz\":99999}").unwrap();
+        let (old, note) = Config::load(&path);
+        assert!(old.call == "K1ABC" && old.send_hz == HIGHEST_SEND_HZ && note.is_none() && !old.id.is_empty());
+        std::fs::write(&path, "{\"call\":").unwrap();
+        assert!(Config::load(&path).1.is_some() && !path.exists());
+        std::fs::remove_file(path.with_extension("damaged.json")).unwrap();
+    }
+
+    #[test]
+    fn several_sets_of_settings() {
+        let mut c = Config { locator: "AA00".into(), look: Look::Dark, ..Config::default() };
+        c.repair();
+        c.copy_as("Portable");
+        c.copy_as("Portable");
+        assert!(c.others.len() == 1 && !c.is_free("Portable") && !c.is_free("Standard") && !c.is_free(" "));
+        c.band = "40m".into();
+        c.look = Look::Light;
+        let id = c.id.clone();
+        assert!(c.switch_to("Portable") && !c.switch_to("Portable"));
+        // The look and the place in ShackPatch belong to the PC.
+        assert_eq!((c.name.as_str(), c.band.as_str(), c.look, &c.id), ("Portable", "20m", Look::Light, &id));
+        c.call = "PA0BWL/P".into();
+        c.reset();
+        assert_eq!((c.name.as_str(), c.call.as_str(), c.others.len()), ("Portable", "PA0BWL/P", 1));
+        assert!(c.switch_to("Standard"));
+        assert_eq!((c.band.as_str(), c.call.as_str()), ("20m", "PA0BWL"));
+        assert_eq!(c.others[0].name, "Portable");
+    }
+
+    #[test]
+    fn a_radio_with_a_transverter_and_an_error() {
+        let mut c = Config { off_ppm: 1.0, off_hz: 5.0, ..Config::default() };
+        assert_eq!((c.for_radio(14_074_000), c.from_radio(14_074_019)), (14_074_019, 14_074_000));
+        c.bands.insert("2m".into(), Band { offset: -116_000_000, ..Band::default() });
+        (c.off_ppm, c.off_hz, c.band) = (0.0, 0.0, "2m".into());
+        assert_eq!((c.for_radio(144_174_000), c.from_radio(28_174_000)), (28_174_000, 144_174_000));
+        c.band = "10m".into();
+        assert_eq!(c.from_radio(28_074_000), 28_074_000);
+    }
+
+    #[test]
+    fn only_what_was_changed_is_taken_over() {
+        let old = Config::default();
+        let new = Config { miles: true, ..old.clone() };
+        // Meanwhile somebody turned the knob of the radio.
+        let mut now = Config { dial: 7_074_000, band: "40m".into(), ..old.clone() };
+        now.take_over(&old, &new);
+        assert!(now.miles && now.dial == 7_074_000 && now.band == "40m");
+    }
+
+    #[test]
+    fn another_mode_has_its_own_place() {
+        let mut c = Config::default();
+        c.repair();
+        assert_eq!(c.dial, 14_074_000);
+        c.set_mode(Mode::Ft4);
+        assert_eq!(c.dial, 14_080_000);
+        c.set_dial(7_047_500);
+        assert_eq!(c.band, "40m");
+        c.levels_by_band = true;
+        c.set_level(0.2);
+        c.set_dial(14_080_000);
+        assert_eq!(c.level(), 0.2);
+        c.set_level(0.8);
+        c.set_dial(7_047_500);
+        assert_eq!(c.level(), 0.2);
+    }
+}
