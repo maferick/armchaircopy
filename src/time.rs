@@ -69,6 +69,24 @@ pub fn parse(day: &str, clock: &str) -> Option<Ms> {
     (h < 24 && m < 60 && s < 60).then_some(start + (h * 3600 + m * 60 + s) * 1000)
 }
 
+/// "2026-12-28 14:05", or with seconds.
+pub fn moment(at: Ms, seconds: bool) -> String {
+    let time = hms(at);
+    format!("{} {}", ymd(at), if seconds { &time } else { &time[..5] })
+}
+
+/// Reads what [`moment`] writes, and also only a day: then it is the start of that day.
+pub fn read_moment(text: &str) -> Option<Ms> {
+    let (day, time) = text.trim().split_once([' ', 'T']).unwrap_or((text.trim(), "00:00"));
+    let time: Vec<&str> = time.trim().trim_end_matches('Z').split(':').collect();
+    let two = |t: &&str| t.len() == 2;
+    let day: Vec<&str> = day.split('-').collect();
+    if !matches!(time.len(), 2 | 3) || !time.iter().all(two) || day.len() != 3 || day[0].len() != 4 || !day[1..].iter().all(two) {
+        return None;
+    }
+    parse(&day.concat(), &time.concat())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,6 +104,11 @@ mod tests {
         let at = parse("210703", "133430").unwrap();
         assert_eq!((ymd(at), hms(at)), ("2021-07-03".into(), "13:34:30".into()));
         assert_eq!(parse("20210703", "1334"), Some(at - 30_000));
+        assert_eq!((moment(at, true), moment(at, false)), ("2021-07-03 13:34:30".into(), "2021-07-03 13:34".into()));
+        assert_eq!((read_moment("2021-07-03 13:34:30"), read_moment("2021-07-03T13:34:30Z"), read_moment(" 2021-07-03 ")), (Some(at), Some(at), from_date(2021, 7, 3)));
+        for wrong in ["", "2021-07-03 25:00", "2021-02-30", "21-07-03", "2021-07-03 1:00", "2021-07-03 13", "20210-7-03"] {
+            assert_eq!(read_moment(wrong), None, "{wrong}");
+        }
         assert_eq!((parse("210703", "243430"), parse("21o703", "133430"), parse("+10703", "133430")), (None, None, None));
     }
 }

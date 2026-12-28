@@ -8,6 +8,7 @@ use armchaircopy::time::hms;
 use armchaircopy::waterfall::{BIN_HZ, BINS, PER_SECOND};
 
 use super::theme::*;
+use super::words::tr;
 use super::{Page, Window};
 
 /// So many rows at most go to the graphics card. A longer picture puts some together.
@@ -78,7 +79,7 @@ impl Window {
                 p.vline(x, fall.y_range(), Stroke::new(1.0, Color32::from_white_alpha(18)));
             }
             let (text, align) = if first { (format!("{hz} Hz"), Align2::LEFT_CENTER) } else { (hz.to_string(), Align2::CENTER_CENTER) };
-            p.text(pos2(x, scale.top() + 9.0), align, text, body(13.0), c.muted);
+            p.text(pos2(x, scale.top() + 9.0), align, tr(text), body(13.0), c.muted);
         }
         if f.times {
             self.times(ui, s, fall, f);
@@ -115,7 +116,7 @@ impl Window {
         let hz = self.clicked_hz;
         r.context_menu(|ui| {
             let mut one = |text: String, change: fn(&mut Config, f32)| {
-                if ui.button(text).clicked() {
+                if ui.button(tr(text)).clicked() {
                     self.change(move |c| change(c, hz));
                     ui.close();
                 }
@@ -126,12 +127,12 @@ impl Window {
             one("Send where you listen".into(), |c, _| c.send_hz = c.listen_hz);
             one("Listen where you send".into(), |c, _| c.listen_hz = c.send_hz);
             ui.separator();
-            if ui.button("Colours and speed of the waterfall").clicked() {
+            if ui.button(tr("Colours and speed of the waterfall")).clicked() {
                 self.open_settings(Page::Look);
                 ui.close();
             }
         });
-        r.on_hover_text("Red is where you send, green is the other station. Click to send at another place. The right button shows more.");
+        r.on_hover_text(tr("Red is where you send, green is the other station. Click to send at another place. The right button shows more."));
     }
 
     /// A line and the time where a period starts.
@@ -152,7 +153,7 @@ impl Window {
                 last = y;
                 let p = ui.painter();
                 p.hline(fall.x_range(), y, Stroke::new(1.0, Color32::from_white_alpha(70)));
-                let text = p.layout_no_wrap(hms(at), body(12.0), Color32::from_white_alpha(200));
+                let text = p.layout_no_wrap(tr(hms(at)), body(12.0), Color32::from_white_alpha(200));
                 let place = Rect::from_min_size(pos2(fall.left() + 6.0, y - 17.0), text.size());
                 p.rect_filled(place.expand2(vec2(3.0, 0.0)), 2.0, Color32::from_black_alpha(150));
                 p.galley(place.min, text, Color32::WHITE);

@@ -3,6 +3,7 @@
 mod callers;
 mod contact;
 mod files;
+mod guide;
 mod heard;
 mod logbook;
 mod menu;
@@ -13,6 +14,7 @@ mod settings;
 mod theme;
 mod waterfall;
 mod welcome;
+mod words;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -28,19 +30,20 @@ use armchaircopy::callers::{Caller, callers};
 use armchaircopy::config::{Config, SourceKind};
 use armchaircopy::contact::Heard;
 use armchaircopy::engine::{Engine, Options, SILENT_DB};
-use armchaircopy::log::Entry;
 use armchaircopy::mode::Mode;
 use armchaircopy::places::{self, is_unusual, read_short};
 use armchaircopy::station::Station;
 use armchaircopy::time::{self, Ms};
 use settings::Page;
 use theme::*;
+use words::{rich, tr};
 
 #[derive(Clone, Copy, PartialEq)]
 enum View {
     Main,
     Settings,
     Log,
+    Guide,
 }
 
 /// What the main screen lists.
@@ -83,6 +86,10 @@ pub struct Window {
     selected: Option<(Ms, Heard)>,
     list: List,
     only_cq: bool,
+    /// Only who has something new for the user, or calls them.
+    only_new: bool,
+    /// How many callers that leaves out.
+    left_out: usize,
     /// The first start: three questions instead of the main screen.
     welcome: bool,
     draft: settings::Draft,
@@ -95,7 +102,7 @@ pub struct Window {
     /// A frequency being typed.
     frequency: String,
     /// The contact in the form for the log.
-    form: Option<Entry>,
+    form: Option<contact::Form>,
     /// The file that the user picks in a window of Windows.
     picking: Option<(files::Pick, Receiver<Option<PathBuf>>)>,
     /// A first click on something that cannot be undone. The second one does it.
@@ -127,8 +134,8 @@ fn field_line<R>(ui: &mut Ui, show: impl FnOnce(&mut Ui) -> R) -> R {
     .inner
 }
 
-fn small(ui: &mut Ui, text: impl Into<String>, color: Color32) {
-    ui.add(Label::new(RichText::new(text).font(body(13.0)).color(color)).wrap());
+fn small(ui: &mut Ui, text: impl AsRef<str>, color: Color32) {
+    ui.add(Label::new(rich(text).font(body(13.0)).color(color)).wrap());
 }
 
 /// A row of lamps for how loud something is: from -80 dB to the most there can be.
@@ -153,6 +160,8 @@ impl Window {
             selected: None,
             list: List::Callers,
             only_cq: false,
+            only_new: false,
+            left_out: 0,
             welcome,
             draft: settings::Draft::default(),
             fall: waterfall::Texture::default(),
@@ -171,11 +180,11 @@ impl Window {
     /// The name of a screen, and the way back.
     fn title(&mut self, ui: &mut Ui, text: &str) {
         ui.horizontal(|ui| {
-            if ui.button(format!("{}  Back", icon::ARROW_LEFT)).clicked() {
+            if ui.button(tr(format!("{}  Back", icon::ARROW_LEFT))).clicked() {
                 self.view = View::Main;
             }
             ui.add_space(6.0);
-            ui.label(RichText::new(text).font(strong(20.0)));
+            ui.label(rich(text).font(strong(20.0)));
         });
     }
 
@@ -213,6 +222,7 @@ impl Window {
         let bar = |x, y| egui::Frame::new().fill(c.panel).inner_margin(egui::Margin::symmetric(x, y));
         let engine = self.engine.clone();
         let config = engine.config();
+        words::speak(config.language);
         if self.welcome {
             {
                 let s = engine.lock();
@@ -225,7 +235,14 @@ impl Window {
         }
         {
             let s = engine.lock();
-            let callers = callers(&s, self.now());
+            let mut callers = callers(&s, self.now());
+            let all = callers.len();
+            // With an empty log everybody is new.
+            if self.only_new && !s.log.entries.is_empty() {
+                let new = |c: &Caller| s.set.marks.iter().any(|m| m.on && m.kind.is_new() && c.heard.kinds.contains(&m.kind));
+                callers.retain(|c| c.calls_me || new(c));
+            }
+            self.left_out = all - callers.len();
             self.follow_selected(&s, &callers);
             self.keys(ui, &s, &callers);
             egui::Panel::top("header")
@@ -247,6 +264,7 @@ impl Window {
                     View::Main => self.main(ui, &s, &config, &callers),
                     View::Settings => self.settings(ui, &s, &config),
                     View::Log => self.logbook(ui, &s, &config),
+                    View::Guide => self.guide(ui, config.language),
                 }
             });
         }
@@ -277,7 +295,7 @@ impl Window {
             }
             Do::Live => {
                 self.selected = None;
-                e.start_source();
+                e.back_to_live();
             }
             Do::Engine(f) => f(e, now),
         }
@@ -288,16 +306,20 @@ impl Window {
         let c = pal(ui.ctx());
         let now = self.now();
         ui.horizontal_centered(|ui| {
-            ui.label(RichText::new(if config.call.is_empty() { "No call sign yet" } else { &config.call }).font(strong(24.0)));
+            ui.label(rich(if config.call.is_empty() { "No call sign yet" } else { &config.call }).font(strong(24.0)));
             if !config.here().is_empty() {
-                ui.label(RichText::new(config.here()).font(body(16.0)).color(c.muted));
+                ui.label(rich(config.here()).font(body(16.0)).color(c.muted));
+            }
+            let copy = self.engine.copy_name();
+            if !copy.is_empty() {
+                ui.label(rich(copy).font(strong(16.0)).color(c.warn_text)).on_hover_text(tr("The name of this copy of the program"));
             }
             ui.add_space(8.0);
             ui.scope(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 for m in Mode::ALL {
-                    let r = ui.add(egui::Button::new(RichText::new(m.name()).font(strong(16.0))).selected(config.mode == m));
-                    if r.on_hover_text(format!("Periods of {}", m.period_text())).clicked() {
+                    let r = ui.add(egui::Button::new(rich(m.name()).font(strong(16.0))).selected(config.mode == m));
+                    if r.on_hover_text(tr(format!("Periods of {}", m.period_text()))).clicked() {
                         self.work(move |e, _| e.choose_mode(m));
                     }
                 }
@@ -308,12 +330,12 @@ impl Window {
                     Some(_) => ("Radio does not answer", c.warn_text),
                     None => ("Radio linked", c.good_text),
                 };
-                ui.label(RichText::new(text).font(body(13.0)).color(color));
+                ui.label(rich(text).font(body(13.0)).color(color));
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 self.menu(ui, s, config);
                 for (view, text) in [(View::Settings, format!("{}  Settings", icon::GEAR)), (View::Log, format!("{}  Log", icon::NOTEBOOK))] {
-                    if ui.add(egui::Button::new(text).selected(self.view == view)).clicked() {
+                    if ui.add(egui::Button::new(tr(text)).selected(self.view == view)).clicked() {
                         self.draft.loaded = false;
                         self.view = if self.view == view { View::Main } else { view };
                     }
@@ -331,21 +353,22 @@ impl Window {
             let khz = format!("{:.4}", hz as f64 / 1e6);
             khz.strip_suffix('0').unwrap_or(&khz).to_string()
         };
+        let now = self.now();
         let mut chosen = None;
-        egui::ComboBox::from_id_salt("band").selected_text(format!("{}   {} MHz", config.band, mhz(config.dial))).width(148.0).height(480.0).show_ui(ui, |ui| {
-            for p in places::of(&config.places, config.mode, config.region) {
+        egui::ComboBox::from_id_salt("band").selected_text(tr(format!("{}   {} MHz", config.band, mhz(config.dial)))).width(148.0).height(480.0).show_ui(ui, |ui| {
+            for p in places::of(&config.places, config.mode, config.region, now) {
                 let band = places::band_of(p.hz).unwrap_or("");
                 let note = if p.note.is_empty() { String::new() } else { format!("   {}", p.note) };
-                if ui.selectable_label(p.hz == config.dial, format!("{band}   {}{note}", mhz(p.hz))).clicked() {
+                if ui.selectable_label(p.hz == config.dial, tr(format!("{band}   {}{note}", mhz(p.hz)))).clicked() {
                     chosen = Some(p.hz);
                 }
             }
             ui.separator();
-            ui.label(RichText::new("Another frequency in MHz, or a band").font(body(13.0)).color(c.muted));
-            let r = ui.add(egui::TextEdit::singleline(&mut self.frequency).hint_text("14.074").desired_width(110.0));
+            ui.label(rich("Another frequency in MHz, or a band").font(body(13.0)).color(c.muted));
+            let r = ui.add(egui::TextEdit::singleline(&mut self.frequency).hint_text(tr("14.074")).desired_width(110.0));
             if r.lost_focus()
                 && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                && let Some(hz) = read_short(&self.frequency, config.dial, |b| places::on_band(&config.places, config.mode, config.region, b))
+                && let Some(hz) = read_short(&self.frequency, config.dial, |b| places::on_band(&config.places, config.mode, config.region, b, now))
             {
                 chosen = Some(hz);
                 self.frequency.clear();
@@ -356,18 +379,18 @@ impl Window {
             self.work(move |e, _| e.choose_frequency(hz));
         }
         if is_unusual(&config.places, config.mode, config.dial) {
-            ui.label(RichText::new(icon::WARNING).font(body(18.0)).color(c.warn_text)).on_hover_text(format!("Nearly nobody uses {} on this frequency.", config.mode.name()));
+            ui.label(RichText::new(icon::WARNING).font(body(18.0)).color(c.warn_text)).on_hover_text(tr(format!("Nearly nobody uses {} on this frequency.", config.mode.name())));
         }
     }
 
     /// The time in UTC, and how far the period is.
     fn period_clock(&self, ui: &mut Ui, s: &Station, now: Ms) {
         let c = pal(ui.ctx());
-        ui.label(RichText::new("UTC").font(body(13.0)).color(c.muted));
-        ui.add(Label::new(RichText::new(time::hms(now)).font(strong(24.0))));
+        ui.label(rich("UTC").font(body(13.0)).color(c.muted));
+        ui.add(Label::new(rich(time::hms(now)).font(strong(24.0))));
         let mode = s.set.mode;
         let (rect, r) = ui.allocate_exact_size(vec2(110.0, 10.0), egui::Sense::hover());
-        r.on_hover_text(format!("The period of {}. Messages appear at its end.", mode.period_text()));
+        r.on_hover_text(tr(format!("The period of {}. Messages appear at its end.", mode.period_text())));
         let p = ui.painter();
         p.rect_filled(rect, 5.0, c.off);
         let done = (now - mode.period_of(now)) as f32 / mode.period_ms() as f32;
@@ -384,8 +407,8 @@ impl Window {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(icon::CLOCK).font(body(30.0)).color(c.warn_text));
                     ui.vertical(|ui| {
-                        ui.add(Label::new(RichText::new(what).font(strong(17.0)).color(c.warn_text)).wrap());
-                        ui.add(Label::new(how).wrap());
+                        ui.add(Label::new(rich(what).font(strong(17.0)).color(c.warn_text)).wrap());
+                        ui.add(Label::new(tr(how)).wrap());
                     });
                 });
             });
@@ -394,12 +417,12 @@ impl Window {
         if s.recording {
             notice(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label("This is a recording. Nothing in it can be answered.");
+                    ui.label(tr("This is a recording. Nothing in it can be answered."));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("Back to live sound").clicked() {
+                        if ui.button(tr("Back to live sound")).clicked() {
                             self.todo.push(Do::Live);
                         }
-                        if ui.button("Next recording").on_hover_text("The next one in the same folder").clicked() {
+                        if ui.button(tr("Next recording")).on_hover_text(tr("The next one in the same folder")).clicked() {
                             self.next_recording(false);
                         }
                     });
@@ -419,11 +442,11 @@ impl Window {
             notice(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("Open settings").clicked() {
+                        if ui.button(tr("Open settings")).clicked() {
                             let page = if config.here().is_empty() { Page::Station } else { Page::Sound };
                             self.open_settings(page);
                         }
-                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(text).wrap()));
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(tr(text)).wrap()));
                     });
                 });
             });
@@ -438,7 +461,7 @@ impl Window {
                 let listening = self.engine.is_listening();
                 let ear = if listening { icon::EAR } else { icon::EAR_SLASH };
                 let hint = if listening { "Listening. Click to stop, and to let go of the sound device." } else { "Not listening. Click to start." };
-                if ui.add(egui::Button::new(ear).selected(listening)).on_hover_text(hint).clicked() {
+                if ui.add(egui::Button::new(tr(ear)).selected(listening)).on_hover_text(tr(hint)).clicked() {
                     self.work(move |e, _| e.listen(!listening));
                 }
                 let (text, color) = match s.level_db {
@@ -449,19 +472,19 @@ impl Window {
                     Some(db) if db > -1.0 => ("The sound is too loud", c.warn_text),
                     Some(_) => ("Sound is good", c.good_text),
                 };
-                ui.label(RichText::new(text).color(color));
+                ui.label(rich(text).color(color));
                 if let Some(db) = s.level_db {
                     lamps(ui, db, 12);
                 }
                 ui.add_space(16.0);
                 let clock = if s.clock_is_good(self.now()) { ("Clock is right", c.good_text) } else { ("Clock not checked yet", c.muted) };
                 if s.clock_warning(self.now()).is_none() && !s.recording {
-                    ui.label(RichText::new(clock.0).color(clock.1));
+                    ui.label(rich(clock.0).color(clock.1));
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     // A minute is enough to read it.
                     if let Some((_, text)) = s.note.as_ref().filter(|(at, _)| (0..60_000).contains(&(self.now() - at))) {
-                        ui.add(Label::new(text).truncate());
+                        ui.add(Label::new(tr(text)).truncate());
                     }
                 });
             });
@@ -474,28 +497,32 @@ impl Window {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             for (list, text) in [(List::Callers, "Calling now"), (List::All, "All messages"), (List::Here, "Near you")] {
-                let text = RichText::new(text).font(strong(17.0));
+                let text = rich(text).font(strong(17.0));
                 let r = ui.add(egui::Button::new(text).selected(self.list == list));
-                let r = if list == List::Here { r.on_hover_text("Messages at the place that you listen to, and everything of your contact") } else { r };
+                let r = if list == List::Here { r.on_hover_text(tr("Messages at the place that you listen to, and everything of your contact")) } else { r };
                 if r.clicked() {
                     self.list = list;
                 }
             }
             if self.list == List::All {
-                ticks(ui, |ui| ui.checkbox(&mut self.only_cq, "Only CQ"));
+                ticks(ui, |ui| ui.checkbox(&mut self.only_cq, tr("Only CQ")));
+            }
+            if self.list == List::Callers {
+                let hint = "Only stations with something new for you, by the list in Settings, What is new. Whoever calls you is always there.";
+                ticks(ui, |ui| ui.checkbox(&mut self.only_new, tr("Only new")).on_hover_text(tr(hint)));
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let lock = if config.hold { icon::LOCK_SIMPLE } else { icon::LOCK_SIMPLE_OPEN };
                 let hint = if config.hold { "You always send here. Click to let it follow the station that you answer." } else { "It follows the station that you answer. Click to keep it here." };
-                if ui.button(lock).on_hover_text(hint).clicked() {
+                if ui.button(tr(lock)).on_hover_text(tr(hint)).clicked() {
                     self.change(|c| c.hold = !c.hold);
                 }
                 let mut hz = config.send_hz;
-                let r = ui.add(egui::DragValue::new(&mut hz).range(armchaircopy::config::LOWEST_SEND_HZ..=armchaircopy::config::HIGHEST_SEND_HZ).max_decimals(0).suffix(" Hz"));
-                if r.on_hover_text("Drag it, or click and type").changed() {
+                let r = ui.add(egui::DragValue::new(&mut hz).range(armchaircopy::config::LOWEST_SEND_HZ..=armchaircopy::config::HIGHEST_SEND_HZ).max_decimals(0).suffix(tr(" Hz")));
+                if r.on_hover_text(tr("Drag it, or click and type")).changed() {
                     self.change(move |c| c.send_hz = hz);
                 }
-                ui.label(RichText::new("You send at").font(body(13.0)).color(pal(ui.ctx()).muted));
+                ui.label(rich("You send at").font(body(13.0)).color(pal(ui.ctx()).muted));
             });
         });
         match self.list {
@@ -592,9 +619,10 @@ impl eframe::App for Window {
 pub fn run(o: Options, opengl: bool) -> Result<()> {
     let engine = Engine::new(o);
     let (look, size) = (engine.config().look, engine.config().size);
+    let copy = engine.copy_name();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Armchair Copy")
+            .with_title(if copy.is_empty() { "Armchair Copy".into() } else { format!("Armchair Copy - {copy}") })
             .with_app_id("armchaircopy")
             .with_icon(theme::icon())
             .with_inner_size([1240.0, 800.0])
@@ -751,5 +779,48 @@ mod tests {
             (0..4).for_each(|_| h.frame(vec![]));
             assert!(h.config() == was, "{page:?}");
         }
+    }
+
+    #[test]
+    fn only_new_keeps_who_calls_you() {
+        use armchaircopy::decoder::Decode;
+        use armchaircopy::log::Log;
+        let mut h = Hands::new();
+        let at = Mode::Ft8.period_of(time::now());
+        h.window.stopped_at = Some(at + 14_500);
+        {
+            let mut s = h.window.engine.lock();
+            let old = armchaircopy::log::Entry { call: "G4ABC".into(), band: s.set.band.clone(), mode: "FT8".into(), began: at, ended: at, ..Default::default() };
+            s.log = Log::in_memory(vec![old]);
+            s.compare_again();
+            let all = ["CQ G4ABC IO91", "PA0BWL G4ABC/P IO91", "CQ K1ABC FN42"];
+            let heard = all.map(|t| Heard::new(Decode { text: t.into(), dt: 0.0, hz: 1000.0, snr: -5.0 }));
+            s.heard(at, heard.into(), at + 14_000);
+        }
+        h.frame(vec![]);
+        assert_eq!(h.window.left_out, 0);
+        h.window.only_new = true;
+        h.frame(vec![]);
+        // England is in the log, and the United States is new. Whoever calls stays, new or not.
+        assert_eq!(h.window.left_out, 1);
+        // Nobody was worked yet, so everybody is new.
+        h.window.engine.lock().log = Log::in_memory(vec![]);
+        h.window.engine.lock().compare_again();
+        h.frame(vec![]);
+        assert_eq!(h.window.left_out, 0);
+    }
+
+    #[test]
+    fn the_language_changes_at_once() {
+        let mut h = Hands::new();
+        h.window.engine.change(|c| c.language = armchaircopy::config::Language::Dutch);
+        h.frame(vec![]);
+        assert_eq!(tr("Settings"), "Instellingen");
+        // The English words of WSJT-X still find something.
+        h.window.draft.pretend = Some(Default::default());
+        h.key(Modifiers::NONE, Key::F2);
+        h.window.draft.find = "watchdog".into();
+        h.frame(vec![]);
+        words::speak(armchaircopy::config::Language::English);
     }
 }

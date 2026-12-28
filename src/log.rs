@@ -63,6 +63,8 @@ pub const PROPAGATION: [(&str, &str); 19] = [
 
 pub struct Log {
     path: Option<PathBuf>,
+    /// How long the file was when this program last read or wrote it.
+    length: u64,
     pub entries: Vec<Entry>,
     worked: HashSet<(String, String)>,
 }
@@ -201,14 +203,15 @@ impl Log {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
             Err(e) => return Err(e).with_context(|| format!("cannot read the log {}", path.display())),
         };
-        let mut log = Log { path: Some(path.into()), ..Log::in_memory(read(&text)) };
+        let length = std::fs::metadata(path).map_or(0, |m| m.len());
+        let mut log = Log { path: Some(path.into()), length, ..Log::in_memory(read(&text)) };
         log.entries.sort_by_key(|e| e.began);
         Ok(log)
     }
 
     pub fn in_memory(entries: Vec<Entry>) -> Log {
         let worked = entries.iter().map(|e| (base(&e.call).to_string(), e.band.clone())).collect();
-        Log { path: None, entries, worked }
+        Log { path: None, length: 0, entries, worked }
     }
 
     pub fn path(&self) -> Option<&Path> {
@@ -223,6 +226,11 @@ impl Log {
     /// The locator that this station gave in the last contact.
     pub fn grid_of(&self, call: &str) -> Option<&str> {
         self.entries.iter().rev().filter(|e| base(&e.call) == base(call)).find_map(|e| e.grid.as_deref())
+    }
+
+    /// Whether somebody else wrote in the file, such as a second copy of this program.
+    pub fn changed_outside(&self) -> bool {
+        self.path.as_ref().is_some_and(|p| std::fs::metadata(p).map_or(0, |m| m.len()) != self.length)
     }
 
     /// Reads the file again, after another program changed it.
@@ -275,15 +283,19 @@ impl Log {
         Ok(n)
     }
 
-    fn write(&self, line: &str) -> Result<()> {
+    fn write(&mut self, line: &str) -> Result<()> {
         let Some(path) = &self.path else { return Ok(()) };
-        let write = || -> std::io::Result<()> {
+        let write = || -> std::io::Result<bool> {
             let mut f = std::fs::OpenOptions::new().append(true).create(true).open(path)?;
             let new = f.metadata()?.len() == 0;
             f.write_all((if new { HEAD.to_string() } else { String::new() } + line).as_bytes())?;
-            f.sync_all()
+            f.sync_all()?;
+            Ok(new)
         };
-        write().with_context(|| format!("cannot write {}", path.display()))
+        let new = write().with_context(|| format!("cannot write {}", path.display()))?;
+        // Only what was written here: anything more came from somebody else, and has to be read.
+        self.length += (line.len() + if new { HEAD.len() } else { 0 }) as u64;
+        Ok(())
     }
 }
 
@@ -339,6 +351,25 @@ mod tests {
         let text = e.adif("PA0BWL", "AA00");
         assert!(text.contains("<MODE:4>MFSK <SUBMODE:3>FT4 ") && text.contains("<PROP_MODE:2>ES "));
         assert_eq!(read(&text), [e]);
+    }
+
+    #[test]
+    fn two_programs_with_one_log() {
+        let path = std::env::temp_dir().join(format!("armchaircopy-two-{}.adi", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let (mut a, mut b) = (Log::open(&path).unwrap(), Log::open(&path).unwrap());
+        a.add(entry(), "PA0BWL", "AA00").unwrap();
+        assert!(!a.changed_outside() && b.changed_outside());
+        b.again().unwrap();
+        assert!(b.has("K1ABC", "20m") && !b.changed_outside());
+        // Also when both write before they look.
+        a.add(Entry { call: "W9XYZ".into(), ..entry() }, "PA0BWL", "AA00").unwrap();
+        b.add(Entry { call: "G4ABC".into(), ..entry() }, "PA0BWL", "AA00").unwrap();
+        assert!(a.changed_outside() && b.changed_outside());
+        a.again().unwrap();
+        b.again().unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert!(a.entries.len() == 3 && a.entries == b.entries);
     }
 
     #[test]

@@ -6,3 +6,6 @@ armchaircopy-log.adi
 /dist
 # Hamlib as it comes out of its zip file, for the test with its pretend radio.
 /hamlib*
+/samples
+/recordings*
+armchaircopy*.lock

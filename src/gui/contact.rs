@@ -6,13 +6,14 @@ use egui_phosphor::regular as icon;
 use armchaircopy::config::Config;
 use armchaircopy::contact::{Respond, Step, Turn};
 use armchaircopy::decoder::tones_of;
-use armchaircopy::log::PROPAGATION;
+use armchaircopy::log::{Entry, PROPAGATION};
 use armchaircopy::message::{is_call, report};
 use armchaircopy::place;
 use armchaircopy::station::Station;
-use armchaircopy::time::hms;
+use armchaircopy::time::{Ms, hms, moment, read_moment};
 
 use super::theme::*;
+use super::words::{rich, tr};
 use super::{Do, Extra, Window, field_line, small};
 
 pub fn card<R>(ui: &mut Ui, fill: Color32, edge: Color32, show: impl FnOnce(&mut Ui) -> R) -> R {
@@ -23,6 +24,32 @@ pub fn card<R>(ui: &mut Ui, fill: Color32, edge: Color32, show: impl FnOnce(&mut
             show(ui)
         })
         .inner
+}
+
+/// The contact in the form for the log, and its times while somebody types them.
+pub struct Form {
+    /// Which contact it is, whatever is changed in the form.
+    of: (String, Ms),
+    entry: Entry,
+    began: String,
+    ended: String,
+}
+
+impl Form {
+    fn new(e: &Entry) -> Form {
+        Form { of: (e.call.clone(), e.began), entry: e.clone(), began: moment(e.began, true), ended: moment(e.ended, true) }
+    }
+
+    /// Takes over the times that were typed. False if they cannot be right.
+    fn take_times(&mut self) -> bool {
+        for (text, at) in [(&self.began, &mut self.entry.began), (&self.ended, &mut self.entry.ended)] {
+            let Some(new) = read_moment(text) else { return false };
+            if moment(*at, true) != moment(new, true) {
+                *at = new;
+            }
+        }
+        self.entry.began <= self.entry.ended
+    }
 }
 
 /// What a button is for: the one thing to do now, going on the air, or something else.
@@ -41,8 +68,8 @@ fn wide(ui: &mut Ui, kind: Kind, enabled: bool, text: String, key: &str) -> bool
     };
     let (font, height) = if kind == Kind::Other { (strong(15.0), 34.0) } else { (strong(19.0), 52.0) };
     let paint = |t: RichText| if let Some(i) = ink { t.color(i) } else { t };
-    let mut button = Button::new(paint(RichText::new(text).font(font))).min_size(vec2(ui.available_width(), height));
-    button = button.shortcut_text(paint(RichText::new(key).font(body(13.0))));
+    let mut button = Button::new(paint(rich(text).font(font))).min_size(vec2(ui.available_width(), height));
+    button = button.shortcut_text(paint(rich(key).font(body(13.0))));
     if let Some(f) = fill.filter(|_| enabled) {
         button = button.fill(f);
     }
@@ -69,10 +96,10 @@ impl Window {
         if s.output.on_air() {
             field_line(ui, |ui| {
                 let tuning = s.on_air.as_ref().is_some_and(|a| a.tuning);
-                ui.label(RichText::new(if tuning { "Loudness of the tone" } else { "Loudness" }).font(body(13.0)).color(c.muted));
+                ui.label(rich(if tuning { "Loudness of the tone" } else { "Loudness" }).font(body(13.0)).color(c.muted));
                 let was = if tuning { config.tuning_level() } else { config.level() };
                 let mut percent = was * 100.0;
-                ui.add(egui::Slider::new(&mut percent, 0.0..=100.0).step_by(1.0).max_decimals(0).suffix(" %"));
+                ui.add(egui::Slider::new(&mut percent, 0.0..=100.0).step_by(1.0).max_decimals(0).suffix(tr(" %")));
                 let level = percent / 100.0;
                 if (level - was).abs() > 0.001 {
                     self.change(move |c| if tuning { c.set_tuning_level(level) } else { c.set_level(level) });
@@ -81,13 +108,13 @@ impl Window {
         }
         ui.horizontal(|ui| {
             let tuning = s.on_air.as_ref().is_some_and(|a| a.tuning);
-            let r = ui.add_enabled(s.switch.is_on() || tuning, Button::new(if tuning { "Stop tone" } else { "Tone" }).selected(tuning));
-            let r = r.on_hover_text("A steady tone to tune an antenna with. It stops by itself after 12 seconds.");
-            if r.on_disabled_hover_text("Turn sending on first").clicked() {
+            let r = ui.add_enabled(s.switch.is_on() || tuning, Button::new(tr(if tuning { "Stop tone" } else { "Tone" })).selected(tuning));
+            let r = r.on_hover_text(tr("A steady tone to tune an antenna with. It stops by itself after 12 seconds."));
+            if r.on_disabled_hover_text(tr("Turn sending on first")).clicked() {
                 self.tune(s);
             }
             for (extra, text) in [(Extra::Text, "Send a text"), (Extra::Call, "Call a station")] {
-                if ui.add(Button::new(text).selected(self.extra == Some(extra))).clicked() {
+                if ui.add(Button::new(tr(text)).selected(self.extra == Some(extra))).clicked() {
                     self.extra = (self.extra != Some(extra)).then_some(extra);
                     self.typed.clear();
                 }
@@ -100,16 +127,16 @@ impl Window {
         let hint = if extra == Extra::Text { "TNX 73 GL" } else { "K1ABC" };
         let (mut go, mut picked) = (false, None);
         field_line(ui, |ui| {
-            let r = ui.add(egui::TextEdit::singleline(&mut self.typed).hint_text(hint).char_limit(34).desired_width(170.0));
+            let r = ui.add(egui::TextEdit::singleline(&mut self.typed).hint_text(tr(hint)).char_limit(34).desired_width(170.0));
             go = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             self.typed.make_ascii_uppercase();
             let text = self.typed.trim();
             let fits = if extra == Extra::Text { tones_of(config.mode, text).is_some() } else { is_call(text) };
-            go = (go | ui.add_enabled(fits, Button::new(if extra == Extra::Text { "Send" } else { "Call" })).clicked()) && fits;
+            go = (go | ui.add_enabled(fits, Button::new(tr(if extra == Extra::Text { "Send" } else { "Call" }))).clicked()) && fits;
             if extra == Extra::Text {
                 ui.menu_button(icon::CARET_DOWN, |ui| {
                     for m in &config.macros {
-                        if ui.button(m).clicked() {
+                        if ui.button(tr(m)).clicked() {
                             picked = Some(m.clone());
                             ui.close();
                         }
@@ -136,21 +163,25 @@ impl Window {
     fn log_form(&mut self, ui: &mut Ui, s: &Station) {
         let c = pal(ui.ctx());
         // A newer contact takes the place of an older one.
-        if let Some(e) = s.to_log.as_ref().filter(|e| self.form.as_ref().is_none_or(|f| (&f.call, f.began) != (&e.call, e.began))) {
-            self.form = Some(e.clone());
+        if let Some(e) = s.to_log.as_ref().filter(|e| self.form.as_ref().is_none_or(|f| (&f.of.0, f.of.1) != (&e.call, e.began))) {
+            self.form = Some(Form::new(e));
         }
-        let Some(e) = &mut self.form else { return };
+        let Some(form) = &mut self.form else { return };
+        let right = form.take_times();
+        let Form { entry: e, began, ended, .. } = form;
         let mut done = None;
         card(ui, c.row, LAMP, |ui| {
-            ui.label(RichText::new(format!("{} for your log", e.call)).font(strong(19.0)));
-            small(ui, format!("{}  {}  {}", e.band, e.mode, hms(e.began)), c.muted);
+            ui.label(rich(format!("{} for your log", e.call)).font(strong(19.0)));
+            small(ui, format!("{}  {}", e.band, e.mode), c.muted);
             egui::Grid::new("log form").num_columns(2).spacing(vec2(10.0, 5.0)).show(ui, |ui| {
                 let mut grid = e.grid.clone().unwrap_or_default();
                 let mut line = |name: &str, text: &mut String| {
-                    ui.label(RichText::new(name).color(c.muted));
+                    ui.label(rich(name).color(c.muted));
                     ui.add(egui::TextEdit::singleline(text).desired_width(170.0));
                     ui.end_row();
                 };
+                line("Began (UTC)", began);
+                line("Ended (UTC)", ended);
                 line("Name", &mut e.name);
                 line("Locator", &mut grid);
                 line("You sent", &mut e.sent);
@@ -163,17 +194,20 @@ impl Window {
                     line("Contest, got", &mut e.exchange_received);
                 }
                 e.grid = Some(grid.trim().to_string()).filter(|g| !g.is_empty());
-                ui.label(RichText::new("Way of travel").color(c.muted));
+                ui.label(rich("Way of travel").color(c.muted));
                 let now = PROPAGATION.iter().find(|(k, _)| *k == e.propagation).map_or("Not known", |(_, n)| n);
-                egui::ComboBox::from_id_salt("propagation").selected_text(now).width(150.0).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut e.propagation, String::new(), "Not known");
+                egui::ComboBox::from_id_salt("propagation").selected_text(tr(now)).width(150.0).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut e.propagation, String::new(), tr("Not known"));
                     for (k, name) in PROPAGATION {
-                        ui.selectable_value(&mut e.propagation, k.into(), name);
+                        ui.selectable_value(&mut e.propagation, k.into(), tr(name));
                     }
                 });
                 ui.end_row();
             });
-            if wide(ui, Kind::Main, true, "Put it in the log".into(), "") {
+            if !right {
+                small(ui, "A time looks like 2026-12-28 14:05:30, and the end comes after the start.", c.warn_text);
+            }
+            if wide(ui, Kind::Main, right, "Put it in the log".into(), "") {
                 done = Some(true);
             }
             if wide(ui, Kind::Other, true, "Do not log it".into(), "") {
@@ -182,7 +216,7 @@ impl Window {
         });
         ui.add_space(4.0);
         let Some(keep) = done else { return };
-        let Some(e) = self.form.take() else { return };
+        let Some(Form { entry: e, .. }) = self.form.take() else { return };
         self.work(move |engine, now| {
             let mut s = engine.lock();
             s.to_log = None;
@@ -203,20 +237,20 @@ impl Window {
         field_line(ui, |ui| {
             let c = pal(ui.ctx());
             let everybody = if rules.contest { "TEST" } else { "everybody" };
-            ui.label(RichText::new("CQ for").font(body(13.0)).color(c.muted));
+            ui.label(rich("CQ for").font(body(13.0)).color(c.muted));
             let shown = if rules.wanted.is_empty() { everybody } else { &rules.wanted }.to_string();
-            egui::ComboBox::from_id_salt("wanted").selected_text(shown).width(78.0).show_ui(ui, |ui| {
-                ui.selectable_value(&mut rules.wanted, String::new(), everybody);
+            egui::ComboBox::from_id_salt("wanted").selected_text(tr(shown)).width(72.0).show_ui(ui, |ui| {
+                ui.selectable_value(&mut rules.wanted, String::new(), tr(everybody));
                 for w in ["DX", "EU", "NA", "SA", "AS", "AF", "OC", "TEST", "POTA", "SOTA"] {
-                    ui.selectable_value(&mut rules.wanted, w.into(), w);
+                    ui.selectable_value(&mut rules.wanted, w.into(), tr(w));
                 }
             });
-            ui.label(RichText::new("in").font(body(13.0)).color(c.muted));
+            ui.label(rich("in").font(body(13.0)).color(c.muted));
             let turns = [(Turn::Next, "next period"), (Turn::Even, "even periods"), (Turn::Odd, "odd periods")];
             let shown = turns.iter().find(|(t, _)| *t == rules.turn).map_or("", |(_, n)| n);
-            egui::ComboBox::from_id_salt("turn").selected_text(shown).width(96.0).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("turn").selected_text(tr(shown)).width(84.0).show_ui(ui, |ui| {
                 for (t, name) in turns {
-                    ui.selectable_value(&mut rules.turn, t, name);
+                    ui.selectable_value(&mut rules.turn, t, tr(name));
                 }
             });
         });
@@ -238,9 +272,9 @@ impl Window {
                     _ if on => "Practice: sending is on",
                     _ => "Sending is off",
                 };
-                ui.label(RichText::new(title).font(strong(20.0)).color(ink));
+                ui.label(rich(title).font(strong(20.0)).color(ink));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(if on { "Turn off" } else { "Turn on" }).clicked() {
+                    if ui.button(tr(if on { "Turn off" } else { "Turn on" })).clicked() {
                         self.todo.push(Do::Sending(!on));
                     }
                 });
@@ -262,7 +296,7 @@ impl Window {
             // What was just finished, for two minutes.
             if let Some(e) = s.log.entries.last().filter(|e| (0..120_000).contains(&(self.now() - e.ended))) {
                 card(ui, c.row, LAMP, |ui| {
-                    ui.label(RichText::new(format!("{}  {} is in your log", icon::CHECK, e.call)).font(strong(17.0)).color(c.good_text));
+                    ui.label(rich(format!("{}  {} is in your log", icon::CHECK, e.call)).font(strong(17.0)).color(c.good_text));
                     small(ui, format!("You sent {} and got {}, at {}.", e.sent, e.received, hms(e.ended)), c.muted);
                 });
             }
@@ -271,7 +305,7 @@ impl Window {
             if let Some((who, at, h)) = chosen {
                 card(ui, c.row, c.edge, |ui| {
                     small(ui, "Chosen", c.muted);
-                    ui.label(RichText::new(&who).font(strong(26.0)));
+                    ui.label(rich(&who).font(strong(26.0)));
                     small(ui, h.text.clone(), c.muted);
                     ui.add_space(4.0);
                     if wide(ui, Kind::Main, ready, format!("Answer {who}"), "Enter") {
@@ -283,7 +317,7 @@ impl Window {
                 });
             } else {
                 card(ui, c.row, c.edge, |ui| {
-                    ui.label(RichText::new("No contact now").font(strong(17.0)));
+                    ui.label(rich("No contact now").font(strong(17.0)));
                     small(ui, "Click a station in the list to answer it, or call CQ yourself.", c.muted);
                     ui.add_space(4.0);
                     if wide(ui, Kind::Main, can_call, "Call CQ".into(), "C") {
@@ -297,7 +331,7 @@ impl Window {
         card(ui, c.row, c.edge, |ui| {
             match s.sequence.with() {
                 None => {
-                    ui.label(RichText::new("Calling CQ").font(strong(20.0)));
+                    ui.label(rich("Calling CQ").font(strong(20.0)));
                     let text = match config.rules.respond {
                         Respond::Strongest => "The strongest station that answers is taken.",
                         Respond::Farthest => "The farthest station that answers is taken.",
@@ -314,23 +348,23 @@ impl Window {
                 }
                 Some(w) => {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(&w.call).font(strong(26.0)));
-                        ui.label(RichText::new(w.grid.as_deref().unwrap_or("")).font(body(16.0)).color(c.muted));
+                        ui.label(rich(&w.call).font(strong(26.0)));
+                        ui.label(rich(w.grid.as_deref().unwrap_or("")).font(body(16.0)).color(c.muted));
                     });
                     if let Some(way) = w.grid.as_deref().and_then(|g| place::describe_way(config.here(), g, config.miles)) {
                         small(ui, way, c.muted);
                     }
                     let theirs = w.received.map_or("not yet".into(), |r| format!("{} dB", report(r)));
                     egui::Grid::new("reports").num_columns(2).spacing(vec2(16.0, 2.0)).show(ui, |ui| {
-                        ui.label(RichText::new("You hear them at").color(c.muted));
+                        ui.label(rich("You hear them at").color(c.muted));
                         let mut db = w.sent;
-                        let value = egui::DragValue::new(&mut db).range(-30..=30).suffix(" dB").custom_formatter(|n, _| report(n as i32));
-                        if ui.add(value).on_hover_text("The report that you give. Drag it, or click and type.").changed() {
+                        let value = egui::DragValue::new(&mut db).range(-30..=30).suffix(tr(" dB")).custom_formatter(|n, _| report(n as i32));
+                        if ui.add(value).on_hover_text(tr("The report that you give. Drag it, or click and type.")).changed() {
                             self.work(move |e, _| e.lock().sequence.set_report(db));
                         }
                         ui.end_row();
-                        ui.label(RichText::new("They hear you at").color(c.muted));
-                        ui.label(RichText::new(theirs).font(strong(15.0)));
+                        ui.label(rich("They hear you at").color(c.muted));
+                        ui.label(rich(theirs).font(strong(15.0)));
                         ui.end_row();
                     });
                 }
@@ -350,9 +384,9 @@ impl Window {
                         _ if step == now => (icon::ARROW_RIGHT, c.ink),
                         _ => (icon::DOT_OUTLINE, c.muted),
                     };
-                    ui.label(RichText::new(mark).font(body(16.0)).color(color));
+                    ui.label(rich(mark).font(body(16.0)).color(color));
                     let font = if step == now { strong(16.0) } else { body(16.0) };
-                    let text = RichText::new(text).font(font).color(if step == now { c.ink } else { c.muted });
+                    let text = rich(text).font(font).color(if step == now { c.ink } else { c.muted });
                     let can = s.sequence.with().is_some() && step != now;
                     let r = ui.add(Label::new(text).truncate().sense(if can { egui::Sense::click() } else { egui::Sense::hover() }));
                     if can && r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -371,7 +405,7 @@ impl Window {
                 Some(at) => format!("Sent {tries} of at most {most} times. Next at {}.", hms(at)),
                 None => String::new(),
             };
-            ui.add(Label::new(text).wrap());
+            ui.add(Label::new(tr(text)).wrap());
             ui.add_space(4.0);
             if !on && !s.sequence.is_complete() && wide(ui, Kind::Air, ready, "Turn sending on".into(), "S") {
                 self.todo.push(Do::Sending(true));
@@ -381,5 +415,25 @@ impl Window {
                 self.todo.push(Do::Stop);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_in_the_form() {
+        let at = read_moment("2026-12-28 14:05:30").unwrap();
+        let mut f = Form::new(&Entry { began: at + 7, ended: at + 60_007, ..Entry::default() });
+        assert!(f.take_times());
+        assert_eq!((f.entry.began, f.entry.ended), (at + 7, at + 60_007), "nothing was typed, so nothing changes");
+        f.began = "2026-12-28 14:04".into();
+        assert!(f.take_times());
+        assert_eq!(f.entry.began, at - 90_000);
+        f.ended = "2026-12-28 14:0".into();
+        assert!(!f.take_times());
+        f.ended = "2026-12-28 14:00:00".into();
+        assert!(!f.take_times(), "it cannot end before it begins");
     }
 }

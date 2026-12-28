@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 
 use crate::clock::{TIME_SERVER, ask_server, search};
-use crate::config::{Config, Keep, SendTo, SourceKind, Texts};
+use crate::config::{Config, Keep, SendTo, SourceKind, Telling, Texts};
 use crate::contact::Heard;
 use crate::country::{self, Countries};
 use crate::decoder::{Ask, Decoder, Depth, RATE, best};
@@ -42,6 +42,8 @@ pub const SILENT_DB: f32 = -75.0;
 
 /// The settings are saved when they did not change for so long.
 const SAVE_AFTER: Duration = Duration::from_millis(400);
+/// How often to see whether another copy of the program wrote in the log.
+const LOOK_AT_LOG: Duration = Duration::from_secs(3);
 
 enum Job {
     Decode { turn: u64, period: Ms, mode: Mode, sound: Vec<f32> },
@@ -59,6 +61,8 @@ type Spotted = (Ms, Mode, u64, Vec<Heard>);
 pub enum Fetch {
     Countries,
     Lotw,
+    /// A recording of WSJT-X to try the program with.
+    Sample(Mode),
 }
 
 impl Fetch {
@@ -66,6 +70,9 @@ impl Fetch {
         match self {
             Fetch::Countries => "https://www.country-files.com/cty/cty.dat",
             Fetch::Lotw => worked::LOTW_URL,
+            // Always the same ones, whatever changes there.
+            Fetch::Sample(Mode::Ft8) => "https://raw.githubusercontent.com/WSJTX/wsjtx/b4f9a431bcf6449df8f37b56de79d48b665b044c/samples/FT8/210703_133430.wav",
+            Fetch::Sample(Mode::Ft4) => "https://raw.githubusercontent.com/WSJTX/wsjtx/b4f9a431bcf6449df8f37b56de79d48b665b044c/samples/FT4/000000_000002.wav",
         }
     }
 }
@@ -113,6 +120,8 @@ pub struct Engine {
     /// The sound of the last period, to decode once more.
     last: Mutex<Option<(Ms, Mode, Vec<f32>)>>,
     opened: Mutex<Option<PathBuf>>,
+    /// The mode and the frequency of the user, while an example of another mode plays.
+    before: Mutex<Option<(Mode, u64)>>,
     spot_server: Option<String>,
     /// Another program asked something, so the window can draw attention. And to close it.
     pub attention: AtomicBool,
@@ -122,8 +131,16 @@ pub struct Engine {
     pub on_change: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
+/// All copies of the program in a folder share the log.
 pub fn log_path(config: &Path) -> PathBuf {
     config.with_file_name("armchaircopy-log.adi")
+}
+
+/// What the name of the settings file adds to armchaircopy: "-Hall" for armchaircopy-Hall.json. Other files that
+/// belong to only one copy get it too, so that two copies do not write over each other.
+fn copy_of(config: &Path) -> String {
+    let stem = config.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    stem.strip_prefix("armchaircopy").filter(|r| r.starts_with('-')).unwrap_or_default().to_string()
 }
 
 fn output(c: &Config, path: &Path, station: Option<Arc<shackpatch::Station>>, radio: Option<Arc<Radio>>) -> Box<dyn Output> {
@@ -139,8 +156,29 @@ fn output(c: &Config, path: &Path, station: Option<Arc<shackpatch::Station>>, ra
         SendTo::Device => Box::new(Pretend::default()),
         SendTo::ShackPatch if let Some(s) = station => Box::new(ToShackPatch(s)),
         SendTo::ShackPatch | SendTo::Pretend => Box::new(Pretend::default()),
-        SendTo::Files => Box::new(Files { folder: path.with_file_name("sent"), mode: c.mode }),
+        SendTo::Files => Box::new(Files { folder: path.with_file_name(format!("sent{}", copy_of(path))), mode: c.mode }),
     }
+}
+
+/// The settings file of a copy with this name.
+pub fn settings_of(folder: &Path, copy: &str) -> PathBuf {
+    folder.join(if copy.is_empty() { "armchaircopy.json".into() } else { format!("armchaircopy-{copy}.json") })
+}
+
+/// Whether a copy of the program can have this name: it becomes part of the names of files.
+pub fn is_copy_name(name: &str) -> bool {
+    (1..=20).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b' ' || b == b'_') && name.trim() == name
+}
+
+/// Settings for a new copy: who and where you are, and how it looks. The radio and the sound are its own.
+pub fn begin_copy(folder: &Path, copy: &str) -> Result<()> {
+    let to = settings_of(folder, copy);
+    if to.exists() {
+        return Ok(());
+    }
+    let (c, _) = Config::load(&settings_of(folder, ""));
+    let telling = Telling { name: format!("Armchair Copy {copy}"), ..Telling::default() };
+    Config { call: c.call, locator: c.locator, operator: c.operator, region: c.region, look: c.look, size: c.size, language: c.language, marks: c.marks, telling, ..Config::default() }.save(&to)
 }
 
 impl Engine {
@@ -181,6 +219,7 @@ impl Engine {
             dirty: Mutex::default(),
             last: Mutex::default(),
             opened: Mutex::default(),
+            before: Mutex::default(),
             spot_server: o.spot_server.or_else(|| (!o.test).then(|| SERVER.into())),
             attention: AtomicBool::new(false),
             front: AtomicBool::new(false),
@@ -295,12 +334,14 @@ impl Engine {
 
     /// Another frequency, for the radio too if there is one.
     pub fn choose_frequency(self: &Arc<Self>, hz: u64) {
+        *self.before.lock().unwrap() = None;
         self.change(|c| c.set_dial(hz));
         self.move_the_radio();
     }
 
     /// Another mode, at its own place on the same band.
     pub fn choose_mode(self: &Arc<Self>, mode: Mode) {
+        *self.before.lock().unwrap() = None;
         if self.config().mode != mode {
             self.change(|c| c.set_mode(mode));
             self.move_the_radio();
@@ -335,7 +376,7 @@ impl Engine {
         if needed && !was {
             let setup = Setup {
                 id: c.id.clone(),
-                name: format!("Armchair Copy on {}", std::env::var("COMPUTERNAME").unwrap_or_else(|_| "this PC".into())),
+                name: format!("Armchair Copy{} on {}", copy_of(&self.path).replace('-', " "), std::env::var("COMPUTERNAME").unwrap_or_else(|_| "this PC".into())),
                 member: c.station.as_ref().and_then(Saved::open),
                 line: c.line.clone(),
                 send_to: c.send_pc.clone().filter(|_| c.send_to == SendTo::ShackPatch),
@@ -435,7 +476,25 @@ impl Engine {
     /// Where recordings are kept.
     pub fn recordings(&self) -> PathBuf {
         let c = self.config();
-        if c.recordings.is_empty() { self.path.with_file_name("recordings") } else { c.recordings.into() }
+        if c.recordings.is_empty() { self.path.with_file_name(format!("recordings{}", copy_of(&self.path))) } else { c.recordings.into() }
+    }
+
+    /// The name of this copy of the program, for a second radio. Empty for the first.
+    pub fn copy_name(&self) -> String {
+        copy_of(&self.path).trim_start_matches('-').into()
+    }
+
+    pub fn is_test(&self) -> bool {
+        self.test
+    }
+
+    /// The other copies that there are settings for.
+    pub fn other_copies(&self) -> Vec<String> {
+        let files = std::fs::read_dir(self.folder()).into_iter().flatten().flatten().map(|f| f.path());
+        let name = |p: PathBuf| copy_of(&p).strip_prefix('-').filter(|n| is_copy_name(n) && p.extension().is_some_and(|e| e == "json")).map(String::from);
+        let mut all: Vec<String> = files.filter_map(name).filter(|n| *n != self.copy_name()).collect();
+        all.sort();
+        all
     }
 
     /// The folder with the settings and the log.
@@ -459,25 +518,70 @@ impl Engine {
             Texts::Yearly => format!("armchaircopy-messages-{y}.txt"),
             Texts::Monthly => format!("armchaircopy-messages-{y}-{m:02}.txt"),
         };
-        Some(self.path.with_file_name(name))
+        Some(self.path.with_file_name(name.replacen("armchaircopy", &format!("armchaircopy{}", copy_of(&self.path)), 1)))
     }
 
     /// Fetches a file from the internet, because the user asked for it.
     pub fn fetch(self: &Arc<Self>, what: Fetch, url: String) {
         let me = self.clone();
         std::thread::spawn(move || {
-            let text = me.fetch_now(what, &url).unwrap_or_else(|e| format!("Not fetched: {e:#}."));
-            me.lock().say(now(), text);
+            match me.fetch_now(what, &url) {
+                Ok(text) => {
+                    if let Fetch::Sample(mode) = what {
+                        me.play_sample(mode);
+                    }
+                    me.lock().say(now(), text);
+                }
+                Err(e) => me.lock().say(now(), format!("Not fetched: {e:#}.")),
+            }
             me.changed();
         });
     }
 
+    /// From a recording to the sound of now.
+    pub fn back_to_live(self: &Arc<Self>) {
+        if let Some((mode, dial)) = self.before.lock().unwrap().take() {
+            self.change(|c| {
+                c.set_mode(mode);
+                c.set_dial(dial);
+            });
+        }
+        self.start_source();
+    }
+
+    fn sample_path(&self, mode: Mode) -> PathBuf {
+        let name = Fetch::Sample(mode).url().rsplit('/').next().unwrap_or_default();
+        self.path.with_file_name("samples").join(mode.name()).join(name)
+    }
+
+    /// Plays one of the recordings to try the program with, and fetches it first if it is not there yet.
+    pub fn play_sample(self: &Arc<Self>, mode: Mode) {
+        if self.sample_path(mode).is_file() {
+            let c = self.config();
+            if c.mode != mode {
+                self.before.lock().unwrap().get_or_insert((c.mode, c.dial));
+                // The radio stays where it is: nothing of this comes from it.
+                self.change(|c| c.set_mode(mode));
+            }
+            self.play(vec![self.sample_path(mode)]);
+        } else {
+            self.fetch(Fetch::Sample(mode), Fetch::Sample(mode).url().into());
+        }
+    }
+
     fn fetch_now(&self, what: Fetch, url: &str) -> Result<String> {
-        let part = self.path.with_file_name("armchaircopy-fetching.part");
+        let part = self.path.with_file_name(format!("armchaircopy{}-fetching.part", copy_of(&self.path)));
         crate::fetch::to_file(url, &part)?;
         let bytes = std::fs::read(&part)?;
         let text = String::from_utf8_lossy(&bytes);
         let (name, said) = match what {
+            Fetch::Sample(mode) => {
+                wav::read(&part).context("that is not a recording")?;
+                let to = self.sample_path(mode);
+                std::fs::create_dir_all(to.parent().unwrap_or(Path::new(".")))?;
+                std::fs::rename(&part, to).context("the file cannot be kept")?;
+                return Ok(format!("This is a recording of {} from the makers of WSJT-X.", mode.name()));
+            }
             Fetch::Countries => {
                 let c = Countries::read(&text)?;
                 let said = format!("The list of countries is new, with {} of them.", c.count);
@@ -691,21 +795,38 @@ impl Engine {
         }
     }
 
+    /// Another copy of the program may have put a contact in the same log.
+    fn look_at_log(&self) {
+        let mut s = self.lock();
+        if s.log.changed_outside() && s.log.again().is_ok() {
+            s.compare_again();
+            drop(s);
+            self.changed();
+        }
+    }
+
     /// Tells the network, the text file and the reports what happened, and does what other programs ask.
     fn tell(self: Arc<Self>, spotted: &Sender<Spotted>) {
         let mut link: Option<Link> = None;
         let mut opened = None;
         let (mut beat, mut said) = (Instant::now(), None);
+        let mut looked = Instant::now();
         while !self.stop.load(Relaxed) {
             std::thread::sleep(Duration::from_millis(100));
+            if looked.elapsed() >= LOOK_AT_LOG {
+                looked = Instant::now();
+                self.look_at_log();
+            }
             let t = self.config().telling;
-            let wanted = t.on.then(|| (t.host.clone(), t.port, t.hops, t.name.clone()));
+            let wanted = t.on.then(|| (t.host.clone(), t.port, t.hops, t.networks.clone(), t.name.clone()));
             if opened != wanted {
                 if let Some(l) = link.take() {
                     l.say(&Out::Close);
                 }
-                if let Some((host, port, hops, name)) = &wanted {
-                    match Link::open(host, *port, *hops, name, self.test) {
+                if let Some((host, port, hops, by, name)) = &wanted {
+                    // A network that is not there now is skipped.
+                    let by: Vec<_> = network::networks().into_iter().filter(|(n, _)| by.contains(n)).map(|(_, ip)| ip).collect();
+                    match Link::open(host, *port, *hops, &by, name, self.test) {
                         Ok(l) => {
                             l.say(&Out::Heartbeat);
                             (link, beat, said) = (Some(l), Instant::now(), None);

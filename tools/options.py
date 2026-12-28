@@ -23,7 +23,6 @@ B, P, N, L = "built", "planned", "not applicable", "left out"
 S1 = "step 1: contest messages"
 S2 = "step 2: Fox and Hound"
 S3 = "step 3: other modes"
-S4 = "step 4: small things"
 
 # One line each: the names in the source | the name on the screen | what it does | state | where it is, when, or why.
 # A window begins with "#". A name after "+" is not a control in a .ui file, so it is not checked.
@@ -38,8 +37,8 @@ font_push_button | Font | The letters of the program | {B} | Settings, Look: thr
 decoded_text_font_push_button | Decoded Text Font | The letters of the messages | {B} | Settings, Look: their size
 insert_blank_check_box | Blank line between decoding periods | A line between the periods in the list | {B} | Settings, Look
 miles_check_box | Display distance in miles | Miles instead of kilometres | {B} | Settings, Look
-cbHighlightDXgrid | Highlight DX Grid in message | Marks the locator of the station of now in every message | {P} | {S4}
-cbHighlightDXcall | Highlight DX Call in message | Marks the call sign of the station of now in every message | {P} | {S4}. Its messages do have a list of their own
+cbHighlightDXgrid | Highlight DX Grid in message | Marks the locator of the station of now in every message | {B} | Settings, Look
+cbHighlightDXcall | Highlight DX Call in message | Marks the call sign of the station of now in every message | {B} | Settings, Look
 ppfx_check_box | Show principal prefix instead of country name | PA instead of Netherlands | {B} | Settings, Look
 decodes_from_top_check_box | Start new period decodes at top | The newest messages at the top | {B} | Settings, Look
 TX_messages_check_box | Tx messages to Rx frequency window | Your own messages between those you hear | {B} | Always so
@@ -92,7 +91,7 @@ checkBoxPwrBandTuneMemory | Remember power settings by band, Tune | The same for
 # Settings, Tx Macros | Configuration.ui
 add_macro_line_edit add_macro_push_button | Add | Keeps a text of your own | {B} | Settings, Contacts
 delete_macro_push_button | Delete | Takes it out again | {B} | Settings, Contacts
-+drag | Drag a line up or down | The order of your texts | {P} | {S4}. The newest comes first now
++drag | Drag a line up or down | The order of your texts | {B} | Settings, Contacts, with two arrows
 
 # Settings, Reporting | Configuration.ui
 prompt_to_log_check_box | Prompt me to log QSO | Shows a form after each contact | {B} | Settings, Log
@@ -105,7 +104,7 @@ psk_reporter_check_box | Enable PSK Reporter Spotting | Tells a website with a m
 psk_reporter_tcpip_check_box | Use TCP/IP connection | A steadier way to reach that website | {B} | Settings, Other programs
 udp_server_line_edit | UDP Server | Where GridTracker, JTAlert or Log4OM listens | {B} | Settings, Other programs
 udp_server_port_spin_box | UDP Server port number | The number of its port | {B} | Settings, Other programs
-udp_interfaces_combo_box | Outgoing interfaces | Which network a message to a group of programs takes | {P} | {S4}. Windows chooses it now
+udp_interfaces_combo_box | Outgoing interfaces | Which network a message to a group of programs takes | {B} | Settings, Other programs, when the address is one of a group
 udp_TTL_spin_box | Multicast TTL | How many networks such a message may cross | {B} | Settings, Other programs
 accept_udp_requests_check_box | Accept UDP requests | Those programs may ask for something, such as answering a station | {B} | Settings, Other programs. They can never turn sending on
 udpWindowToFront | Notify on accepted UDP request | The taskbar blinks when they do | {B} | Settings, Other programs
@@ -122,9 +121,9 @@ calibration_intercept_spin_box | Frequency Calibration, Intercept | How far it i
 +region | Working Frequencies: IARU Region | Shows it only in your part of the world | {B} | Settings, Frequencies
 +description | Working Frequencies: Description | Your note with it | {B} | Settings, Frequencies
 +preferred | Working Frequencies: Preferred | The first choice on a band | {B} | Settings, Frequencies
-+dates | Working Frequencies: Start and End | Shows it only for some days, as for an expedition | {P} | {S4}
++dates | Working Frequencies: Start and End | Shows it only for some days, as for an expedition | {B} | Settings, Frequencies, the button with the calendar
 +reset | Working Frequencies: Reset | Back to the usual list | {B} | Settings, Frequencies
-+files | Working Frequencies: Load, Merge, Save as | Keeps the list in a file, or takes one over | {P} | {S4}
++files | Working Frequencies: Load, Merge, Save as | Keeps the list in a file, or takes one over | {B} | Settings, Frequencies, under the list. In the kind of file that both programs read (.qrg.json)
 +offset | Station Information: Offset | How much a transverter moves the frequency | {B} | Settings, Frequencies
 +antenna | Station Information: Antenna Description | Your antenna on each band | {B} | Settings, Frequencies
 
@@ -330,9 +329,9 @@ actionFrequency_calibration actionSolve_FreqCal | Frequency calibration | Finds 
 actionKeyboard_shortcuts | Keyboard shortcuts | A list of the keys | {B} | Settings, This program, or F1. The keys are those of WSJT-X
 actionSpecial_mouse_commands | Special mouse commands | What the mouse can do | {B} | The same list
 actionAbout actionCopyright_Notice okButton | About, Copyright notice | The version and the licence | {B} | Settings, This program
-actionOnline_User_Guide actionLocal_User_Guide | User Guide | How everything works | {P} | {S4}. There is a readme of one page now
+actionOnline_User_Guide actionLocal_User_Guide | User Guide | How everything works | {B} | The menu, Guide. It is in the program itself, in two languages
 actionRelease_Notes | Release Notes | What is new | {N} | There is only one version yet
-download_samples_action | Download Samples | Gets recordings to try the program with | {P} | {S4}
+download_samples_action | Download Samples | Gets recordings to try the program with | {B} | The menu, Listen to an example: one of FT8 and one of FT4
 actionShort_list_of_add_on_prefixes_and_suffixes | Type 1 prefixes and suffixes | For call signs in JT65 and older | {P} | {S3}
 actionFT8_DXpedition_Mode_User_Guide actionSuperFox_User_Guide actionQSG_FST4 actionQSG_Q65 actionQSG_X250_M3 actionQuick_Start_Guide_to_WSJT_X_2_7_and_QMAP | Other guides | Papers about WSJT-X itself | {N} | They are about another program
 
@@ -356,7 +355,7 @@ cbControls | Controls | Hides the buttons of the waterfall | {N} | There are non
 
 # Log QSO window | logqso.ui
 call | Call | The other station | {B} | The form for the log
-start_date_time end_date_time | Start, End | When the contact was | {P} | {S4}. The times are filled in, but you cannot change them
+start_date_time end_date_time | Start, End | When the contact was | {B} | The form for the log
 mode band | Mode, Band | Where it was | {B} | Filled in, not to be changed
 sent rcvd | Rpt Sent, Rpt Rcvd | The reports | {B} | The form for the log
 grid | Grid | Their locator | {B} | The form for the log
@@ -372,7 +371,7 @@ buttonBox | OK, Cancel | Puts it in the log or not | {B} | The form for the log
 # Active Stations window | activeStations.ui
 RecentStationsPlainTextEdit | The list | Stations, with distance. A click answers | {B} | Main screen, "Calling now"
 cbReadyOnly | Ready only | Only stations that you can call now | {B} | That is what "Calling now" shows
-cbWantedOnly | Wanted only | Only stations that are new for you | {P} | {S4}. New ones do get a colour
+cbWantedOnly | Wanted only | Only stations that are new for you | {B} | The tick "Only new" above the list
 sbMaxAge sbMaxRecent | Max age, Max number | How long a station stays in the list | {L} | A station goes when it stops calling
 score rate bandChanges | Score, Rate, Band changes | How you do in a contest | {P} | {S1}
 
@@ -395,8 +394,8 @@ QSYMonitorTextBrowser clearButton | QSY Monitor | Shows those codes | {L} | The 
 # Keys and more | no .ui file
 +keys | Keys | 35 keys, for people who like them | {B} | Settings, This program, Keys
 +udp | Network messages of WSJT-X | So that GridTracker, JTAlert and Log4OM understand this program | {B} | Settings, Other programs
-+languages | Other languages | WSJT-X is there in nine languages | {P} | {S4}. This program is in plain English
-+rigname | --rig-name | Two copies of the program at once, for two radios | {P} | {S4}
++languages | Other languages | WSJT-X is there in nine languages besides English | {B} | Settings, Look, and at the first start: English and Dutch. Dutch is not in WSJT-X, and its nine are not here
++rigname | --rig-name | Two copies of the program at once, for two radios | {B} | Settings, This program, or start it with the same --rig-name. Both use one log
 """
 
 STATES = {
@@ -456,7 +455,6 @@ def text():
         "2. **Fox and Hound**, for expeditions. It needs the same decoder.",
         "3. **Other modes**: FST4, FST4W, JT4, JT9, JT65, Q65, MSK144, WSPR and Echo. Each needs its own decoder. "
         "The program has one place where a mode is added, but no part of these is there yet.",
-        "4. **Small things**, each by itself.",
         "",
         "One line is one option. Buttons that together choose one thing are one line. The list was made from the source of WSJT-X and its user guide, "
         "and `tools/options.py` checks that no button, field or menu item is forgotten.",

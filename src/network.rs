@@ -276,7 +276,8 @@ fn read(bytes: &[u8], name: &str) -> Option<(Option<Request>, Option<u32>)> {
 
 /// The line to the others: one socket, and one place to send to.
 pub struct Link {
-    socket: UdpSocket,
+    /// One for every network that it goes to.
+    sockets: Vec<UdpSocket>,
     to: SocketAddr,
     pub name: String,
     schema: u32,
@@ -290,50 +291,86 @@ pub fn find(host: &str, port: u16, only_here: bool) -> Result<SocketAddr> {
     Ok(to)
 }
 
+/// The networks of this PC, with the address that it has there.
+pub fn networks() -> Vec<(String, Ipv4Addr)> {
+    let v4 = |i: if_addrs::Interface| if let IpAddr::V4(ip) = i.ip() { Some((i.name, ip)) } else { None };
+    let mut all: Vec<_> = if_addrs::get_if_addrs().unwrap_or_default().into_iter().filter_map(v4).collect();
+    all.sort();
+    all.dedup_by(|a, b| a.0 == b.0);
+    all
+}
+
+/// Whether a message to this address goes to a group.
+pub fn is_group(host: &str) -> bool {
+    host.trim().parse::<Ipv4Addr>().is_ok_and(|ip| ip.is_multicast())
+}
+
+/// Messages to a group leave by the network where this PC has this address.
+fn leave_by(socket: &UdpSocket, ip: Ipv4Addr) -> Result<()> {
+    use std::os::windows::io::AsRawSocket;
+    use windows::Win32::Networking::WinSock::{IP_MULTICAST_IF, IPPROTO_IP, SOCKET, setsockopt};
+    // SAFETY: the socket is open, and Windows wants the four bytes of the address as they are on the network.
+    let done = unsafe { setsockopt(SOCKET(socket.as_raw_socket() as usize), IPPROTO_IP.0, IP_MULTICAST_IF, Some(&ip.octets())) };
+    ensure!(done == 0, "Windows does not send to that network");
+    Ok(())
+}
+
 /// A socket for sending to this place, and for hearing what comes back.
-fn socket_for(to: SocketAddr, hops: u32) -> Result<UdpSocket> {
-    let on = if to.ip().is_loopback() { Ipv4Addr::LOCALHOST } else { Ipv4Addr::UNSPECIFIED };
+fn socket_for(to: SocketAddr, hops: u32, by: Option<Ipv4Addr>) -> Result<UdpSocket> {
+    let on = if to.ip().is_loopback() { Ipv4Addr::LOCALHOST } else { by.unwrap_or(Ipv4Addr::UNSPECIFIED) };
     let socket = UdpSocket::bind((on, 0)).context("Windows gives no network port")?;
     if let IpAddr::V4(ip) = to.ip()
         && ip.is_multicast()
     {
         socket.set_multicast_ttl_v4(hops.clamp(1, 255))?;
         socket.set_multicast_loop_v4(true)?;
+        by.map_or(Ok(()), |ip| leave_by(&socket, ip))?;
     }
     socket.set_nonblocking(true)?;
     Ok(socket)
 }
 
 impl Link {
-    pub fn open(host: &str, port: u16, hops: u32, name: &str, only_here: bool) -> Result<Link> {
+    /// `by` are the networks for a message to a group. None: Windows chooses.
+    pub fn open(host: &str, port: u16, hops: u32, by: &[Ipv4Addr], name: &str, only_here: bool) -> Result<Link> {
         let to = find(host, port, only_here)?;
-        Ok(Link { socket: socket_for(to, hops)?, to, name: name.into(), schema: SCHEMA })
+        let sockets = if to.ip().is_multicast() && !by.is_empty() {
+            by.iter().map(|ip| socket_for(to, hops, Some(*ip))).collect::<Result<_>>()?
+        } else {
+            vec![socket_for(to, hops, None)?]
+        };
+        Ok(Link { sockets, to, name: name.into(), schema: SCHEMA })
     }
 
     /// Nobody may be listening, and that is no trouble.
     pub fn say(&self, out: &Out) {
-        let _ = self.socket.send_to(&out.bytes(&self.name, self.schema), self.to);
+        let bytes = out.bytes(&self.name, self.schema);
+        for s in &self.sockets {
+            let _ = s.send_to(&bytes, self.to);
+        }
     }
 
     /// Everything that came in since the last time. From this place only: who listens may also ask.
     pub fn asked(&mut self) -> Vec<Request> {
         let mut all = vec![];
         let mut buffer = [0u8; 2048];
-        // Not for ever, whatever somebody sends.
-        for _ in 0..200 {
-            let (n, from) = match self.socket.recv_from(&mut buffer) {
-                Ok(x) => x,
-                // Windows says so when nobody listened to the last message.
-                Err(e) if e.kind() == ErrorKind::ConnectionReset => continue,
-                Err(_) => break,
-            };
-            if !self.to.ip().is_multicast() && from.ip() != self.to.ip() {
-                continue;
-            }
-            match read(&buffer[..n], &self.name) {
-                Some((Some(r), _)) => all.push(r),
-                Some((None, Some(newest))) => self.schema = newest.clamp(OLDEST, SCHEMA),
-                _ => {}
+        for socket in &self.sockets {
+            // Not for ever, whatever somebody sends.
+            for _ in 0..200 {
+                let (n, from) = match socket.recv_from(&mut buffer) {
+                    Ok(x) => x,
+                    // Windows says so when nobody listened to the last message.
+                    Err(e) if e.kind() == ErrorKind::ConnectionReset => continue,
+                    Err(_) => break,
+                };
+                if !self.to.ip().is_multicast() && from.ip() != self.to.ip() {
+                    continue;
+                }
+                match read(&buffer[..n], &self.name) {
+                    Some((Some(r), _)) => all.push(r),
+                    Some((None, Some(newest))) => self.schema = newest.clamp(OLDEST, SCHEMA),
+                    _ => {}
+                }
             }
         }
         all
@@ -343,7 +380,7 @@ impl Link {
 /// One ADIF line to a program that keeps a log, as N1MM Logger+ and others take it.
 pub fn send_line(host: &str, port: u16, text: &str, only_here: bool) -> Result<()> {
     let to = find(host, port, only_here)?;
-    socket_for(to, 1)?.send_to(text.as_bytes(), to)?;
+    socket_for(to, 1, None)?.send_to(text.as_bytes(), to)?;
     Ok(())
 }
 
@@ -393,6 +430,23 @@ mod tests {
     }
 
     #[test]
+    fn a_group_on_the_network_that_was_chosen() {
+        // Only on the network inside this PC, so nothing leaves it.
+        assert!(is_group("224.0.0.1") && !is_group("127.0.0.1") && !is_group("example"));
+        assert!(networks().iter().any(|(_, ip)| ip.is_loopback()));
+        let group = Ipv4Addr::new(239, 255, 83, 19);
+        let ear = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        ear.join_multicast_v4(&group, &Ipv4Addr::LOCALHOST).unwrap();
+        ear.set_read_timeout(Some(std::time::Duration::from_secs(2))).unwrap();
+        let to = SocketAddr::from((group, ear.local_addr().unwrap().port()));
+        let link = Link { sockets: vec![socket_for(to, 1, Some(Ipv4Addr::LOCALHOST)).unwrap()], to, name: "Me".into(), schema: SCHEMA };
+        link.say(&Out::Heartbeat);
+        let mut b = [0; 200];
+        let (n, from) = ear.recv_from(&mut b).unwrap();
+        assert!(n > 20 && from.ip().is_loopback());
+    }
+
+    #[test]
     fn requests_are_understood_and_nonsense_is_not() {
         let get = |b: &[u8]| read(b, "Me").and_then(|(r, _)| r);
         let reply = ask(4, "Me", |w| {
@@ -432,7 +486,7 @@ mod tests {
     fn both_ways_over_the_network_of_this_pc() {
         let other = UdpSocket::bind("127.0.0.1:0").unwrap();
         other.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        let mut link = Link::open("127.0.0.1", other.local_addr().unwrap().port(), 1, "Me", true).unwrap();
+        let mut link = Link::open("127.0.0.1", other.local_addr().unwrap().port(), 1, &[], "Me", true).unwrap();
         link.say(&Out::Heartbeat);
         let mut b = [0; 500];
         let (n, from) = other.recv_from(&mut b).unwrap();
@@ -449,7 +503,7 @@ mod tests {
             }
         }
         assert_eq!((got, link.schema), (vec![Request::Replay], 2));
-        assert!(Link::open("192.0.2.1", 2237, 1, "Me", true).is_err(), "a test may not leave this PC");
+        assert!(Link::open("192.0.2.1", 2237, 1, &[], "Me", true).is_err(), "a test may not leave this PC");
     }
 
     #[test]

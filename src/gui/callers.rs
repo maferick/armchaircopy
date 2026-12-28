@@ -1,6 +1,6 @@
 //! The stations that can be answered now, large enough to read from a chair.
 
-use eframe::egui::{self, Align2, Label, Rect, RichText, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
+use eframe::egui::{self, Align2, Label, Rect, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
 use egui_phosphor::regular as icon;
 
 use armchaircopy::callers::Caller;
@@ -8,6 +8,7 @@ use armchaircopy::station::Station;
 use armchaircopy::worked::Kind;
 
 use super::theme::*;
+use super::words::{rich, tr};
 use super::heard::{country, mark};
 use super::{Do, Window};
 
@@ -25,10 +26,17 @@ impl Window {
             ui.add_space(30.0);
             ui.vertical_centered(|ui| {
                 let heard = s.periods.iter().any(|p| !p.heard.is_empty());
+                if self.left_out > 0 {
+                    ui.label(rich("Nobody new is calling now").font(strong(20.0)));
+                    let n = self.left_out;
+                    let text = if n == 1 { "1 other station calls. Take the tick at \"Only new\" away to see it.".into() } else { format!("{n} other stations call. Take the tick at \"Only new\" away to see them.") };
+                    ui.add(Label::new(rich(text).font(body(16.0)).color(c.muted)));
+                    return;
+                }
                 let text = if heard { "Nobody is calling now" } else { "No messages yet" };
-                ui.label(RichText::new(text).font(strong(20.0)));
+                ui.label(rich(text).font(strong(20.0)));
                 let text = if heard { "You can call CQ yourself, or wait for the next period.".into() } else { format!("They appear at the end of each period of {}.", s.set.mode.period_text()) };
-                ui.add(Label::new(RichText::new(text).font(body(16.0)).color(c.muted)));
+                ui.add(Label::new(rich(text).font(body(16.0)).color(c.muted)));
             });
             return;
         }
@@ -61,7 +69,7 @@ impl Window {
         }
         let y = rect.center().y;
         let ink = if k.known && !k.calls_me { c.muted } else { c.ink };
-        p.text(pos2(rect.left() + 18.0, y), Align2::LEFT_CENTER, &k.call, strong(22.0), ink);
+        p.text(pos2(rect.left() + 18.0, y), Align2::LEFT_CENTER, tr(&k.call), strong(22.0), ink);
         let place = match (&k.far, &k.grid) {
             (Some(far), _) => far.clone(),
             (None, Some(g)) => g.clone(),
@@ -71,12 +79,12 @@ impl Window {
         match country(&k.heard, &s.set) {
             Some(name) => {
                 // As much of the name as fits.
-                let text = p.layout_no_wrap(name, body(15.0), c.ink);
+                let text = p.layout_no_wrap(tr(name), body(15.0), c.ink);
                 let room = Rect::from_min_max(pos2(x, rect.top()), pos2(rect.left() + 0.44 * rect.width(), rect.bottom()));
                 p.with_clip_rect(room).galley(pos2(x, y - 19.0), text, c.ink);
-                p.text(pos2(x, y + 9.0), Align2::LEFT_CENTER, place, body(14.0), c.muted);
+                p.text(pos2(x, y + 9.0), Align2::LEFT_CENTER, tr(place), body(14.0), c.muted);
             }
-            None => _ = p.text(pos2(x, y), Align2::LEFT_CENTER, place, body(17.0), c.muted),
+            None => _ = p.text(pos2(x, y), Align2::LEFT_CENTER, tr(place), body(17.0), c.muted),
         }
 
         // How strong, as on a telephone.
@@ -87,12 +95,12 @@ impl Window {
             let at = Rect::from_min_max(pos2(left + i as f32 * 8.0, y + 11.0 - high), pos2(left + i as f32 * 8.0 + 5.0, y + 11.0));
             p.rect_filled(at, 1.0, if i < n { LAMP } else { c.off });
         }
-        p.text(pos2(left + 50.0, y), Align2::LEFT_CENTER, format!("{:+.0} dB", k.heard.snr), body(15.0), c.muted);
+        p.text(pos2(left + 50.0, y), Align2::LEFT_CENTER, tr(format!("{:+.0} dB", k.heard.snr)), body(15.0), c.muted);
 
         // Every station is silent in the period after its call.
         let ago = (s.set.mode.period_of(self.now()) - k.at - s.set.mode.period_ms()) / 1000;
         if ago > s.set.mode.period_ms() / 1000 && !s.recording {
-            p.text(pos2(rect.left() + 0.64 * rect.width(), y), Align2::LEFT_CENTER, format!("{ago} s ago"), body(14.0), c.muted);
+            p.text(pos2(rect.left() + 0.64 * rect.width(), y), Align2::LEFT_CENTER, tr(format!("{ago} s ago")), body(14.0), c.muted);
         }
         // New countries and so on, if the user wants to see those.
         let news = mark(&k.heard, &s.set).filter(|(kind, _)| !matches!(kind, Kind::Cq | Kind::CallsYou) && !kind.names().1.is_empty());
@@ -111,6 +119,6 @@ impl Window {
             _ if k.known => (format!("{}  in your log", icon::CHECK), body(15.0), c.muted),
             _ => (k.wanted.as_ref().map_or("Calls CQ".into(), |w| format!("Calls {w} only")), body(15.0), c.good_text),
         };
-        p.text(pos2(rect.right() - 14.0, y), Align2::RIGHT_CENTER, text, font, color);
+        p.text(pos2(rect.right() - 14.0, y), Align2::RIGHT_CENTER, tr(text), font, color);
     }
 }

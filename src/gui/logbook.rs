@@ -7,6 +7,7 @@ use armchaircopy::station::Station;
 use armchaircopy::time::{hms, ymd};
 
 use super::theme::*;
+use super::words::tr;
 use super::{Window, small};
 
 const ROW: f32 = 28.0;
@@ -33,8 +34,8 @@ impl Window {
             1 => "1 contact".into(),
             n => format!("{n} contacts, the newest at the top"),
         };
-        ui.add(Label::new(many).wrap());
-        if ui.button("Take over another log...").on_hover_text("For example the one of WSJT-X. The other file stays as it is.").clicked() {
+        ui.add(Label::new(tr(many)).wrap());
+        if ui.button(tr("Take over another log...")).on_hover_text(tr("For example the one of WSJT-X. The other file stays as it is.")).clicked() {
             self.pick_log();
         }
         if let Some(p) = s.log.path() {
@@ -46,7 +47,7 @@ impl Window {
         ui.add_space(4.0);
         let head = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover()).0;
         for (x, name) in COLUMNS {
-            ui.painter().text(pos2(head.left() + x * head.width(), head.center().y), Align2::LEFT_CENTER, name, body(13.0), c.muted);
+            ui.painter().text(pos2(head.left() + x * head.width(), head.center().y), Align2::LEFT_CENTER, tr(name), body(13.0), c.muted);
         }
         ui.spacing_mut().item_spacing.y = 0.0;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, n, |ui, range| {
@@ -60,7 +61,7 @@ impl Window {
                 let cells = [ymd(e.began), hms(e.began), e.call.clone(), grid, e.band.clone(), e.mode.clone(), e.sent.clone(), e.received.clone()];
                 for (k, text) in cells.into_iter().enumerate() {
                     let at = pos2(rect.left() + COLUMNS[k].0 * head.width(), rect.center().y);
-                    ui.painter().text(at, Align2::LEFT_CENTER, text, if k == 2 { strong(16.0) } else { body(15.0) }, c.ink);
+                    ui.painter().text(at, Align2::LEFT_CENTER, tr(text), if k == 2 { strong(16.0) } else { body(15.0) }, c.ink);
                 }
             }
         });

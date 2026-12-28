@@ -16,6 +16,7 @@ use crate::places::{self, Place, Region, band_of};
 use crate::radio::RadioSettings;
 use crate::sound::device::Side;
 use crate::sound::shackpatch::{LineId, Saved, new_id};
+use crate::time::now;
 use crate::worked::{self, Counting, Mark};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +26,14 @@ pub enum Look {
     Windows,
     Light,
     Dark,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    English,
+    Dutch,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,6 +137,8 @@ pub struct Telling {
     pub port: u16,
     /// How many networks a message to a group may cross.
     pub hops: u32,
+    /// The networks of this PC that a message to a group goes to, by their names. Empty: Windows chooses.
+    pub networks: Vec<String>,
     /// Whether they may ask for something, such as answering a station.
     pub accept: bool,
     /// Whether the window blinks when they do.
@@ -149,6 +160,7 @@ impl Default for Telling {
             host: "127.0.0.1".into(),
             port: 2237,
             hops: 1,
+            networks: vec![],
             accept: false,
             blink: true,
             front: false,
@@ -281,6 +293,10 @@ pub struct Config {
     pub show_country: bool,
     pub period_lines: bool,
     pub newest_on_top: bool,
+    /// Marks the station of now, and its locator, in every message.
+    pub mark_call: bool,
+    pub mark_grid: bool,
+    pub language: Language,
     pub fall: Fall,
 
     /// This program's id in a ShackPatch station.
@@ -296,7 +312,7 @@ pub struct Config {
 pub const LOWEST_SEND_HZ: f32 = 200.0;
 pub const HIGHEST_SEND_HZ: f32 = 2900.0;
 /// These belong to this PC and not to one set of settings.
-const COMMON: [&str; 6] = ["id", "station", "line", "look", "size", "others"];
+const COMMON: [&str; 7] = ["id", "station", "line", "look", "size", "language", "others"];
 
 impl Default for Config {
     fn default() -> Self {
@@ -357,6 +373,9 @@ impl Default for Config {
             show_country: true,
             period_lines: true,
             newest_on_top: false,
+            mark_call: true,
+            mark_grid: true,
+            language: Language::English,
             fall: Fall::default(),
             id: new_id(),
             station: None,
@@ -433,7 +452,7 @@ impl Config {
         }
         match band_of(self.dial) {
             Some(b) => self.band = b.into(),
-            None => self.dial = places::on_band(&self.places, self.mode, self.region, &self.band).unwrap_or(14_074_000),
+            None => self.dial = places::on_band(&self.places, self.mode, self.region, &self.band, now()).unwrap_or(14_074_000),
         }
     }
 
@@ -452,7 +471,7 @@ impl Config {
 
     /// Another mode, at its own place on the same band.
     pub fn set_mode(&mut self, mode: Mode) {
-        if let Some(hz) = places::on_band(&self.places, mode, self.region, &self.band).filter(|_| self.mode != mode) {
+        if let Some(hz) = places::on_band(&self.places, mode, self.region, &self.band, now()).filter(|_| self.mode != mode) {
             self.dial = hz;
         }
         self.mode = mode;

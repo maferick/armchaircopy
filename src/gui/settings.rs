@@ -7,10 +7,11 @@ use eframe::egui::{self, Align, DragValue, Id, Label, Layout, RichText, ScrollAr
 use egui_phosphor::regular as icon;
 
 use armchaircopy::clock::Verdict;
-use armchaircopy::config::{Band, Colors, Config, Curve, HIGHEST_SEND_HZ, Keep, LOWEST_SEND_HZ, Look, SendTo, SourceKind, Texts};
+use armchaircopy::config::{Band, Colors, Config, Curve, HIGHEST_SEND_HZ, Keep, LOWEST_SEND_HZ, Language, Look, SendTo, SourceKind, Texts};
 use armchaircopy::contact::{Respond, Turn, is_wanted};
+use armchaircopy::network::{is_group, networks};
 use armchaircopy::decoder::{Depth, tones_of};
-use armchaircopy::engine::Fetch;
+use armchaircopy::engine::{Fetch, is_copy_name};
 use armchaircopy::log::PROPAGATION;
 use armchaircopy::message::{is_call, is_locator};
 use armchaircopy::mode::Mode;
@@ -21,11 +22,14 @@ use armchaircopy::sound::device::{Side, names};
 use armchaircopy::sound::play;
 use armchaircopy::sound::shackpatch::{LineId, View as StationView};
 use armchaircopy::station::Station;
+use armchaircopy::time::{Ms, moment, read_moment};
 use armchaircopy::worked::{self, Kind};
 
-use super::menu::KEYS;
+use super::files::Pick;
+use super::menu::{EXAMPLE, KEYS};
 use super::theme::*;
-use super::{Do, Window, field_line, files, lamps, small};
+use super::words::{rich, tr};
+use super::{Do, View, Window, field_line, files, lamps, small};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
@@ -73,7 +77,7 @@ const fn g(page: Page, title: &'static str, words: &'static str, show: Show) -> 
     Group { page, title, words, show }
 }
 
-const GROUPS: [Group; 41] = [
+const GROUPS: [Group; 43] = [
     g(Page::Station, "Your station", "my call sign grid locator iaru region", Window::your_station),
     g(Page::Station, "Somebody else at the radio", "operator op call guest", operator),
     g(Page::Station, "Several sets of settings", "configurations switch clone copy rename delete reset portable contest", sets),
@@ -81,7 +85,7 @@ const GROUPS: [Group; 41] = [
     g(Page::Sound, "Start", "monitor off at startup", start),
     g(Page::Sound, "How hard to look for messages", "decode depth fast normal deep decoder", depth),
     g(Page::Sound, "Keep recordings", "save all decoded wav directory folder", recordings),
-    g(Page::Sound, "Listen to a recording", "open wav play file", Window::recording),
+    g(Page::Sound, "Listen to a recording", "open wav play file example download samples", Window::recording),
     g(Page::Sending, "Where your sound goes", "audio output soundcard device pretend practice shackpatch power pwr level loudness", Window::sending),
     g(Page::Sending, "Your place in the waterfall", "tx frequency hold tx freq offset hz", place),
     g(Page::Sending, "Safety", "watchdog timer disable tx after 73 double-click call sets tx enable", safety),
@@ -95,7 +99,7 @@ const GROUPS: [Group; 41] = [
     g(Page::Radio, "What makes the radio transmit", "ptt method vox cat dtr rts test ptt transmit audio source rear front", Window::keying),
     g(Page::Radio, "Mode and tones", "usb data pkt mode split operation rig fake it", mode_and_split),
     g(Page::Radio, "Small things", "poll interval monitor returns to last used frequency tx delay sequencer amplifier", radio_small),
-    g(Page::Frequencies, "Where the modes are", "working frequencies table band khz mhz reset", Window::places),
+    g(Page::Frequencies, "Where the modes are", "working frequencies table band khz mhz reset start end date load merge save as file expedition", Window::places),
     g(Page::Frequencies, "Your bands", "station information antenna offset transverter description", Window::your_bands),
     g(Page::Frequencies, "When the dial of the radio is off", "frequency calibration slope intercept ppm", calibration),
     g(Page::Log, "When a contact is complete", "prompt me to log qso automatically power comments", logging),
@@ -106,15 +110,17 @@ const GROUPS: [Group; 41] = [
     g(Page::Colours, "Colours", "highlighting dxcc continent zone grid call cq lotw show new", colours),
     g(Page::Colours, "What counts as new", "highlight by mode only grid fields extra dxcc wae", counting),
     g(Page::Colours, "Countries and Logbook of the World", "cty.dat country file lotw user csv download days since upload", Window::lists),
-    g(Page::Programs, "Tell other programs what happens", "udp server port multicast ttl gridtracker jtalert log4om accept requests network", telling),
+    g(Page::Programs, "Tell other programs what happens", "udp server port multicast ttl gridtracker jtalert log4om accept requests network outgoing interfaces", telling),
     g(Page::Programs, "Send each contact to a logging program", "secondary udp server n1mm adif broadcast", second),
     g(Page::Programs, "PSK Reporter", "spotting internet reporting service tcp ip", spots),
     g(Page::Look, "Colours and size", "font theme dark light", look),
-    g(Page::Look, "Lists", "decoded text font miles distance blank line period tail newest country principal prefix", lists_look),
+    g(Page::Look, "Language", "taal nederlands dutch english translation", language),
+    g(Page::Look, "Lists", "decoded text font miles distance blank line period tail newest country principal prefix highlight dx call grid in message", lists_look),
     g(Page::Look, "Waterfall", "palette gain zero flatten start hz bins speed spectrum cumulative current n avg timestamp", waterfall),
+    g(Page::Program, "A second radio", "rig name second copy instance two radios", copies),
     g(Page::Program, "Clock", "time server ntp sync dt", Window::clock),
     g(Page::Program, "Keys", "keyboard shortcuts mouse commands", keys),
-    g(Page::Program, "About", "version licence help", about),
+    g(Page::Program, "About", "version licence help user guide manual", about),
 ];
 
 /// Text being typed, and what was looked up when the screen opened.
@@ -125,6 +131,12 @@ pub struct Draft {
     pub recording: String,
     pub devices: Vec<String>,
     pub outputs: Vec<String>,
+    /// The networks of this PC, with the address there.
+    pub networks: Vec<(String, String)>,
+    /// The place in the list whose dates are being typed, and those.
+    dates: Option<(usize, String, String)>,
+    new_copy: String,
+    copies: Vec<String>,
     pub ports: Vec<String>,
     /// Where Hamlib is, and the radios that it knows.
     pub hamlib: Option<PathBuf>,
@@ -141,10 +153,10 @@ pub struct Draft {
 
 fn title(ui: &mut Ui, text: &str) {
     ui.add_space(12.0);
-    ui.label(RichText::new(text).font(strong(17.0)));
+    ui.label(rich(text).font(strong(17.0)));
 }
 
-fn muted(ui: &mut Ui, text: impl Into<String>) {
+fn muted(ui: &mut Ui, text: impl AsRef<str>) {
     let c = pal(ui.ctx());
     small(ui, text, c.muted);
 }
@@ -155,7 +167,7 @@ fn typed(ui: &mut Ui, name: &str, value: &mut String, width: f32, hint: &str, ri
     let id = Id::unique(("typed", name));
     let kept = ui.data(|d| d.get_temp::<String>(id));
     let mut text = kept.clone().unwrap_or_else(|| value.clone());
-    let r = ui.add(TextEdit::singleline(&mut text).id(id.with("box")).desired_width(width).hint_text(hint));
+    let r = ui.add(TextEdit::singleline(&mut text).id(id.with("box")).desired_width(width).hint_text(tr(hint)));
     let good = right(text.trim());
     if r.lost_focus() {
         let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
@@ -180,7 +192,7 @@ fn anything(_: &str) -> bool {
 fn named<R>(ui: &mut Ui, name: &str, show: impl FnOnce(&mut Ui) -> R) -> R {
     field_line(ui, |ui| {
         let start = ui.cursor().left();
-        ui.label(name);
+        ui.label(tr(name));
         ui.add_space((start + 150.0 - ui.cursor().left()).max(0.0));
         show(ui)
     })
@@ -191,7 +203,7 @@ fn choose<T: PartialEq + Copy>(ui: &mut Ui, now: &mut T, all: &[(T, &str)]) {
     ticks(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             for (v, text) in all {
-                ui.radio_value(now, *v, *text);
+                ui.radio_value(now, *v, tr(*text));
             }
         })
     });
@@ -200,18 +212,18 @@ fn choose<T: PartialEq + Copy>(ui: &mut Ui, now: &mut T, all: &[(T, &str)]) {
 fn below<T: PartialEq + Copy>(ui: &mut Ui, now: &mut T, all: &[(T, &str)]) {
     ticks(ui, |ui| {
         for (v, text) in all {
-            ui.radio_value(now, *v, *text);
+            ui.radio_value(now, *v, tr(*text));
         }
     });
 }
 
 fn tick(ui: &mut Ui, now: &mut bool, text: &str) {
-    ticks(ui, |ui| ui.checkbox(now, text));
+    ticks(ui, |ui| ui.checkbox(now, tr(text)));
 }
 
 fn percent(ui: &mut Ui, level: &mut f32) -> bool {
     let mut p = *level * 100.0;
-    ui.add(Slider::new(&mut p, 0.0..=100.0).step_by(1.0).max_decimals(0).suffix(" %"));
+    ui.add(Slider::new(&mut p, 0.0..=100.0).step_by(1.0).max_decimals(0).suffix(tr(" %")));
     let changed = (p / 100.0 - *level).abs() > 0.001;
     if changed {
         *level = p / 100.0;
@@ -221,10 +233,10 @@ fn percent(ui: &mut Ui, level: &mut f32) -> bool {
 
 fn propagation(ui: &mut Ui, now: &mut String) {
     let shown = PROPAGATION.iter().find(|(k, _)| k == now).map_or("Not known", |(_, n)| n);
-    egui::ComboBox::from_id_salt("always propagation").selected_text(shown).width(170.0).show_ui(ui, |ui| {
-        ui.selectable_value(now, String::new(), "Not known");
+    egui::ComboBox::from_id_salt("always propagation").selected_text(tr(shown)).width(170.0).show_ui(ui, |ui| {
+        ui.selectable_value(now, String::new(), tr("Not known"));
         for (k, name) in PROPAGATION {
-            ui.selectable_value(now, k.into(), name);
+            ui.selectable_value(now, k.into(), tr(name));
         }
     });
 }
@@ -237,9 +249,11 @@ impl Window {
             let mut d = Draft { loaded: true, find: std::mem::take(&mut self.draft.find), ..Draft::default() };
             if pretend.is_some() {
                 d.pretend = pretend;
+                d.networks = vec![("Ethernet".into(), "10.0.0.5".into()), ("Wi-Fi".into(), "10.0.1.5".into())];
                 (d.hamlib, d.models) = (std::mem::take(&mut self.draft.hamlib), std::mem::take(&mut self.draft.models));
             } else {
                 (d.devices, d.outputs, d.ports) = (names(), play::names(), hamlib::ports());
+                d.networks = networks().into_iter().filter(|(_, ip)| !ip.is_loopback()).map(|(n, ip)| (n, ip.to_string())).collect();
                 d.hamlib = self.engine.hamlib();
                 if let Some(h) = d.hamlib.clone() {
                     let (to, from) = channel();
@@ -247,6 +261,7 @@ impl Window {
                     d.looking = Some(from);
                 }
             }
+            d.copies = self.engine.other_copies();
             self.draft = d;
         }
     }
@@ -267,16 +282,16 @@ impl Window {
             self.title(ui, "Settings");
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let hint = format!("{}  Search the settings", icon::MAGNIFYING_GLASS);
-                ui.add(TextEdit::singleline(&mut self.draft.find).id(Id::unique("find")).hint_text(hint).desired_width(240.0));
+                ui.add(TextEdit::singleline(&mut self.draft.find).id(Id::unique("find")).hint_text(tr(hint)).desired_width(240.0));
             });
         });
         ui.add_space(4.0);
         let wanted: Vec<String> = self.draft.find.to_lowercase().split_whitespace().map(String::from).collect();
-        egui::Panel::left("pages").exact_size(158.0).resizable(false).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
+        egui::Panel::left("pages").exact_size(182.0).resizable(false).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
             for (page, icon, name) in Page::ALL {
                 let on = self.page == page && wanted.is_empty();
-                let text = RichText::new(format!("{icon}  {name}")).font(if on { strong(16.0) } else { body(16.0) });
-                let button = egui::Button::new(text).selected(on).frame(on).min_size(vec2(151.0, 32.0)).right_text("");
+                let text = rich(format!("{icon}  {name}")).font(if on { strong(16.0) } else { body(16.0) });
+                let button = egui::Button::new(text).selected(on).frame(on).min_size(vec2(163.0, 32.0)).wrap_mode(egui::TextWrapMode::Extend).right_text("");
                 if ui.add(button).clicked() {
                     self.page = page;
                     self.draft.find.clear();
@@ -289,7 +304,8 @@ impl Window {
                 let mut found = false;
                 for g in &GROUPS {
                     let page = Page::ALL.iter().find(|(p, ..)| *p == g.page).map_or("", |(_, _, n)| n);
-                    let all = format!("{page} {} {}", g.title, g.words).to_lowercase();
+                    // The English words can be found in every language.
+                    let all = format!("{page} {} {} {} {}", g.title, g.words, tr(page), tr(g.title)).to_lowercase();
                     let fits = if wanted.is_empty() { g.page == self.page } else { wanted.iter().all(|w| all.contains(w)) };
                     if !fits {
                         continue;
@@ -328,9 +344,9 @@ impl Window {
         }
         named(ui, "Part of the world", |ui| {
             let shown = Region::ALL.iter().find(|(r, _)| *r == config.region).map_or("", |(_, n)| n);
-            egui::ComboBox::from_id_salt("region").selected_text(shown).width(170.0).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("region").selected_text(tr(shown)).width(170.0).show_ui(ui, |ui| {
                 for (r, name) in Region::ALL {
-                    ui.selectable_value(&mut config.region, r, name);
+                    ui.selectable_value(&mut config.region, r, tr(name));
                 }
             });
         });
@@ -339,8 +355,8 @@ impl Window {
 
     pub fn sound(&mut self, ui: &mut Ui, _: &Station, config: &mut Config) {
         ticks(ui, |ui| {
-            ui.radio_value(&mut config.source, SourceKind::ShackPatch, "From ShackPatch, over the network");
-            ui.radio_value(&mut config.source, SourceKind::Device, "From a recording device on this PC");
+            ui.radio_value(&mut config.source, SourceKind::ShackPatch, tr("From ShackPatch, over the network"));
+            ui.radio_value(&mut config.source, SourceKind::Device, tr("From a recording device on this PC"));
         });
         ui.add_space(4.0);
         match config.source {
@@ -355,13 +371,21 @@ impl Window {
 
     fn recording(&mut self, ui: &mut Ui, _: &Station, _: &mut Config) {
         ui.horizontal(|ui| {
-            if ui.button("Open...").clicked() {
+            if ui.button(tr("Open...")).clicked() {
                 self.open_recording();
             }
-            ui.add(TextEdit::singleline(&mut self.draft.recording).id(Id::unique("recording")).hint_text("or type where it is").desired_width(300.0));
+            ui.add(TextEdit::singleline(&mut self.draft.recording).id(Id::unique("recording")).hint_text(tr("or type where it is")).desired_width(300.0));
             let path = self.draft.recording.trim().trim_matches('"').to_string();
-            if ui.add_enabled(!path.is_empty(), egui::Button::new("Play")).clicked() {
+            if ui.add_enabled(!path.is_empty(), egui::Button::new(tr("Play"))).clicked() {
                 self.todo.push(Do::Play(vec![PathBuf::from(path)]));
+            }
+        });
+        field_line(ui, |ui| {
+            ui.label(tr("Or an example of"));
+            for m in Mode::ALL {
+                if ui.button(tr(m.name())).on_hover_text(tr(EXAMPLE)).clicked() {
+                    self.work(move |e, _| e.play_sample(m));
+                }
             }
         });
         muted(ui, "You can also drop a WAV file on this window. Its name tells the time, as in 261228_140530.wav.");
@@ -379,9 +403,9 @@ impl Window {
             for pc in &v.pcs {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(icon::DESKTOP).font(body(18.0)).color(c.muted));
-                    ui.label(RichText::new(&pc.name).font(strong(16.0)));
+                    ui.label(rich(&pc.name).font(strong(16.0)));
                     let (text, color) = if pc.linked { ("linked", c.good_text) } else { ("not there now", c.warn_text) };
-                    ui.label(RichText::new(text).font(body(13.0)).color(color));
+                    ui.label(rich(text).font(body(13.0)).color(color));
                 });
                 for l in &pc.lines {
                     let id = LineId { pc: pc.id.clone(), label: l.label.clone() };
@@ -389,7 +413,7 @@ impl Window {
                         // The colour of the cord, as on ShackPatch's own screen.
                         let (rect, _) = ui.allocate_exact_size(vec2(26.0, 20.0), Sense::hover());
                         ui.painter().rect_filled(rect.shrink2(vec2(8.0, 0.0)), 3.0, cord_color(l.color));
-                        ticks(ui, |ui| ui.radio_value(&mut line, Some(id), RichText::new(&l.name).font(body(16.0))));
+                        ticks(ui, |ui| ui.radio_value(&mut line, Some(id), rich(&l.name).font(body(16.0))));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.add_space(20.0);
                             lamps(ui, l.level_db, 8);
@@ -403,7 +427,7 @@ impl Window {
             if line != was {
                 config.line = line;
             }
-            if ui.button("Leave this station").on_hover_text("To come back, you need a code from ShackPatch again.").clicked() {
+            if ui.button(tr("Leave this station")).on_hover_text(tr("To come back, you need a code from ShackPatch again.")).clicked() {
                 self.work(|e, _| {
                     if let Some(s) = e.shackpatch() {
                         s.leave();
@@ -412,17 +436,17 @@ impl Window {
             }
             return;
         }
-        ui.add(Label::new("On a PC with ShackPatch, open Settings and click \"Add a PC\". Then type the code that it shows.").wrap());
+        ui.add(Label::new(tr("On a PC with ShackPatch, open Settings and click \"Add a PC\". Then type the code that it shows.")).wrap());
         match v.showing_code.first() {
             None => muted(ui, if v.nearby > 0 { "ShackPatch is nearby, but shows no code yet." } else { "Looking for ShackPatch on your network..." }),
             Some((id, name)) => {
                 field_line(ui, |ui| {
-                    ui.label(format!("Code on {name}"));
+                    ui.label(tr(format!("Code on {name}")));
                     let code = &mut self.draft.code;
-                    let r = ui.add(TextEdit::singleline(code).id(Id::unique("code")).char_limit(7).desired_width(80.0).hint_text("123456"));
+                    let r = ui.add(TextEdit::singleline(code).id(Id::unique("code")).char_limit(7).desired_width(80.0).hint_text(tr("123456")));
                     code.retain(|c| c.is_ascii_digit());
                     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    let clicked = ui.add_enabled(code.len() == 6 && !v.joining, egui::Button::new("Join")).clicked();
+                    let clicked = ui.add_enabled(code.len() == 6 && !v.joining, egui::Button::new(tr("Join"))).clicked();
                     if (clicked || enter) && code.len() == 6 {
                         let (code, id) = (std::mem::take(code), id.clone());
                         self.work(move |e, _| {
@@ -505,14 +529,14 @@ impl Window {
         let was = r.model;
         named(ui, "Radio", |ui| {
             let shown = if r.model == 0 { "No radio".to_string() } else { r.name.clone() };
-            egui::ComboBox::from_id_salt("radio").selected_text(shown).width(260.0).height(320.0).show_ui(ui, |ui| {
-                ui.add(TextEdit::singleline(&mut self.draft.search).id(Id::unique("search")).hint_text("Type a part of the name"));
-                ui.selectable_value(&mut r.model, 0, "No radio");
+            egui::ComboBox::from_id_salt("radio").selected_text(tr(shown)).width(260.0).height(320.0).show_ui(ui, |ui| {
+                ui.add(TextEdit::singleline(&mut self.draft.search).id(Id::unique("search")).hint_text(tr("Type a part of the name")));
+                ui.selectable_value(&mut r.model, 0, tr("No radio"));
                 let wanted = self.draft.search.to_lowercase();
                 let programs = PROGRAMS.iter().map(|(id, name, _)| (*id, name.to_string()));
                 let radios = self.draft.models.iter().filter(|m| !PROGRAMS.iter().any(|(id, ..)| *id == m.id)).map(|m| (m.id, m.name.clone()));
                 for (id, name) in programs.chain(radios).filter(|(_, n)| n.to_lowercase().contains(&wanted)) {
-                    if ui.selectable_value(&mut r.model, id, &name).clicked() {
+                    if ui.selectable_value(&mut r.model, id, tr(&name)).clicked() {
                         r.name = name;
                     }
                 }
@@ -527,12 +551,12 @@ impl Window {
         } else if r.model != 0 && r.model != PRETEND {
             named(ui, "Port", |ui| {
                 port(ui, "port", &mut r.port, "Choose", &self.draft.ports);
-                ui.label("Speed");
+                ui.label(tr("Speed"));
                 let shown = r.speed.map_or("Usual".into(), |s| s.to_string());
-                egui::ComboBox::from_id_salt("speed").selected_text(shown).width(90.0).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut r.speed, None, "Usual");
+                egui::ComboBox::from_id_salt("speed").selected_text(tr(shown)).width(90.0).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut r.speed, None, tr("Usual"));
                     for v in [1200, 2400, 4800, 9600, 19_200, 38_400, 57_600, 115_200] {
-                        ui.selectable_value(&mut r.speed, Some(v), v.to_string());
+                        ui.selectable_value(&mut r.speed, Some(v), tr(v.to_string()));
                     }
                 });
             });
@@ -542,7 +566,7 @@ impl Window {
             return;
         }
         ui.horizontal(|ui| {
-            if ui.button("Test the link").clicked() {
+            if ui.button(tr("Test the link")).clicked() {
                 self.work(|e, now| {
                     let text = match e.radio().map(|r| r.view()) {
                         None => "There is no link yet. Choose the radio and its port.".into(),
@@ -561,7 +585,7 @@ impl Window {
                     (None, Some(hz)) => (format!("Linked, on {:.4} MHz", hz as f64 / 1e6), c.good_text),
                     (None, None) => ("Linked".into(), c.good_text),
                 };
-                ui.add(Label::new(RichText::new(text).color(color)).wrap());
+                ui.add(Label::new(rich(text).color(color)).wrap());
             }
         });
     }
@@ -584,9 +608,9 @@ impl Window {
             return;
         }
         let on = s.switch.is_on();
-        let button = ui.add_enabled(on, egui::Button::new("Test transmitting"));
-        let button = button.on_disabled_hover_text("Turn sending on first, at the right");
-        if button.on_hover_text("The radio transmits for one second, without sound").clicked() {
+        let button = ui.add_enabled(on, egui::Button::new(tr("Test transmitting")));
+        let button = button.on_disabled_hover_text(tr("Turn sending on first, at the right"));
+        if button.on_hover_text(tr("The radio transmits for one second, without sound")).clicked() {
             self.work(|e, now| e.lock().try_key(now));
         }
         small(ui, "Not tried with a real radio yet. Use a dummy load first, and set the radio's own time limit for transmitting.", c.warn_text);
@@ -595,29 +619,30 @@ impl Window {
     fn places(&mut self, ui: &mut Ui, _: &Station, config: &mut Config) {
         let mut gone = None;
         let mut main = None;
-        egui::Grid::new("places").num_columns(7).spacing(vec2(14.0, 3.0)).striped(true).show(ui, |ui| {
-            for name in ["Mode", "Band", "MHz", "Region", "Note", "First", ""] {
+        egui::Grid::new("places").num_columns(8).spacing(vec2(12.0, 3.0)).striped(true).show(ui, |ui| {
+            for name in ["Mode", "Band", "MHz", "Region", "Note", "First", "Dates", ""] {
                 muted(ui, name);
             }
             ui.end_row();
             for (i, p) in config.places.iter_mut().enumerate() {
                 let band = places::band_of(p.hz).unwrap_or("");
-                ui.label(p.mode.name());
-                ui.label(band);
-                ui.label(RichText::new(format!("{:.4}", p.hz as f64 / 1e6)).font(strong(15.0)));
-                egui::ComboBox::from_id_salt(("region", i)).selected_text(Region::ALL.iter().find(|(r, _)| *r == p.region).map_or("", |(r, n)| if *r == Region::All { "All" } else { n })).width(120.0).show_ui(ui, |ui| {
+                ui.label(tr(p.mode.name()));
+                ui.label(tr(band));
+                ui.label(rich(format!("{:.4}", p.hz as f64 / 1e6)).font(strong(15.0)));
+                egui::ComboBox::from_id_salt(("region", i)).selected_text(tr(Region::ALL.iter().find(|(r, _)| *r == p.region).map_or("", |(r, n)| if *r == Region::All { "All" } else { n }))).width(120.0).show_ui(ui, |ui| {
                     for (r, name) in Region::ALL {
-                        ui.selectable_value(&mut p.region, r, if r == Region::All { "All" } else { name });
+                        ui.selectable_value(&mut p.region, r, tr(if r == Region::All { "All" } else { name }));
                     }
                 });
                 ui.scope(|ui| {
                     ui.set_min_width(120.0);
                     typed(ui, &format!("note {} {}", p.mode.name(), p.hz), &mut p.note, 100.0, "", anything);
                 });
-                if ui.add(egui::Button::new(icon::STAR).selected(p.main)).on_hover_text("The first choice on this band").clicked() {
+                if ui.add(egui::Button::new(icon::STAR).selected(p.main)).on_hover_text(tr("The first choice on this band")).clicked() {
                     main = Some((p.mode, band, if p.main { 0 } else { p.hz }));
                 }
-                if ui.button(icon::X).on_hover_text("Take it out of the list").clicked() {
+                self.dates(ui, i, p);
+                if ui.button(icon::X).on_hover_text(tr("Take it out of the list")).clicked() {
                     gone = Some(i);
                 }
                 ui.end_row();
@@ -632,19 +657,58 @@ impl Window {
             config.places.remove(i);
         }
         ui.horizontal(|ui| {
-            ui.add(TextEdit::singleline(&mut self.draft.new_place).id(Id::unique("new place")).hint_text("14.074").desired_width(90.0));
+            ui.add(TextEdit::singleline(&mut self.draft.new_place).id(Id::unique("new place")).hint_text(tr("14.074")).desired_width(90.0));
             let hz = read_frequency(&self.draft.new_place);
             for mode in Mode::ALL {
-                if ui.add_enabled(hz.is_some(), egui::Button::new(format!("Add for {}", mode.name()))).clicked()
+                if ui.add_enabled(hz.is_some(), egui::Button::new(tr(format!("Add for {}", mode.name())))).clicked()
                     && let Some(hz) = hz
                 {
-                    config.places.push(Place { mode, hz, region: Region::All, main: false, note: String::new() });
+                    config.places.push(Place::new(mode, hz));
                     places::sort(&mut config.places);
                     self.draft.new_place.clear();
                 }
             }
-            if ui.button("Back to the usual list").clicked() {
+            if ui.button(tr("Back to the usual list")).clicked() {
                 config.places = places::usual();
+            }
+        });
+        ui.horizontal(|ui| {
+            for (what, text, hint) in [
+                (Pick::SavePlaces, "Save as a file...", "For another PC, or to keep. WSJT-X can read it too."),
+                (Pick::Places, "Open a file...", "Its frequencies take the place of this list"),
+                (Pick::MorePlaces, "Add from a file...", "Only what is not in this list yet"),
+            ] {
+                if ui.button(tr(text)).on_hover_text(tr(hint)).clicked() {
+                    self.pick_places(what);
+                }
+            }
+        });
+    }
+
+    /// The button for the first and last day of a place, and the two fields that it opens.
+    fn dates(&mut self, ui: &mut Ui, i: usize, p: &mut Place) {
+        let text = |t: Option<Ms>| t.map(|t| moment(t, false)).unwrap_or_default();
+        let hint = match (p.from, p.until) {
+            (None, None) => "Only shown on some days, as for an expedition".into(),
+            (from, None) => format!("Shown from {}", text(from)),
+            (None, until) => format!("Shown until {}", text(until)),
+            (from, until) => format!("Shown from {} until {}", text(from), text(until)),
+        };
+        let r = ui.add(egui::Button::new(icon::CALENDAR_BLANK).selected(p.from.or(p.until).is_some())).on_hover_text(tr(hint));
+        if r.clicked() {
+            self.draft.dates = Some((i, text(p.from), text(p.until)));
+        }
+        egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+            let Some((_, from, until)) = self.draft.dates.as_mut().filter(|(n, ..)| *n == i) else { return };
+            ui.set_width(330.0);
+            muted(ui, "Only shown between these moments, in UTC. Leave a field empty for no limit.");
+            for (name, text, at) in [("From", from, &mut p.from), ("Until", until, &mut p.until)] {
+                named(ui, name, |ui| ui.add(TextEdit::singleline(text).hint_text(tr("2026-12-28 14:00")).desired_width(150.0)));
+                match read_moment(text) {
+                    _ if text.trim().is_empty() => *at = None,
+                    Some(t) => *at = Some(t),
+                    None => small(ui, "Write it like 2026-12-28 or 2026-12-28 14:00.", pal(ui.ctx()).warn_text),
+                }
             }
         });
     }
@@ -659,7 +723,7 @@ impl Window {
             for b in bands() {
                 let mut band = config.bands.get(b).cloned().unwrap_or_default();
                 let was = band.clone();
-                ui.label(b);
+                ui.label(tr(b));
                 typed(ui, &format!("antenna {b}"), &mut band.antenna, 170.0, "", anything);
                 let mut mhz = band.offset as f64 / 1e6;
                 if ui.add(DragValue::new(&mut mhz).speed(0.0).range(-1300.0..=1300.0).max_decimals(4)).changed() {
@@ -678,17 +742,17 @@ impl Window {
     }
 
     fn lists(&mut self, ui: &mut Ui, s: &Station, config: &mut Config) {
-        ui.label(format!("The program knows {} countries.", s.countries.count));
-        if ui.button("Get the newest list of countries").on_hover_text(Fetch::Countries.url()).clicked() {
+        ui.label(tr(format!("The program knows {} countries.", s.countries.count)));
+        if ui.button(tr("Get the newest list of countries")).on_hover_text(tr(Fetch::Countries.url())).clicked() {
             self.work(|e, _| e.fetch(Fetch::Countries, Fetch::Countries.url().into()));
         }
         ui.add_space(4.0);
         let n = s.lotw.len();
-        ui.label(if n == 0 { "There is no list of Logbook of the World users yet.".into() } else { format!("{n} stations use the Logbook of the World.") });
-        if ui.button("Get the list of Logbook of the World users").on_hover_text(Fetch::Lotw.url()).clicked() {
+        ui.label(tr(if n == 0 { "There is no list of Logbook of the World users yet.".into() } else { format!("{n} stations use the Logbook of the World.") }));
+        if ui.button(tr("Get the list of Logbook of the World users")).on_hover_text(tr(Fetch::Lotw.url())).clicked() {
             self.work(|e, _| e.fetch(Fetch::Lotw, Fetch::Lotw.url().into()));
         }
-        named(ui, "Active within", |ui| ui.add(DragValue::new(&mut config.lotw_days).range(1..=3650).suffix(" days")));
+        named(ui, "Active within", |ui| ui.add(DragValue::new(&mut config.lotw_days).range(1..=3650).suffix(tr(" days"))));
         muted(ui, "These come from the internet when you click, and never by themselves.");
     }
 
@@ -706,10 +770,10 @@ impl Window {
 }
 
 fn port(ui: &mut Ui, id: &str, now: &mut String, none: &str, all: &[String]) {
-    egui::ComboBox::from_id_salt(id).selected_text(if now.is_empty() { none.to_string() } else { now.clone() }).width(110.0).show_ui(ui, |ui| {
-        ui.selectable_value(now, String::new(), none);
+    egui::ComboBox::from_id_salt(id).selected_text(tr(if now.is_empty() { none.to_string() } else { now.clone() })).width(110.0).show_ui(ui, |ui| {
+        ui.selectable_value(now, String::new(), tr(none));
         for p in all {
-            ui.selectable_value(now, p.clone(), p);
+            ui.selectable_value(now, p.clone(), tr(p));
         }
     });
 }
@@ -726,11 +790,11 @@ fn sets(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
         let others: Vec<String> = c.others.iter().map(|o| o.name.clone()).collect();
         let was = c.name.clone();
         typed(ui, "set name", &mut c.name, 150.0, "", |t| t == was || !t.is_empty() && !others.iter().any(|o| o == t));
-        if ui.button("Make a copy").clicked() {
+        if ui.button(tr("Make a copy")).clicked() {
             let name = (2..).map(|n| format!("{} {n}", c.name)).find(|n| c.is_free(n)).unwrap_or_default();
             w.change(move |c| c.copy_as(&name));
         }
-        if ui.button("As at the first start").on_hover_text("Everything in this set except your call sign and locator").clicked() {
+        if ui.button(tr("As at the first start")).on_hover_text(tr("Everything in this set except your call sign and locator")).clicked() {
             if w.sure == Some("reset") {
                 w.sure = None;
                 w.change(Config::reset);
@@ -747,19 +811,19 @@ fn sets(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
         ui.horizontal(|ui| {
             let taken: Vec<String> = c.others.iter().map(|o| o.name.clone()).chain([c.name.clone()]).filter(|n| *n != name).collect();
             typed(ui, &format!("other set {i}"), &mut name, 150.0, "", |t| !t.is_empty() && !taken.iter().any(|o| o == t));
-            if ui.button("Use this").clicked() {
+            if ui.button(tr("Use this")).clicked() {
                 let name = c.others[i].name.clone();
                 w.change(move |c| _ = c.switch_to(&name));
                 w.draft.loaded = false;
             }
-            if ui.button("Copy the settings of now into it").clicked() {
+            if ui.button(tr("Copy the settings of now into it")).clicked() {
                 let name = c.others[i].name.clone();
                 w.change(move |c| {
                     c.others.retain(|o| o.name != name);
                     c.copy_as(&name);
                 });
             }
-            if ui.button(icon::TRASH).on_hover_text("Click twice to delete it").clicked() {
+            if ui.button(icon::TRASH).on_hover_text(tr("Click twice to delete it")).clicked() {
                 if w.sure == Some("set") {
                     let name = c.others[i].name.clone();
                     w.change(move |c| c.others.retain(|o| o.name != name));
@@ -795,7 +859,7 @@ fn recordings(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
         typed(ui, "recordings", &mut c.recordings, 300.0, "next to the program", anything);
     });
     ui.horizontal(|ui| {
-        if ui.add_enabled(w.engine.recordings().is_dir(), egui::Button::new("Open the folder")).clicked() {
+        if ui.add_enabled(w.engine.recordings().is_dir(), egui::Button::new(tr("Open the folder"))).clicked() {
             files::show(&w.engine.recordings());
         }
         muted(ui, "One period of FT8 is 360 kB, so a whole day is 2 GB.");
@@ -803,8 +867,8 @@ fn recordings(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
 }
 
 fn place(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
-    named(ui, "You send at", |ui| ui.add(Slider::new(&mut c.send_hz, LOWEST_SEND_HZ..=HIGHEST_SEND_HZ).step_by(1.0).suffix(" Hz")));
-    named(ui, "You listen at", |ui| ui.add(Slider::new(&mut c.listen_hz, LOWEST_SEND_HZ..=HIGHEST_SEND_HZ).step_by(1.0).suffix(" Hz")));
+    named(ui, "You send at", |ui| ui.add(Slider::new(&mut c.send_hz, LOWEST_SEND_HZ..=HIGHEST_SEND_HZ).step_by(1.0).suffix(tr(" Hz"))));
+    named(ui, "You listen at", |ui| ui.add(Slider::new(&mut c.listen_hz, LOWEST_SEND_HZ..=HIGHEST_SEND_HZ).step_by(1.0).suffix(tr(" Hz"))));
     tick(ui, &mut c.hold, "Always send at your own place, whoever you answer");
 }
 
@@ -813,7 +877,7 @@ fn safety(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     field_line(ui, |ui| {
         tick(ui, &mut goes_off, "Sending goes off when nobody touched the program for");
         let mut min = if c.alone_min == 0 { 10 } else { c.alone_min };
-        ui.add_enabled(goes_off, DragValue::new(&mut min).range(1..=99).suffix(" min"));
+        ui.add_enabled(goes_off, DragValue::new(&mut min).range(1..=99).suffix(tr(" min")));
         c.alone_min = if goes_off { min } else { 0 };
     });
     tick(ui, &mut c.off_after_bye, "Sending goes off after each contact");
@@ -826,7 +890,7 @@ fn morse(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     field_line(ui, |ui| {
         tick(ui, &mut on, "Every");
         let mut min = if c.morse_every_min == 0 { 10 } else { c.morse_every_min };
-        ui.add_enabled(on, DragValue::new(&mut min).range(1..=60).suffix(" min"));
+        ui.add_enabled(on, DragValue::new(&mut min).range(1..=60).suffix(tr(" min")));
         c.morse_every_min = if on { min } else { 0 };
     });
     muted(ui, "Some countries ask for this. Most do not.");
@@ -837,18 +901,18 @@ fn contacts(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     tick(ui, &mut r.auto, "Go on by itself when the other station answers");
     named(ui, "After your CQ, answer", |ui| {
         let shown = Respond::ALL.iter().find(|(x, _)| *x == r.respond).map_or("", |(_, n)| n);
-        egui::ComboBox::from_id_salt("respond").selected_text(shown).width(180.0).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt("respond").selected_text(tr(shown)).width(180.0).show_ui(ui, |ui| {
             for (x, name) in Respond::ALL {
-                ui.selectable_value(&mut r.respond, x, name);
+                ui.selectable_value(&mut r.respond, x, tr(name));
             }
         });
     });
     named(ui, "Call CQ in", |ui| choose(ui, &mut r.turn, &[(Turn::Next, "The next period"), (Turn::Even, "Even periods"), (Turn::Odd, "Odd periods")]));
     named(ui, "Stop without an answer", |ui| {
-        ui.label("after");
-        ui.add(DragValue::new(&mut r.tries).range(1..=60).suffix(" times"));
-        ui.label("and a CQ after");
-        ui.add(DragValue::new(&mut r.cq_tries).range(1..=240).suffix(" times"));
+        ui.label(tr("after"));
+        ui.add(DragValue::new(&mut r.tries).range(1..=60).suffix(tr(" times")));
+        ui.label(tr("and a CQ after"));
+        ui.add(DragValue::new(&mut r.cq_tries).range(1..=240).suffix(tr(" times")));
     });
     let mut rr73 = !r.rrr;
     tick(ui, &mut rr73, "End with RR73, one message shorter than RRR and 73");
@@ -868,7 +932,7 @@ fn contest(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
 
 fn macros(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     muted(ui, "Texts of at most 13 characters that you can pick under \"Send a text\".");
-    let (mut gone, mut up) = (None, None);
+    let (mut gone, mut up, n) = (None, None, c.macros.len());
     for (i, m) in c.macros.iter_mut().enumerate() {
         ui.horizontal(|ui| {
             let right = |t: &str| tones_of(Mode::Ft8, &t.to_uppercase()).is_some();
@@ -878,6 +942,9 @@ fn macros(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
             m.make_ascii_uppercase();
             if ui.add_enabled(i > 0, egui::Button::new(icon::ARROW_UP)).clicked() {
                 up = Some(i);
+            }
+            if ui.add_enabled(i + 1 < n, egui::Button::new(icon::ARROW_DOWN)).clicked() {
+                up = Some(i + 1);
             }
             if ui.button(icon::X).clicked() {
                 gone = Some(i);
@@ -891,11 +958,11 @@ fn macros(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
         c.macros.remove(i);
     }
     ui.horizontal(|ui| {
-        ui.add(TextEdit::singleline(&mut w.draft.new_macro).id(Id::unique("new macro")).hint_text("TNX 73 GL").desired_width(170.0));
+        ui.add(TextEdit::singleline(&mut w.draft.new_macro).id(Id::unique("new macro")).hint_text(tr("TNX 73 GL")).desired_width(170.0));
         w.draft.new_macro.make_ascii_uppercase();
         let text = w.draft.new_macro.trim().to_string();
         let fits = !text.is_empty() && tones_of(Mode::Ft8, &text).is_some();
-        if ui.add_enabled(fits, egui::Button::new("Add")).clicked() {
+        if ui.add_enabled(fits, egui::Button::new(tr("Add"))).clicked() {
             c.macros.push(text);
             w.draft.new_macro.clear();
         }
@@ -931,7 +998,7 @@ fn mode_and_split(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     }
     named(ui, "Set the radio to", |ui| choose(ui, &mut r.mode, &[(RadioMode::Leave, "Leave it"), (RadioMode::Usb, "USB"), (RadioMode::Data, "USB data")]));
     ui.add_space(4.0);
-    ui.label("Keep your tones between 1500 and 2000 Hz");
+    ui.label(tr("Keep your tones between 1500 and 2000 Hz"));
     below(
         ui,
         &mut r.split,
@@ -950,13 +1017,13 @@ fn mode_and_split(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
 fn radio_small(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     named(ui, "Ask for the frequency", |ui| {
         let mut every = c.radio.ask_every.max(1);
-        if ui.add(DragValue::new(&mut every).range(1..=60).prefix("every ").suffix(" s")).changed() {
+        if ui.add(DragValue::new(&mut every).range(1..=60).prefix(tr("every ")).suffix(tr(" s"))).changed() {
             c.radio.ask_every = every;
         }
     });
     named(ui, "Transmit before the sound", |ui| {
         let mut before = c.radio.before_ms.unwrap_or(BEFORE_MS);
-        if ui.add(DragValue::new(&mut before).range(0..=500).suffix(" ms")).changed() {
+        if ui.add(DragValue::new(&mut before).range(0..=500).suffix(tr(" ms"))).changed() {
             c.radio.before_ms = Some(before);
         }
     });
@@ -966,9 +1033,9 @@ fn radio_small(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
 
 fn calibration(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     named(ui, "Off by", |ui| {
-        ui.add(DragValue::new(&mut c.off_ppm).range(-100.0..=100.0).speed(0.01).max_decimals(3).suffix(" ppm"));
-        ui.label("and");
-        ui.add(DragValue::new(&mut c.off_hz).range(-1000.0..=1000.0).speed(0.1).max_decimals(1).suffix(" Hz"));
+        ui.add(DragValue::new(&mut c.off_ppm).range(-100.0..=100.0).speed(0.01).max_decimals(3).suffix(tr(" ppm")));
+        ui.label(tr("and"));
+        ui.add(DragValue::new(&mut c.off_hz).range(-1000.0..=1000.0).speed(0.1).max_decimals(1).suffix(tr(" Hz")));
     });
     muted(ui, "Only for a radio that the program is linked with. Most modern radios need nothing here.");
 }
@@ -978,7 +1045,7 @@ fn logging(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
 }
 
 fn old_log(w: &mut Window, ui: &mut Ui, _: &Station, _: &mut Config) {
-    if ui.button("Take over another log...").clicked() {
+    if ui.button(tr("Take over another log...")).clicked() {
         w.pick_log();
     }
     muted(ui, "Any ADIF file, such as the log of WSJT-X. Then the program knows whom you worked before. The other file stays as it is.");
@@ -1000,7 +1067,7 @@ fn older(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
 fn texts(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     choose(ui, &mut c.texts, &[(Texts::Off, "No"), (Texts::One, "One file"), (Texts::Yearly, "A file for each year"), (Texts::Monthly, "For each month")]);
     muted(ui, "Every message with its time, frequency and strength, in the same lines as the file ALL.TXT of WSJT-X.");
-    if ui.button("Open the folder with the log").clicked() {
+    if ui.button(tr("Open the folder with the log")).clicked() {
         files::show(&w.engine.folder());
     }
 }
@@ -1024,10 +1091,10 @@ fn colours(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
         c.marks.swap(i, i - 1);
     }
     ui.horizontal(|ui| {
-        if ui.button("Back to the usual colours").clicked() {
+        if ui.button(tr("Back to the usual colours")).clicked() {
             c.marks = worked::usual();
         }
-        if ui.button("Only who calls you and who calls CQ").clicked() {
+        if ui.button(tr("Only who calls you and who calls CQ")).clicked() {
             c.marks.iter_mut().for_each(|m| m.on = matches!(m.kind, Kind::CallsYou | Kind::Cq | Kind::Sent));
         }
     });
@@ -1045,18 +1112,32 @@ fn is_host(t: &str) -> bool {
     !t.is_empty() && t.bytes().all(|b| b.is_ascii_alphanumeric() || b".-:".contains(&b))
 }
 
-fn telling(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+fn telling(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     let t = &mut c.telling;
     tick(ui, &mut t.on, "For GridTracker, JTAlert, Log4OM and others");
     muted(ui, "It speaks the language of WSJT-X, so those programs need no other settings. They were not tried yet with this program.");
     ui.add_enabled_ui(t.on, |ui| {
         named(ui, "To address", |ui| {
             typed(ui, "host", &mut t.host, 130.0, "127.0.0.1", is_host);
-            ui.label("port");
+            ui.label(tr("port"));
             ui.add(DragValue::new(&mut t.port).speed(0.0).range(1..=65535).custom_formatter(|n, _| format!("{n:.0}")));
         });
         muted(ui, "127.0.0.1 is this PC. A group address, such as 224.0.0.1, reaches several programs at once.");
-        named(ui, "Networks to cross", |ui| ui.add(DragValue::new(&mut t.hops).range(0..=255)));
+        if is_group(&t.host) {
+            muted(ui, "The group is on these networks of this PC. Without a tick, Windows chooses one.");
+            // One that is not there now can still be switched off.
+            let gone = t.networks.iter().filter(|n| !w.draft.networks.iter().any(|(x, _)| x == *n)).map(|n| (n.clone(), "not there now".to_string()));
+            for (name, ip) in w.draft.networks.iter().cloned().chain(gone).collect::<Vec<_>>() {
+                let mut on = t.networks.contains(&name);
+                tick(ui, &mut on, &format!("{name} ({ip})"));
+                t.networks.retain(|n| *n != name);
+                if on {
+                    t.networks.push(name);
+                }
+            }
+            t.networks.sort();
+            named(ui, "Networks to cross", |ui| ui.add(DragValue::new(&mut t.hops).range(0..=255)));
+        }
         named(ui, "Known there as", |ui| typed(ui, "known as", &mut t.name, 170.0, "Armchair Copy", |t| !t.is_empty()));
         muted(ui, "If a program does not notice this one, type WSJT-X here.");
         tick(ui, &mut t.accept, "They may ask for something, such as answering a station");
@@ -1072,7 +1153,7 @@ fn second(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     ui.add_enabled_ui(t.log_on, |ui| {
         named(ui, "To address", |ui| {
             typed(ui, "log host", &mut t.log_host, 130.0, "127.0.0.1", is_host);
-            ui.label("port");
+            ui.label(tr("port"));
             ui.add(DragValue::new(&mut t.log_port).speed(0.0).range(1..=65535).custom_formatter(|n, _| format!("{n:.0}")));
         });
     });
@@ -1090,6 +1171,11 @@ fn look(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     choose(ui, &mut c.size, &[(1.0, "Normal size"), (1.15, "Larger"), (1.35, "Largest")]);
 }
 
+/// Each language by its own name, so that somebody can always find their own.
+pub fn language(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    choose(ui, &mut c.language, &[(Language::English, "English"), (Language::Dutch, "Nederlands")]);
+}
+
 fn lists_look(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     named(ui, "Text of the messages", |ui| ui.add(Slider::new(&mut c.text_size, 11.0..=28.0).step_by(1.0)));
     tick(ui, &mut c.show_country, "Show the country");
@@ -1097,6 +1183,8 @@ fn lists_look(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     tick(ui, &mut c.miles, "Miles instead of kilometres");
     tick(ui, &mut c.period_lines, "A line between periods");
     tick(ui, &mut c.newest_on_top, "The newest messages at the top");
+    tick(ui, &mut c.mark_call, "Mark the station of your contact in every message");
+    tick(ui, &mut c.mark_grid, "Mark its locator too");
 }
 
 fn waterfall(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
@@ -1105,9 +1193,9 @@ fn waterfall(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     named(ui, "Brightness", |ui| ui.add(Slider::new(&mut f.brightness, -1.0..=1.0).step_by(0.05)));
     named(ui, "Contrast", |ui| ui.add(Slider::new(&mut f.contrast, -1.0..=1.0).step_by(0.05)));
     named(ui, "From", |ui| {
-        ui.add(DragValue::new(&mut f.from_hz).range(0.0..=2500.0).speed(10.0).max_decimals(0).suffix(" Hz"));
-        ui.label("to");
-        ui.add(DragValue::new(&mut f.to_hz).range(500.0..=5000.0).speed(10.0).max_decimals(0).suffix(" Hz"));
+        ui.add(DragValue::new(&mut f.from_hz).range(0.0..=2500.0).speed(10.0).max_decimals(0).suffix(tr(" Hz")));
+        ui.label(tr("to"));
+        ui.add(DragValue::new(&mut f.to_hz).range(500.0..=5000.0).speed(10.0).max_decimals(0).suffix(tr(" Hz")));
         f.to_hz = f.to_hz.max(f.from_hz + 500.0);
     });
     named(ui, "Shows the last", |ui| choose(ui, &mut f.seconds, &[(15, "15 s"), (30, "30 s"), (60, "1 min"), (120, "2 min"), (240, "4 min")]));
@@ -1116,11 +1204,43 @@ fn waterfall(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     tick(ui, &mut f.times, "A line and the time at each period");
 }
 
+fn copies(w: &mut Window, ui: &mut Ui, _: &Station, _: &mut Config) {
+    muted(ui, "Every copy of the program has its own radio, sound and settings. They share the log.");
+    let (mut open, now) = (None, w.engine.copy_name());
+    if !now.is_empty() {
+        ui.label(tr(format!("This copy is called {now}.")));
+        if ui.button(tr("Open the first one")).clicked() {
+            open = Some(String::new());
+        }
+    }
+    for name in &w.draft.copies {
+        if ui.button(tr(format!("Open {name}"))).clicked() {
+            open = Some(name.clone());
+        }
+    }
+    ui.horizontal(|ui| {
+        ui.add(TextEdit::singleline(&mut w.draft.new_copy).id(Id::unique("new copy")).hint_text(tr("a short name")).char_limit(20).desired_width(150.0));
+        let name = w.draft.new_copy.trim().to_string();
+        let free = is_copy_name(&name) && !w.draft.copies.iter().chain([&now]).any(|n| n.eq_ignore_ascii_case(&name));
+        if ui.add_enabled(free, egui::Button::new(tr("Make a copy and open it"))).clicked() {
+            open = Some(name);
+        }
+    });
+    if let Some(name) = open {
+        w.draft.loaded = false;
+        w.work(move |e, now| {
+            if let Err(why) = files::open_copy(e, &name) {
+                e.lock().say(now, format!("Not opened: {why:#}."));
+            }
+        });
+    }
+}
+
 fn keys(_: &mut Window, ui: &mut Ui, _: &Station, _: &mut Config) {
     egui::Grid::new("keys").num_columns(2).spacing(vec2(20.0, 3.0)).striped(true).show(ui, |ui| {
         for (key, what) in KEYS {
-            ui.label(RichText::new(key).font(strong(15.0)));
-            ui.label(what);
+            ui.label(rich(key).font(strong(15.0)));
+            ui.label(tr(what));
             ui.end_row();
         }
         for (mouse, what) in [
@@ -1130,15 +1250,18 @@ fn keys(_: &mut Window, ui: &mut Ui, _: &Station, _: &mut Config) {
             ("Double-click a station", "Answer it"),
             ("Right button", "More to do with a message or a place"),
         ] {
-            ui.label(RichText::new(mouse).font(strong(15.0)));
-            ui.label(what);
+            ui.label(rich(mouse).font(strong(15.0)));
+            ui.label(tr(what));
             ui.end_row();
         }
     });
 }
 
-fn about(_: &mut Window, ui: &mut Ui, _: &Station, _: &mut Config) {
+fn about(w: &mut Window, ui: &mut Ui, _: &Station, _: &mut Config) {
     muted(ui, format!("Armchair Copy {}, made for PA0BWL. MIT licence.", env!("CARGO_PKG_VERSION")));
+    if ui.button(tr("Read the guide")).clicked() {
+        w.view = View::Guide;
+    }
     muted(ui, "\"Armchair copy\" is what hams say of a signal so clear that you can lean back in your chair and listen.");
     muted(ui, format!("Messages are decoded by {}.", armchaircopy::decoder::best().name()));
     muted(ui, "The list of countries is by Jim Reisert, AD1C (country-files.com).");
@@ -1149,9 +1272,9 @@ fn pick(ui: &mut Ui, id: &str, now: &mut String, none: &str, all: impl Iterator<
     let all: Vec<_> = all.collect();
     let shown = all.iter().find(|(k, _)| k == now).map(|(_, v)| v.clone());
     let shown = shown.unwrap_or_else(|| if now.is_empty() { none.into() } else { format!("{now} (not there now)") });
-    egui::ComboBox::from_id_salt(id).selected_text(shown).width((ui.available_width() - 20.0).min(420.0)).truncate().show_ui(ui, |ui| {
+    egui::ComboBox::from_id_salt(id).selected_text(tr(shown)).width((ui.available_width() - 20.0).min(420.0)).truncate().show_ui(ui, |ui| {
         for (key, name) in all {
-            ui.selectable_value(now, key, name);
+            ui.selectable_value(now, key, tr(name));
         }
     });
 }

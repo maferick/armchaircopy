@@ -14,12 +14,15 @@ All pictures are made with pretend stations and a made-up locator, so the distan
 [searching the settings](screenshots/settings-search.png), [the radio](screenshots/settings-radio.png), and
 [everything else](screenshots).
 
+It speaks English and [Dutch](screenshots/main-dutch.png). The [guide](docs/guide.md) ([in het Nederlands](docs/gids.md)) is also in its menu.
+
 ## Start
 
 1. Put `armchaircopy.exe` in a folder of its own and open it. The settings and the log come next to it.
 2. Fill in your locator, and choose where the sound comes from. For ShackPatch: click **Add a PC** there, type its
    code here, and draw a cord there from the radio to this program.
-3. Click a station in the list, then **Answer**. Nothing goes out before you turn sending on.
+3. No radio at hand? The menu has an example of a busy band; it comes from the internet when you click it.
+4. Click a station in the list, then **Answer**. Nothing goes out before you turn sending on.
 
 **To transmit through ShackPatch**, choose that in Settings. Then draw a cord in ShackPatch from "FT8 to send" to the
 transmitter, and arm it there. This program cannot arm it. **To let it set the frequency** of a radio on this PC,
@@ -27,13 +30,14 @@ unzip [Hamlib](https://github.com/Hamlib/Hamlib/releases) next to the program. [
 
 ## Coming from WSJT-X?
 
-**181 of the 248 options that matter for FT8 and FT4 are in.** [The whole list](OPTIONS.md) says where each one is. The
+**193 of the 248 options that matter for FT8 and FT4 are in.** [The whole list](OPTIONS.md) says where each one is. The
 daily ones are on the main screen; the others are in Settings, with a field that also knows the words of WSJT-X, such as
 "watchdog". Nearly all its keys work here too.
 
 - **Your log:** take it over from the menu at the top right. The old file stays as it is.
 - **GridTracker, JTAlert and Log4OM** should find this program without a change. That was only tried with a pretend one.
 - **PSK Reporter** is off until you turn it on.
+- **Two radios:** a second copy of the program gets its own settings and shares the log.
 
 **Not in yet:** Fox and Hound for expeditions, the contests Field Day, FT Roundup and EU VHF, and reading weak answers by
 guessing along (AP). **No other modes:** JT65, JT9, JT4, Q65, MSK144, FST4, WSPR and Echo each need a decoder of their own.
@@ -61,7 +65,7 @@ Only ideas so far: a sound when somebody calls you, larger steps for the waterfa
 | **Proven inside one PC**, with ShackPatch's own code (0.6.2) on the other side | Joining with a code, encryption, and a recording that comes in as a line: every message that the decoder finds in the file. Our own message comes out at ShackPatch's transmitter: silent while that is safe, readable when armed, silent at once when stopped. In that test the recording and the output are pretend sound devices. |
 | **Proven with Hamlib's pretend radio** | Setting and following the frequency, transmitting only during a message, and moving the radio for a clean signal (split). If the program crashes, a guard makes the radio receive again (within 0.05 s in the test). Nothing transmits longer than 13.5 s. |
 | **Proven with pretend programs** on the same PC | The network messages of WSJT-X, written from its description. A click in another program picks a station and leaves sending off. Reports for PSK Reporter: none from a recording, none of sound from before a change of band, and none before you turn it on. |
-| **Not tried** | The real GridTracker, JTAlert, Log4OM and PSK Reporter. The window on a real screen; keys, clicks and typing were only tried without one. Two PCs with a network between them. Any real sound device, radio, serial port or interface. |
+| **Not tried** | The real GridTracker, JTAlert, Log4OM and PSK Reporter. The window on a real screen; keys, clicks and typing were only tried without one. The windows of Windows for opening and saving files. Starting a second copy with its button. Two PCs with a network between them. Any real sound device, radio, serial port or interface. |
 
 ShackPatch itself was **not changed**: its network code can be used as a library as it is. This program counts there
 as one PC, and a station has room for six.

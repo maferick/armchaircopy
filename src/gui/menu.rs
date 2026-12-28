@@ -1,18 +1,19 @@
 //! Everything that is needed now and then: the menu at the top right, and the keys of WSJT-X.
 
-use eframe::egui::{self, Key, Modifiers, RichText, Ui};
+use eframe::egui::{self, Key, Modifiers, Ui};
 use egui_phosphor::regular as icon;
 
 use armchaircopy::config::Config;
 use armchaircopy::contact::{Step, Turn};
 use armchaircopy::mode::Mode;
-use armchaircopy::places::band_of;
+use armchaircopy::places::{self, band_of};
 use armchaircopy::station::Station;
 use armchaircopy::time::Ms;
 
 use super::files::Pick;
 use super::settings::Page;
 use super::theme::*;
+use super::words::{rich, tr};
 use super::{Do, Extra, View, Window, files};
 
 /// The keys, and what they do. The settings show this list.
@@ -54,6 +55,9 @@ pub const KEYS: [(&str, &str); 35] = [
     ("Alt+O", "Who is at the radio"),
 ];
 
+/// What the examples are.
+pub const EXAMPLE: &str = "A recording of a busy band, from the makers of WSJT-X. The first time it is fetched from the internet.";
+
 impl Window {
     pub fn next_recording(&mut self, all: bool) {
         let mut next = self.engine.after_the_last();
@@ -71,6 +75,10 @@ impl Window {
         self.picking = Some((Pick::Recording, files::pick(Pick::Recording, &self.engine.recordings())));
     }
 
+    pub fn pick_places(&mut self, what: Pick) {
+        self.picking = Some((what, files::pick(what, &self.engine.folder())));
+    }
+
     pub fn pick_log(&mut self) {
         let folder = files::old_log_folder().unwrap_or_else(|| self.engine.folder());
         self.picking = Some((Pick::Log, files::pick(Pick::Log, &folder)));
@@ -80,6 +88,26 @@ impl Window {
     pub fn picked(&mut self, what: Pick, path: std::path::PathBuf) {
         match what {
             Pick::Recording => self.todo.push(Do::Play(vec![path])),
+            Pick::SavePlaces => self.work(move |e, now| {
+                let said = match files::save_places(&path, &places::to_text(&e.config().places, now)) {
+                    Ok(p) => format!("The frequencies are in {}.", p.display()),
+                    Err(e) => format!("Not saved: {e:#}."),
+                };
+                e.lock().say(now, said);
+            }),
+            Pick::Places | Pick::MorePlaces => self.work(move |e, now| {
+                let text = std::fs::read(&path).map_err(anyhow::Error::from);
+                let said = match text.and_then(|b| places::from_text(&String::from_utf8_lossy(&b))) {
+                    Ok((all, skipped)) => {
+                        let mut n = all.len();
+                        e.change(|c| if what == Pick::Places { c.places = all } else { n = places::merge(&mut c.places, all) });
+                        let what = if what == Pick::Places { format!("The list now has the {n} frequencies of that file.") } else { format!("{n} frequencies were added.") };
+                        if skipped > 0 { format!("{what} {skipped} for other modes were left out.") } else { what }
+                    }
+                    Err(e) => format!("Not taken over: {e:#}."),
+                };
+                e.lock().say(now, said);
+            }),
             Pick::Log => self.work(move |e, now| {
                 let text = std::fs::read(&path);
                 let mut s = e.lock();
@@ -201,7 +229,7 @@ impl Window {
         }
         for (k, up) in [(Key::PageUp, true), (Key::PageDown, false)] {
             if key(none, k) && self.view == View::Main {
-                let all = armchaircopy::places::of(&s.set.places, s.set.mode, s.set.region);
+                let all = places::of(&s.set.places, s.set.mode, s.set.region, self.now());
                 let other = |p: &&&armchaircopy::places::Place| band_of(p.hz) != Some(&s.set.band) && (p.hz > s.set.dial) == up;
                 let next = if up { all.iter().find(other) } else { all.iter().rev().find(other) };
                 if let Some(hz) = next.map(|p| p.hz) {
@@ -219,7 +247,7 @@ impl Window {
     /// A line in the menu that asks once more before it does something that cannot be undone.
     fn twice(&mut self, ui: &mut Ui, name: &'static str, again: String, f: impl FnOnce(&std::sync::Arc<armchaircopy::engine::Engine>, Ms) + 'static) {
         let sure = self.sure == Some(name);
-        let text = if sure { RichText::new(again).color(pal(ui.ctx()).warn_text) } else { RichText::new(name) };
+        let text = if sure { rich(again).color(pal(ui.ctx()).warn_text) } else { rich(name) };
         if ui.button(text).clicked() {
             if sure {
                 self.sure = None;
@@ -236,7 +264,7 @@ impl Window {
             // It stays open after a click, so that a second one can say yes.
             ui.set_min_width(230.0);
             let item = |ui: &mut Ui, text: &str, key: &str, on: bool| {
-                let clicked = ui.add_enabled(on, egui::Button::new(text).shortcut_text(key)).clicked();
+                let clicked = ui.add_enabled(on, egui::Button::new(tr(text)).shortcut_text(key)).clicked();
                 if clicked {
                     ui.close();
                 }
@@ -246,6 +274,14 @@ impl Window {
                 self.open_recording();
             }
             let more = !self.engine.after_the_last().is_empty();
+            ui.menu_button(tr("Listen to an example"), |ui| {
+                for m in Mode::ALL {
+                    if ui.button(tr(m.name())).on_hover_text(tr(EXAMPLE)).clicked() {
+                        self.work(move |e, _| e.play_sample(m));
+                        ui.close();
+                    }
+                }
+            });
             if item(ui, "Next recording", "F6", more) {
                 self.next_recording(false);
             }
@@ -282,7 +318,7 @@ impl Window {
             if item(ui, "Open the folder with the recordings", "", self.engine.recordings().is_dir()) {
                 files::show(&self.engine.recordings());
             }
-            ui.menu_button("Clean up", |ui| {
+            ui.menu_button(tr("Clean up"), |ui| {
                 self.twice(ui, "Begin a new log", "Click again: the old log stays in the folder".into(), |e, now| {
                     let mut s = e.lock();
                     let text = match s.log.put_aside(now) {
@@ -305,9 +341,9 @@ impl Window {
             });
             if !config.others.is_empty() {
                 ui.separator();
-                ui.menu_button(format!("Settings in use: {}", config.name), |ui| {
+                ui.menu_button(tr(format!("Settings in use: {}", config.name)), |ui| {
                     for o in &config.others {
-                        if ui.button(format!("Change to {}", o.name)).clicked() {
+                        if ui.button(tr(format!("Change to {}", o.name))).clicked() {
                             let name = o.name.clone();
                             self.change(move |c| _ = c.switch_to(&name));
                             self.draft.loaded = false;
@@ -317,6 +353,9 @@ impl Window {
                 });
             }
             ui.separator();
+            if item(ui, "Guide", "", true) {
+                self.view = View::Guide;
+            }
             if item(ui, "Keys", "F1", true) {
                 self.open_settings(Page::Program);
             }

@@ -36,6 +36,11 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Whether it says that something is not in the log yet.
+    pub fn is_new(self) -> bool {
+        !matches!(self, Kind::CallsYou | Kind::Sent | Kind::Lotw | Kind::Cq | Kind::Other)
+    }
+
     /// What the settings call it, and the short text next to a message.
     pub fn names(self) -> (&'static str, &'static str) {
         match self {

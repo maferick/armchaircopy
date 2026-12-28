@@ -1,0 +1,1573 @@
+# The main screen
+Back
+Terug
+No call sign yet
+Nog geen roepnaam
+The name of this copy of the program
+De naam van deze kopie van het programma
+Periods of {}
+Perioden van {}
+15 seconds
+15 seconden
+7.5 seconds
+7,5 seconden
+Radio does not answer
+Radio antwoordt niet
+Radio linked
+Radio verbonden
+Settings
+Instellingen
+Log
+Log
+Another frequency in MHz, or a band
+Een andere frequentie in MHz, of een band
+Nearly nobody uses {} on this frequency.
+Bijna niemand gebruikt {} op deze frequentie.
+The period of {}. Messages appear at its end.
+De periode van {}. Berichten verschijnen aan het eind.
+This is a recording. Nothing in it can be answered.
+Dit is een opname. Je kunt er niets in beantwoorden.
+Back to live sound
+Terug naar het geluid van nu
+Next recording
+Volgende opname
+The next one in the same folder
+De volgende in dezelfde map
+Choose where the sound of the radio comes from.
+Kies waar het geluid van de radio vandaan komt.
+Fill in your call sign and locator.
+Vul je roepnaam en je locator in.
+Open settings
+Open instellingen
+Listening. Click to stop, and to let go of the sound device.
+Luistert. Klik om te stoppen en het geluidsapparaat los te laten.
+Not listening. Click to start.
+Luistert niet. Klik om te beginnen.
+Not listening
+Luistert niet
+No sound
+Geen geluid
+Waiting for sound
+Wacht op geluid
+The sound is silent
+Het geluid is stil
+The sound is too loud
+Het geluid is te hard
+Sound is good
+Geluid is goed
+Clock is right
+Klok loopt gelijk
+Clock not checked yet
+Klok nog niet nagekeken
+Calling now
+Roept nu
+All messages
+Alle berichten
+Near you
+Bij jou
+Messages at the place that you listen to, and everything of your contact
+Berichten op de plek waar je luistert, en alles van je verbinding
+Only CQ
+Alleen CQ
+Only stations with something new for you, by the list in Settings, What is new. Whoever calls you is always there.
+Alleen stations met iets nieuws voor jou, volgens de lijst in Instellingen, Wat is nieuw. Wie jou roept staat er altijd.
+Only new
+Alleen nieuw
+You always send here. Click to let it follow the station that you answer.
+Je zendt altijd hier. Klik om het station te volgen dat je antwoordt.
+It follows the station that you answer. Click to keep it here.
+Volgt het station dat je antwoordt. Klik om hier te blijven.
+Drag it, or click and type
+Sleep, of klik en typ
+You send at
+Je zendt op
+
+# Who is calling
+Nobody new is calling now
+Er roept nu niemand die nieuw is
+1 other station calls. Take the tick at "Only new" away to see it.
+Er roept 1 ander station. Haal het vinkje bij "Alleen nieuw" weg om het te zien.
+{} other stations call. Take the tick at "Only new" away to see them.
+Er roepen {} andere stations. Haal het vinkje bij "Alleen nieuw" weg om ze te zien.
+Nobody is calling now
+Er roept nu niemand
+No messages yet
+Nog geen berichten
+You can call CQ yourself, or wait for the next period.
+Je kunt zelf CQ roepen, of wachten op de volgende periode.
+They appear at the end of each period of {}.
+Ze verschijnen aan het eind van elke periode van {}.
+{} s ago
+{} s geleden
+Calls you
+Roept jou
+{}, calls {} only
+{}, roept alleen {}
+in your log
+in je log
+Calls CQ
+Roept CQ
+Calls {} only
+Roept alleen {}
+near you
+bij jou in de buurt
+{} km N
+{} km N
+{} km NE
+{} km NO
+{} km E
+{} km O
+{} km SE
+{} km ZO
+{} km S
+{} km Z
+{} km SW
+{} km ZW
+{} km W
+{} km W
+{} km NW
+{} km NW
+{} km N, {}
+{} km N, {}
+{} km NE, {}
+{} km NO, {}
+{} km E, {}
+{} km O, {}
+{} km SE, {}
+{} km ZO, {}
+{} km S, {}
+{} km Z, {}
+{} km SW, {}
+{} km ZW, {}
+{} km W, {}
+{} km W, {}
+{} km NW, {}
+{} km NW, {}
+{} mi N
+{} mijl N
+{} mi NE
+{} mijl NO
+{} mi E
+{} mijl O
+{} mi SE
+{} mijl ZO
+{} mi S
+{} mijl Z
+{} mi SW
+{} mijl ZW
+{} mi W
+{} mijl W
+{} mi NW
+{} mijl NW
+{} mi N, {}
+{} mijl N, {}
+{} mi NE, {}
+{} mijl NO, {}
+{} mi E, {}
+{} mijl O, {}
+{} mi SE, {}
+{} mijl ZO, {}
+{} mi S, {}
+{} mijl Z, {}
+{} mi SW, {}
+{} mijl ZW, {}
+{} mi W, {}
+{} mijl W, {}
+{} mi NW, {}
+{} mijl NW, {}
+
+# The contact
+Loudness of the tone
+Volume van de toon
+Loudness
+Volume
+Stop tone
+Stop toon
+Tone
+Toon
+A steady tone to tune an antenna with. It stops by itself after 12 seconds.
+Een vaste toon om een antenne mee af te stemmen. Stopt vanzelf na 12 seconden.
+Turn sending on first
+Zet eerst zenden aan
+Send a text
+Zend een tekst
+Call a station
+Roep een station
+"{}" goes out once, instead of your next message.
+"{}" gaat één keer uit, in plaats van je volgende bericht.
+Send
+Zend
+Call
+Roep
+At most 13 letters, digits and + - . / ?
+Hoogstens 13 letters, cijfers en + - . / ?
+For a station that you heard in another way
+Voor een station dat je op een andere manier hoorde
+{} for your log
+{} voor je log
+Began (UTC)
+Begin (UTC)
+Ended (UTC)
+Eind (UTC)
+Name
+Naam
+Locator
+Locator
+You sent
+Jij zond
+You got
+Jij kreeg
+Your power (W)
+Vermogen (W)
+Comment
+Opmerking
+Operator
+Operator
+Contest, sent
+Contest, uit
+Contest, got
+Contest, in
+Way of travel
+Weg van het signaal
+Not known
+Niet bekend
+A time looks like 2026-12-28 14:05:30, and the end comes after the start.
+Een tijd ziet eruit als 2026-12-28 14:05:30, en het eind komt na het begin.
+Put it in the log
+Zet in het log
+Do not log it
+Niet loggen
+everybody
+iedereen
+CQ for
+CQ voor
+in
+periode
+next period
+volgende
+even periods
+even
+odd periods
+oneven
+On the air now
+Nu in de lucht
+Practice: sending now
+Oefening: zendt nu
+Sending is on
+Zenden staat aan
+Practice: sending is on
+Oefening: zenden is aan
+Sending is off
+Zenden staat uit
+Turn off
+Zet uit
+Turn on
+Zet aan
+Goes off in {}. Any key or click keeps it on.
+Gaat uit over {}. Met een toets of klik blijft het aan.
+{} is in your log
+{} staat in je log
+You sent {} and got {}, at {}.
+Je zond {} en kreeg {}, om {}.
+Chosen
+Gekozen
+Answer {}
+Antwoord {}
+Enter
+Enter
+Esc
+Esc
+Call CQ instead
+Roep liever CQ
+No contact now
+Nu geen verbinding
+Click a station in the list to answer it, or call CQ yourself.
+Klik op een station in de lijst om te antwoorden, of roep zelf CQ.
+Call CQ
+Roep CQ
+Calling CQ
+Roept CQ
+The strongest station that answers is taken.
+Het sterkste station dat antwoordt, wordt genomen.
+The farthest station that answers is taken.
+Het verste station dat antwoordt, wordt genomen.
+Whoever answers appears in the list. You choose.
+Wie antwoordt, komt in de lijst. Jij kiest.
+not yet
+nog niet
+You hear them at
+Jij hoort hen op
+The report that you give. Drag it, or click and type.
+Het rapport dat je geeft. Sleep, of klik en typ.
+They hear you at
+Zij horen jou op
+Your messages, in order. Click one to send it next.
+Je berichten, op volgorde. Klik er een aan om die als volgende te zenden.
+(the report)
+(het rapport)
+This contact is complete and in the log.
+Deze verbinding is compleet en staat in het log.
+Nothing goes out, because sending is off.
+Er gaat niets uit, want zenden staat uit.
+Click the message that has to go out next.
+Klik op het bericht dat nu uit moet.
+Goes out at {}.
+Gaat uit om {}.
+Sent {} of at most {} times. Next at {}.
+{} van hoogstens {} keer verzonden. Volgende om {}.
+Turn sending on
+Zet zenden aan
+Stop calling
+Stop met roepen
+Stop this contact
+Stop deze verbinding
+
+# The messages
+Message
+Bericht
+Nothing near you yet
+Nog niets bij jou
+Listen at {} Hz
+Luister op {} Hz
+Send at {} Hz
+Zend op {} Hz
+Copy the message
+Kopieer het bericht
+you were sending
+jij zond
+You sent
+Jij zond
+nothing heard
+niets gehoord
+1 message
+1 bericht
+{} messages
+{} berichten
+For you
+Voor jou
+
+# The log
+Date
+Datum
+Time (UTC)
+Tijd (UTC)
+Station
+Station
+Band
+Band
+Mode
+Mode
+Sent
+Uit
+Received
+In
+No contacts yet. When a contact is complete, a form shows it for the log.
+Nog geen verbindingen. Is er een compleet, dan komt er een formulier voor het log.
+No contacts yet. A contact is added here by itself when it is complete.
+Nog geen verbindingen. Een complete verbinding komt hier vanzelf bij.
+1 contact
+1 verbinding
+{} contacts, the newest at the top
+{} verbindingen, de nieuwste bovenaan
+Take over another log...
+Een ander log overnemen...
+For example the one of WSJT-X. The other file stays as it is.
+Bijvoorbeeld dat van WSJT-X. Het andere bestand blijft zoals het is.
+Kept in {}. Other logging programs can read this file (ADIF).
+Staat in {}. Andere logprogramma's kunnen dit bestand lezen (ADIF).
+
+# The menu and the keys
+Up, Down
+Omhoog, omlaag
+Choose a station
+Kies een station
+Answer the chosen station
+Antwoord het gekozen station
+Sending on or off
+Zenden aan of uit
+Stop at once
+Stop meteen
+Stop at once, and sending off
+Stop meteen, en zenden uit
+All messages, or only who is calling
+Alle berichten, of alleen wie roept
+Start listening
+Begin met luisteren
+Stop listening
+Stop met luisteren
+Alt+1 to Alt+6
+Alt+1 tot Alt+6
+Send that message now, if there is time left
+Zend dat bericht nu, als er nog tijd is
+Ctrl+1 to Ctrl+6
+Ctrl+1 tot Ctrl+6
+Send that message next
+Zend dat bericht als volgende
+Next message: RR73
+Volgende bericht: RR73
+Next message: RRR
+Volgende bericht: RRR
+Send a text of your own
+Zend een eigen tekst
+Call a station of your choice
+Roep een station naar keuze
+Tone for tuning, on or off
+Toon om af te stemmen, aan of uit
+Put the contact in the log
+Zet de verbinding in het log
+Who gets the answer after your CQ: next choice
+Wie antwoord krijgt na je CQ: volgende keuze
+Call CQ in even periods
+Roep CQ in even perioden
+Call CQ in odd periods
+Roep CQ in oneven perioden
+Decode the last period again
+Decodeer de laatste periode opnieuw
+Empty the list of messages
+Maak de lijst met berichten leeg
+This list
+Deze lijst
+Forget the station of now
+Vergeet het station van nu
+Open a recording
+Open een opname
+Next recording in the folder
+Volgende opname in de map
+All other recordings in the folder
+Alle andere opnamen in de map
+Listen 1 Hz lower or higher
+Luister 1 Hz lager of hoger
+Listen and send 1 Hz lower or higher
+Luister en zend 1 Hz lager of hoger
+Send 60 Hz lower or higher (90 Hz in FT4)
+Zend 60 Hz lager of hoger (90 Hz in FT4)
+Dial 2 kHz lower or higher
+Frequentie 2 kHz lager of hoger
+Next band up or down
+Volgende band omhoog of omlaag
+Start the contact again from its first message
+Begin de verbinding opnieuw met het eerste bericht
+Who is at the radio
+Wie er aan de radio zit
+A recording of a busy band, from the makers of WSJT-X. The first time it is fetched from the internet.
+Een opname van een drukke band, van de makers van WSJT-X. De eerste keer komt die van internet.
+There is no next recording in that folder.
+Er is geen volgende opname in die map.
+The frequencies are in {}.
+De frequenties staan in {}.
+Not saved: {}.
+Niet bewaard: {}.
+there is already a file {}
+er is al een bestand {}
+The list now has the {} frequencies of that file.
+De lijst heeft nu de {} frequenties uit dat bestand.
+{} frequencies were added.
+Er zijn {} frequenties toegevoegd.
+The list now has the {} frequencies of that file. {} for other modes were left out.
+De lijst heeft nu de {} frequenties uit dat bestand. {} voor andere modes zijn weggelaten.
+{} frequencies were added. {} for other modes were left out.
+Er zijn {} frequenties toegevoegd. {} voor andere modes zijn weggelaten.
+Not taken over: {}.
+Niet overgenomen: {}.
+There is nothing in that file that is not in your log already.
+In dat bestand staat niets wat niet al in je log staat.
+{} contacts were taken over in your log.
+Er zijn {} verbindingen in je log overgenomen.
+Open a recording...
+Open een opname...
+Listen to an example
+Luister naar een voorbeeld
+All other recordings in that folder
+Alle andere opnamen in die map
+Put this contact in the log
+Zet deze verbinding in het log
+Read the log file again
+Lees het logbestand opnieuw
+{} contacts in the log.
+{} verbindingen in het log.
+Open the folder with the log
+Open de map met het log
+Open the folder with the recordings
+Open de map met de opnamen
+Clean up
+Opruimen
+Begin a new log
+Begin een nieuw log
+Click again: the old log stays in the folder
+Klik nog eens: het oude log blijft in de map
+A new log began. The old one is {}.
+Er is een nieuw log begonnen. Het oude is {}.
+Delete all recordings
+Wis alle opnamen
+Click again to delete them for good
+Klik nog eens om ze voorgoed te wissen
+{} recordings are gone.
+{} opnamen zijn gewist.
+Delete the text file with all messages
+Wis het tekstbestand met alle berichten
+Click again to delete it for good
+Klik nog eens om het voorgoed te wissen
+The text file is gone.
+Het tekstbestand is gewist.
+The text file could not be deleted.
+Het tekstbestand kon niet gewist worden.
+Settings in use: {}
+Instellingen in gebruik: {}
+Change to {}
+Wissel naar {}
+Guide
+Gids
+Keys
+Toetsen
+
+# The waterfall
+Both here
+Beide hier
+Send where you listen
+Zend waar je luistert
+Listen where you send
+Luister waar je zendt
+Colours and speed of the waterfall
+Kleuren en snelheid van de waterval
+Red is where you send, green is the other station. Click to send at another place. The right button shows more.
+Rood is waar jij zendt, groen is het andere station. Klik om op een andere plek te zenden. De rechterknop laat meer zien.
+
+# The first start
+Welcome to Armchair Copy
+Welkom bij Armchair Copy
+Two things to fill in, and then you can listen. Nothing is sent before you switch it on.
+Vul twee dingen in, en dan kun je luisteren. Er wordt niets gezonden voordat jij het aanzet.
+Who and where are you?
+Wie en waar ben je?
+Where does the sound of the radio come from?
+Waar komt het geluid van de radio vandaan?
+Later
+Later
+Everything can be filled in under Settings as well.
+Alles kan ook later, bij Instellingen.
+
+# The settings
+Your station
+Je station
+Listening
+Luisteren
+Sending
+Zenden
+Contacts
+Verbindingen
+Radio
+Radio
+Frequencies
+Frequenties
+What is new
+Wat is nieuw
+Other programs
+Andere programma's
+Look
+Uiterlijk
+This program
+Dit programma
+Search the settings
+Zoek in de instellingen
+Nothing in the settings has that name. The names that WSJT-X uses can be found too.
+Niets in de instellingen heet zo. De namen uit WSJT-X kun je ook gebruiken.
+Somebody else at the radio
+Iemand anders aan de radio
+Several sets of settings
+Meer sets instellingen
+Sound of the radio
+Geluid van de radio
+Start
+Start
+How hard to look for messages
+Hoe hard zoeken naar berichten
+Keep recordings
+Opnamen bewaren
+Listen to a recording
+Naar een opname luisteren
+Where your sound goes
+Waar je geluid heen gaat
+Your place in the waterfall
+Je plek in de waterval
+Safety
+Veiligheid
+Your call sign in Morse
+Je roepnaam in morse
+How a contact goes
+Hoe een verbinding gaat
+Contests
+Contesten
+Your own texts
+Je eigen teksten
+F1 to F6
+F1 tot F6
+Your radio
+Je radio
+The cable
+De kabel
+What makes the radio transmit
+Wat de radio laat zenden
+Mode and tones
+Mode en tonen
+Small things
+Kleine dingen
+Where the modes are
+Waar de modes zitten
+Your bands
+Je banden
+When the dial of the radio is off
+Als de schaal van de radio afwijkt
+When a contact is complete
+Als een verbinding compleet is
+Your old log
+Je oude log
+Always in the log
+Altijd in het log
+For older logging programs
+Voor oudere logprogramma's
+All messages in a text file
+Alle berichten in een tekstbestand
+Colours
+Kleuren
+What counts as new
+Wat telt als nieuw
+Countries and Logbook of the World
+Landen en Logbook of the World
+Tell other programs what happens
+Vertel andere programma's wat er gebeurt
+Send each contact to a logging program
+Stuur elke verbinding naar een logprogramma
+PSK Reporter
+PSK Reporter
+Colours and size
+Kleuren en grootte
+Language
+Taal
+Lists
+Lijsten
+Waterfall
+Waterval
+A second radio
+Een tweede radio
+Clock
+Klok
+About
+Over
+Call sign
+Roepnaam
+This is not a call sign yet.
+Dit is nog geen roepnaam.
+A locator is two letters and two digits, and perhaps two more letters.
+Een locator is twee letters en twee cijfers, en misschien nog twee letters.
+Needed for calling CQ. Four characters are sent.
+Nodig om CQ te roepen. Er worden vier tekens verzonden.
+Part of the world
+Deel van de wereld
+1: Europe, Africa
+1: Europa, Afrika
+2: the Americas
+2: Amerika
+3: Asia, Oceania
+3: Azië, Oceanië
+Show all
+Toon alles
+Decides which frequencies are in the list, because band plans differ.
+Bepaalt welke frequenties in de lijst staan, want bandplannen verschillen.
+From ShackPatch, over the network
+Van ShackPatch, over het netwerk
+From a recording device on this PC
+Van een opnameapparaat op deze pc
+Choose one of these. With ShackPatch no virtual cable is needed.
+Kies een van deze. Met ShackPatch is er geen virtuele kabel nodig.
+Choose a device
+Kies een apparaat
+Both sides
+Beide kanten
+Left
+Links
+Right
+Rechts
+Open...
+Open...
+or type where it is
+of typ waar het staat
+Play
+Speel af
+Or an example of
+Of een voorbeeld van
+You can also drop a WAV file on this window. Its name tells the time, as in 261228_140530.wav.
+Je kunt ook een WAV-bestand op dit venster slepen. De naam geeft de tijd, zoals 261228_140530.wav.
+Not running while a recording plays.
+Staat stil zolang er een opname speelt.
+linked
+verbonden
+not there now
+nu niet aanwezig
+{} (not there now)
+{} (nu niet aanwezig)
+Nothing is sent here yet. In ShackPatch on {}, put a cord from the radio to this program.
+Er komt hier nog niets binnen. Leg in ShackPatch op {} een snoer van de radio naar dit programma.
+Leave this station
+Verlaat dit station
+To come back, you need a code from ShackPatch again.
+Om terug te komen heb je weer een code van ShackPatch nodig.
+On a PC with ShackPatch, open Settings and click "Add a PC". Then type the code that it shows.
+Open op een pc met ShackPatch de instellingen en klik op "Add a PC". Typ dan de code die je daar ziet.
+ShackPatch is nearby, but shows no code yet.
+ShackPatch is in de buurt, maar toont nog geen code.
+Looking for ShackPatch on your network...
+Zoekt ShackPatch op je netwerk...
+Code on {}
+Code op {}
+Join
+Doe mee
+If Windows asks whether this program may use your network, allow it.
+Vraagt Windows of dit programma je netwerk mag gebruiken, sta dat dan toe.
+Practice only, nothing goes out
+Alleen oefenen, er gaat niets uit
+Practice, and keep a recording of each message
+Oefenen, en een opname van elk bericht bewaren
+Through ShackPatch, to the PC with the transmitter
+Via ShackPatch, naar de pc met de zender
+To the interface on this PC
+Naar de interface op deze pc
+The recordings go in the folder "sent", next to the program.
+De opnamen komen in de map "sent", naast het programma.
+Choose the interface of the radio, not your speakers. The program never picks one by itself.
+Kies de interface van de radio, niet je luidsprekers. Het programma kiest nooit zelf.
+Remember the loudness for every band
+Onthoud het volume voor elke band
+Sending is always off when the program starts.
+Zenden staat altijd uit als het programma start.
+Join your ShackPatch station first.
+Doe eerst mee met je ShackPatch-station.
+Choose the PC
+Kies de pc
+In ShackPatch on {}, put a cord from "FT8 to send" to the transmitter, and arm it there. This program cannot arm it.
+Leg in ShackPatch op {} een snoer van "FT8 to send" naar de zender, en zet die daar op scherp. Dit programma kan dat niet.
+To let the program read and set the frequency, unzip Hamlib next to it. That is a free library for some 300 radios. Without it, you turn the knob yourself.
+Wil je dat het programma de frequentie leest en instelt, pak dan Hamlib ernaast uit. Dat is een gratis bibliotheek voor zo'n 300 radio's. Zonder draai je zelf aan de knop.
+No radio
+Geen radio
+Type a part of the name
+Typ een deel van de naam
+Its address
+Het adres
+Port
+Poort
+port
+poort
+Choose
+Kies
+Speed
+Snelheid
+Usual
+Gewoon
+Without a radio here you turn the knob yourself, and tell the program the band.
+Zonder radio hier draai je zelf aan de knop, en vertel je het programma de band.
+Test the link
+Test de verbinding
+There is no link yet. Choose the radio and its port.
+Er is nog geen verbinding. Kies de radio en de poort.
+The radio does not answer: {}.
+De radio antwoordt niet: {}.
+The radio answers. It is on {} MHz.
+De radio antwoordt. Hij staat op {} MHz.
+The radio is linked, but did not tell its frequency yet.
+De radio is verbonden, maar gaf zijn frequentie nog niet.
+Does not answer: {}
+Antwoordt niet: {}
+Linked, on {} MHz
+Verbonden, op {} MHz
+Linked
+Verbonden
+Your interface does it when it hears sound (VOX), or ShackPatch does it on the other PC. Choose a radio above for the other ways.
+Je interface doet het als die geluid hoort (VOX), of ShackPatch doet het op de andere pc. Kies hierboven een radio voor de andere manieren.
+The sound (VOX)
+Het geluid (VOX)
+A command
+Een opdracht
+On port
+Op poort
+The same port
+Dezelfde poort
+Sound comes in at
+Geluid komt binnen
+The rear
+Achter
+The front
+Voor
+Test transmitting
+Test het zenden
+Turn sending on first, at the right
+Zet eerst zenden aan, rechts
+The radio transmits for one second, without sound
+De radio zendt één seconde, zonder geluid
+Not tried with a real radio yet. Use a dummy load first, and set the radio's own time limit for transmitting.
+Nog niet geprobeerd met een echte radio. Gebruik eerst een dummyload, en stel in de radio zelf een tijdslimiet voor zenden in.
+Region
+Regio
+Note
+Notitie
+First
+Eerste
+Dates
+Data
+All
+Alle
+The first choice on this band
+De eerste keus op deze band
+Take it out of the list
+Haal uit de lijst
+Add for {}
+Voeg toe voor {}
+Back to the usual list
+Terug naar de gewone lijst
+Save as a file...
+Bewaar als bestand...
+For another PC, or to keep. WSJT-X can read it too.
+Voor een andere pc, of om te bewaren. WSJT-X kan het ook lezen.
+Open a file...
+Open een bestand...
+Its frequencies take the place of this list
+De frequenties daaruit komen in plaats van deze lijst
+Add from a file...
+Voeg toe uit een bestand...
+Only what is not in this list yet
+Alleen wat nog niet in deze lijst staat
+Only shown on some days, as for an expedition
+Alleen op bepaalde dagen tonen, zoals voor een expeditie
+Shown from {}
+Getoond vanaf {}
+Shown until {}
+Getoond tot {}
+Shown from {} until {}
+Getoond van {} tot {}
+Only shown between these moments, in UTC. Leave a field empty for no limit.
+Alleen tussen deze tijden getoond, in UTC. Laat een veld leeg voor geen grens.
+From
+Van
+Until
+Tot
+Write it like 2026-12-28 or 2026-12-28 14:00.
+Schrijf het als 2026-12-28 of 2026-12-28 14:00.
+The antenna is for your own notes, and PSK Reporter gets it too. With a transverter, fill in how much the radio is higher (+) or lower (-) than the real frequency.
+De antenne is voor jezelf, en PSK Reporter krijgt hem ook. Vul bij een transverter in hoeveel de radio hoger (+) of lager (-) staat dan de echte frequentie.
+Antenna
+Antenne
+Transverter, MHz
+Transverter, MHz
+The program knows {} countries.
+Het programma kent {} landen.
+Get the newest list of countries
+Haal de nieuwste lijst met landen
+There is no list of Logbook of the World users yet.
+Er is nog geen lijst met gebruikers van Logbook of the World.
+{} stations use the Logbook of the World.
+{} stations gebruiken Logbook of the World.
+Get the list of Logbook of the World users
+Haal de lijst met gebruikers van Logbook of the World
+Active within
+Actief binnen
+ days
+ dagen
+These come from the internet when you click, and never by themselves.
+Deze komen van internet als je klikt, en nooit vanzelf.
+Check the clock over the internet
+Kijk de klok na via internet
+The clock of this PC is right.
+De klok van deze pc loopt gelijk.
+The clock of this PC is wrong.
+De klok van deze pc loopt niet gelijk.
+Not checked yet.
+Nog niet nagekeken.
+It asks the time server that Windows uses too. The stations you hear are used as well.
+Dit vraagt de tijdserver die Windows ook gebruikt. De stations die je hoort helpen ook mee.
+Call sign of the operator
+Roepnaam van de operator
+Goes in the log with each contact. Leave it empty when that is you.
+Komt bij elke verbinding in het log. Laat leeg als jij dat zelf bent.
+For example one for home and one for portable. Each has its own settings; the log is shared.
+Bijvoorbeeld een voor thuis en een voor onderweg. Elke set heeft eigen instellingen; het log is gedeeld.
+In use now
+Nu in gebruik
+Make a copy
+Maak een kopie
+As at the first start
+Zoals bij de eerste start
+Everything in this set except your call sign and locator
+Alles in deze set behalve je roepnaam en locator
+Click once more to put all these settings back.
+Klik nog eens om al deze instellingen terug te zetten.
+Use this
+Gebruik deze
+Copy the settings of now into it
+Kopieer de instellingen van nu hierheen
+Click twice to delete it
+Klik twee keer om te wissen
+Standard
+Standaard
+Listen as soon as the program starts
+Luister zodra het programma start
+Fast, for a slow PC
+Snel, voor een trage pc
+Normal
+Normaal
+Deep: finds the most, and takes a little longer
+Diep: vindt het meest, en duurt iets langer
+Nothing
+Niets
+Periods with messages
+Perioden met berichten
+Every period
+Elke periode
+Folder
+Map
+next to the program
+naast het programma
+Open the folder
+Open de map
+One period of FT8 is 360 kB, so a whole day is 2 GB.
+Een periode van FT8 is 360 kB, dus een hele dag is 2 GB.
+You listen at
+Je luistert op
+Always send at your own place, whoever you answer
+Zend altijd op je eigen plek, wie je ook antwoordt
+Sending goes off when nobody touched the program for
+Zenden gaat uit als niemand het programma aanraakt gedurende
+ min
+ min
+ ppm
+ ppm
+Sending goes off after each contact
+Zenden gaat uit na elke verbinding
+A double-click on a station also turns sending on
+Dubbelklikken op een station zet ook zenden aan
+After each contact
+Na elke verbinding
+Every
+Elke
+Some countries ask for this. Most do not.
+Sommige landen vragen dit. De meeste niet.
+Go on by itself when the other station answers
+Ga vanzelf door als het andere station antwoordt
+After your CQ, answer
+Na je CQ: antwoord
+The strongest station
+Het sterkste station
+The farthest station
+Het verste station
+Nobody, you choose
+Niemand, jij kiest
+Call CQ in
+Roep CQ in
+The next period
+De volgende periode
+Even periods
+Even perioden
+Odd periods
+Oneven perioden
+Stop without an answer
+Stop zonder antwoord
+after
+na
+ times
+ keer
+and a CQ after
+en een CQ na
+End with RR73, one message shorter than RRR and 73
+Eindig met RR73, een bericht korter dan RRR en 73
+Answer a CQ with the report at once, without your locator
+Antwoord een CQ meteen met het rapport, zonder je locator
+A contest where stations exchange locators
+Een contest waarin stations locators uitwisselen
+For the NA VHF, WW Digi and ARRL Digital contests. Field Day, RTTY Roundup, EU VHF, and Fox and Hound are not in this version, because its decoder cannot read their messages.
+Voor de contesten NA VHF, WW Digi en ARRL Digital. Field Day, RTTY Roundup, EU VHF en Fox and Hound zitten niet in deze versie, want de decoder kan die berichten niet lezen.
+CQ is for
+CQ is voor
+Up to four letters, such as DX or POTA, or three digits.
+Hoogstens vier letters, zoals DX of POTA, of drie cijfers.
+Texts of at most 13 characters that you can pick under "Send a text".
+Teksten van hoogstens 13 tekens die je kunt kiezen bij "Zend een tekst".
+too long, or a sign that FT8 does not have
+te lang, of een teken dat FT8 niet heeft
+Add
+Voeg toe
+F1 to F6 choose your next message, as in contest programs
+F1 tot F6 kiezen je volgende bericht, zoals in contestprogramma's
+Only for a radio on a serial port.
+Alleen voor een radio op een seriële poort.
+"Usual" is right for nearly every radio.
+"Gewoon" is goed voor bijna elke radio.
+Data bits
+Databits
+Stop bits
+Stopbits
+Handshake
+Handshake
+None
+Geen
+Hardware
+Hardware
+Always on
+Altijd aan
+Always off
+Altijd uit
+For this the program needs a link with the radio. Set the radio to USB, or USB data, yourself.
+Hiervoor heeft het programma een verbinding met de radio nodig. Zet de radio zelf op USB of USB-data.
+Set the radio to
+Zet de radio op
+Leave it
+Niets doen
+USB data
+USB-data
+Keep your tones between 1500 and 2000 Hz
+Houd je tonen tussen 1500 en 2000 Hz
+No
+Nee
+Yes, with the split of the radio
+Ja, met de split van de radio
+Yes, by moving the radio while it sends
+Ja, door de radio te verschuiven tijdens het zenden
+Low tones can make the radio send their overtones too. With this your signal is clean wherever you send.
+Bij lage tonen kan de radio ook boventonen uitzenden. Hiermee is je signaal overal schoon.
+With VOX the radio cannot be moved in time. Choose another way to transmit.
+Met VOX kan de radio niet op tijd verschuiven. Kies een andere manier om te zenden.
+Ask for the frequency
+Vraag de frequentie
+every 
+elke 
+Transmit before the sound
+Zenden voor het geluid
+A power amplifier may need more time to switch.
+Een eindtrap heeft soms meer tijd nodig om te schakelen.
+At the start, set the radio to the frequency of last time
+Zet de radio bij de start op de frequentie van de vorige keer
+Off by
+Afwijking
+and
+en
+Only for a radio that the program is linked with. Most modern radios need nothing here.
+Alleen voor een radio waarmee het programma verbonden is. De meeste moderne radio's hebben dit niet nodig.
+It goes in the log by itself
+Die komt vanzelf in het log
+Show a form first, to add a name or a comment
+Toon eerst een formulier, voor een naam of een opmerking
+Any ADIF file, such as the log of WSJT-X. Then the program knows whom you worked before. The other file stays as it is.
+Elk ADIF-bestand, zoals het log van WSJT-X. Dan weet het programma wie je al gewerkt hebt. Het andere bestand blijft zoals het is.
+Your power, in watts
+Je vermogen, in watt
+Also put the mode and the reports in the comment
+Zet de mode en de rapporten ook in de opmerking
+Write RTTY instead of FT8 or FT4
+Schrijf RTTY in plaats van FT8 of FT4
+Only for a program that does not know these modes.
+Alleen voor een programma dat deze modes niet kent.
+One file
+Eén bestand
+A file for each year
+Een bestand per jaar
+For each month
+Per maand
+Every message with its time, frequency and strength, in the same lines as the file ALL.TXT of WSJT-X.
+Elk bericht met tijd, frequentie en sterkte, in dezelfde regels als het bestand ALL.TXT van WSJT-X.
+What fits first, from the top, gives a message its colour. New is compared with your log.
+Wat van boven af het eerst past, geeft een bericht zijn kleur. Nieuw is vergeleken met je log.
+Back to the usual colours
+Terug naar de gewone kleuren
+Only who calls you and who calls CQ
+Alleen wie jou roept en wie CQ roept
+Count FT8 and FT4 apart
+Tel FT8 en FT4 apart
+Only the first two letters of a locator count
+Alleen de eerste twee letters van een locator tellen
+Also the countries that count only for some European awards
+Ook de landen die alleen voor sommige Europese awards tellen
+Also mark stations that are ending a contact
+Kleur ook stations die een verbinding afsluiten
+For GridTracker, JTAlert, Log4OM and others
+Voor GridTracker, JTAlert, Log4OM en andere
+It speaks the language of WSJT-X, so those programs need no other settings. They were not tried yet with this program.
+Dit spreekt de taal van WSJT-X, dus die programma's hoeven niet anders ingesteld te worden. Ze zijn nog niet met dit programma geprobeerd.
+To address
+Naar adres
+127.0.0.1 is this PC. A group address, such as 224.0.0.1, reaches several programs at once.
+127.0.0.1 is deze pc. Een groepsadres, zoals 224.0.0.1, bereikt meer programma's tegelijk.
+The group is on these networks of this PC. Without a tick, Windows chooses one.
+De groep zit op deze netwerken van deze pc. Zonder vinkje kiest Windows er een.
+Networks to cross
+Netwerken ver
+Known there as
+Daar bekend als
+If a program does not notice this one, type WSJT-X here.
+Ziet een programma dit niet, typ hier dan WSJT-X.
+They may ask for something, such as answering a station
+Ze mogen iets vragen, zoals een station antwoorden
+They can never turn sending on.
+Ze kunnen zenden nooit aanzetten.
+Then the program blinks in the taskbar
+Dan knippert het programma in de taakbalk
+Then the window comes to the front
+Dan komt het venster naar voren
+Each new contact in your log also goes to another program
+Elke nieuwe verbinding in je log gaat ook naar een ander programma
+Tell PSK Reporter which stations you hear
+Vertel PSK Reporter welke stations je hoort
+That is a free website with a map of who hears whom. It gets your call sign, your locator, your antenna and the stations that you hear, and shows them to everybody.
+Dat is een gratis website met een kaart van wie wie hoort. Die krijgt je roepnaam, je locator, je antenne en de stations die je hoort, en toont dat aan iedereen.
+Use a steady link (TCP)
+Gebruik een vaste verbinding (TCP)
+It is off until you turn it on. Recordings are never reported, and nothing is when the clock is wrong. It was only tried with a pretend website.
+Dit staat uit tot jij het aanzet. Opnamen worden nooit gemeld, en als de klok niet gelijk loopt wordt er niets gemeld. Het is alleen met een nagebootste website geprobeerd.
+Like Windows
+Zoals Windows
+Light
+Licht
+Dark
+Donker
+Normal size
+Normale grootte
+Larger
+Groter
+Largest
+Grootst
+English
+English
+Nederlands
+Nederlands
+Text of the messages
+Tekst van de berichten
+Show the country
+Toon het land
+Short, as PA instead of Netherlands
+Kort, dus PA in plaats van Netherlands
+Miles instead of kilometres
+Mijlen in plaats van kilometers
+A line between periods
+Een lijn tussen perioden
+The newest messages at the top
+De nieuwste berichten bovenaan
+Mark the station of your contact in every message
+Markeer het station van je verbinding in elk bericht
+Mark its locator too
+Markeer ook de locator
+Sea
+Zee
+Fire
+Vuur
+Green
+Groen
+Grey
+Grijs
+Brightness
+Helderheid
+Contrast
+Contrast
+to
+tot
+Shows the last
+Toont de laatste
+1 min
+1 min
+2 min
+2 min
+4 min
+4 min
+Line with the strength
+Lijn met de sterkte
+Now
+Nu
+Average
+Gemiddeld
+Make the noise even, also at the edges of the filter
+Maak de ruis gelijkmatig, ook aan de randen van het filter
+A line and the time at each period
+Een lijn en de tijd bij elke periode
+Every copy of the program has its own radio, sound and settings. They share the log.
+Elke kopie van het programma heeft een eigen radio, geluid en instellingen. Het log is gedeeld.
+This copy is called {}.
+Deze kopie heet {}.
+Open the first one
+Open de eerste
+Open {}
+Open {}
+a short name
+een korte naam
+Make a copy and open it
+Maak een kopie en open die
+Not opened: {}.
+Niet geopend: {}.
+Click in the waterfall
+Klik in de waterval
+Send there
+Zend daar
+Shift and click there
+Shift en klik daar
+Listen there
+Luister daar
+Ctrl and click there
+Ctrl en klik daar
+Send and listen there
+Zend en luister daar
+Double-click a station
+Dubbelklik op een station
+Answer it
+Antwoord het
+Right button
+Rechterknop
+More to do with a message or a place
+Meer mogelijkheden met een bericht of een plek
+Armchair Copy {}, made for PA0BWL. MIT licence.
+Armchair Copy {}, gemaakt voor PA0BWL. MIT-licentie.
+Read the guide
+Lees de gids
+"Armchair copy" is what hams say of a signal so clear that you can lean back in your chair and listen.
+"Armchair copy" zeggen zendamateurs van een signaal dat zo helder is dat je achterover kunt leunen in je stoel.
+Messages are decoded by {}.
+Berichten worden gedecodeerd door {}.
+The list of countries is by Jim Reisert, AD1C (country-files.com).
+De lijst met landen is van Jim Reisert, AD1C (country-files.com).
+
+# What can be new
+Sent by you
+Door jou gezonden
+New continent
+Nieuw werelddeel
+new continent
+nieuw werelddeel
+New continent on this band
+Nieuw werelddeel op deze band
+continent new on band
+werelddeel nieuw op band
+Continent new on band
+Werelddeel nieuw op band
+New CQ zone
+Nieuwe CQ-zone
+new CQ zone
+nieuwe CQ-zone
+New CQ zone on this band
+Nieuwe CQ-zone op deze band
+CQ zone new on band
+CQ-zone nieuw op band
+New ITU zone
+Nieuwe ITU-zone
+new ITU zone
+nieuwe ITU-zone
+New ITU zone on this band
+Nieuwe ITU-zone op deze band
+ITU zone new on band
+ITU-zone nieuw op band
+New country
+Nieuw land
+new country
+nieuw land
+New country on this band
+Nieuw land op deze band
+country new on band
+land nieuw op band
+Country new on band
+Land nieuw op band
+New locator
+Nieuwe locator
+new locator
+nieuwe locator
+New locator on this band
+Nieuwe locator op deze band
+locator new on band
+locator nieuw op band
+Locator new on band
+Locator nieuw op band
+New station
+Nieuw station
+new
+nieuw
+New
+Nieuw
+New station on this band
+Nieuw station op deze band
+new on band
+nieuw op band
+New on band
+Nieuw op band
+Uses Logbook of the World
+Gebruikt Logbook of the World
+LoTW
+LoTW
+
+# Ways of travel
+Aircraft scatter
+Verstrooiing door vliegtuigen
+Aurora-E
+Aurora-E
+Aurora
+Aurora
+Back scatter
+Terugverstrooiing
+EchoLink
+EchoLink
+Earth-Moon-Earth
+Aarde-maan-aarde
+Sporadic E
+Sporadische E
+F2 reflection
+F2-reflectie
+Field aligned irregularities
+Onregelmatigheden langs het aardmagneetveld
+Ground wave
+Grondgolf
+Internet
+Internet
+Ionoscatter
+Ionoscatter
+Line of sight
+Zichtlijn
+Meteor scatter
+Meteoorverstrooiing
+Repeater
+Repeater
+Rain scatter
+Regenverstrooiing
+Satellite
+Satelliet
+Trans-equatorial
+Trans-equatoriaal
+Tropospheric ducting
+Troposferische geleiding
+
+# What the program says while it works
+{}: {}
+{}: {}
+The clock of this PC is {} too {}. {}
+De klok van deze pc loopt {} {}. {}
+{} seconds
+{} seconden
+much
+veel
+fast
+voor
+slow
+achter
+Others may not hear you well.
+Anderen horen je misschien niet goed.
+Nothing can be decoded like this.
+Zo kan er niets gedecodeerd worden.
+FT8 and FT4 need a clock that is right within a second. In Windows, open Settings, Time & language, Date & time, and click "Sync now".
+FT8 en FT4 hebben een klok nodig die op een seconde na gelijk loopt. Open in Windows Instellingen, Tijd en taal, Datum en tijd, en klik op "Nu synchroniseren".
+The settings cannot be read: {}.
+De instellingen kunnen niet gelezen worden: {}.
+The settings were damaged. The program starts with new ones.
+De instellingen waren beschadigd. Het programma begint met nieuwe.
+cannot save the settings in {}
+de instellingen kunnen niet bewaard worden in {}
+this is not a list of countries
+dit is geen lijst met landen
+Hamlib is not next to this program
+Hamlib staat niet naast dit programma
+No link to the radio: {}.
+Geen verbinding met de radio: {}.
+No link to the radio: {}. Is it on, and is its cable in?
+Geen verbinding met de radio: {}. Staat hij aan, en zit de kabel erin?
+The radio did not take the frequency: {}.
+De radio nam de frequentie niet over: {}.
+Not fetched: {}.
+Niet opgehaald: {}.
+that is not a recording
+dat is geen opname
+the file cannot be kept
+het bestand kan niet bewaard worden
+This is a recording of {} from the makers of WSJT-X.
+Dit is een opname van {} van de makers van WSJT-X.
+The list of countries is new, with {} of them.
+De lijst met landen is nieuw, met {} landen.
+that is not a list of call signs
+dat is geen lijst met roepnamen
+The recording is not kept: {}.
+De opname is niet bewaard: {}.
+There is no period to decode again yet.
+Er is nog geen periode om opnieuw te decoderen.
+Decoded once more: {} new.
+Nog eens gedecodeerd: {} nieuw.
+Other programs hear nothing: {}.
+Andere programma's horen niets: {}.
+the contact did not go to the other log
+de verbinding ging niet naar het andere log
+cannot write {}
+kan niet schrijven in {}
+the file does not come
+het bestand komt niet
+cannot read the log {}
+kan het log {} niet lezen
+there is no log file
+er is geen logbestand
+cannot move {}
+kan {} niet verplaatsen
+the contact is not saved
+de verbinding is niet bewaard
+"{}" is not on the network
+"{}" is niet op het netwerk
+Windows does not send to that network
+Windows zendt niet naar dat netwerk
+Windows gives no network port
+Windows geeft geen netwerkpoort
+this is not a list of frequencies. In WSJT-X, save it with the name ending in .qrg.json
+dit is geen lijst met frequenties. Bewaar die in WSJT-X met een naam die eindigt op .qrg.json
+there are no frequencies in it
+er staan geen frequenties in
+there is nothing in it for FT8 or FT4
+er staat niets in voor FT8 of FT4
+cannot start Hamlib
+Hamlib kan niet starten
+Hamlib does not start
+Hamlib start niet
+the radio cannot be reached
+de radio is niet te bereiken
+the radio does not answer
+de radio antwoordt niet
+Hamlib stopped
+Hamlib is gestopt
+the radio does not answer, or says no
+de radio antwoordt niet, of weigert
+the radio gives a strange frequency
+de radio geeft een vreemde frequentie
+Hamlib in another program (rigctld)
+Hamlib in een ander programma (rigctld)
+cannot start the guard of the radio
+de bewaker van de radio kan niet starten
+Looking for the radio.
+Zoekt de radio.
+no way to hear the guard
+de bewaker is niet te horen
+The link to the radio stopped. Open Settings and choose the radio again.
+De verbinding met de radio is gestopt. Open Instellingen en kies de radio opnieuw.
+the link to the radio is closed
+de verbinding met de radio is gesloten
+the link to the radio stopped
+de verbinding met de radio is gestopt
+the interface switches this radio by sound, and not this program
+de interface schakelt deze radio op geluid, en niet dit programma
+Windows cannot protect the station key
+Windows kan de sleutel van het station niet beschermen
+the station key is damaged
+de sleutel van het station is beschadigd
+Windows cannot open the station key
+Windows kan de sleutel van het station niet openen
+this program does not switch the radio now
+dit programma schakelt de radio nu niet
+Nothing goes on the air.
+Er gaat niets de lucht in.
+Each message becomes a recording in the folder "sent". Nothing goes on the air.
+Elk bericht wordt een opname in de map "sent". Er gaat niets de lucht in.
+"{}" does not fit in an {} message
+"{}" past niet in een bericht van {}
+a tone
+een toon
+"{}" is not connected
+"{}" is niet aangesloten
+cannot use "{}"
+kan "{}" niet gebruiken
+"{}" gives sound in a form this program does not know ({})
+"{}" geeft geluid in een vorm die dit programma niet kent ({})
+cannot open "{}"
+kan "{}" niet openen
+cannot start recording
+de opname kan niet beginnen
+No sound: {}.
+Geen geluid: {}.
+"{}" stopped: {}.
+"{}" is gestopt: {}.
+"{}" stopped: {}
+"{}" is gestopt: {}
+"{}" gives no sound.
+"{}" geeft geen geluid.
+"{}" is not open yet
+"{}" is nog niet open
+"{}" wants sound in a form this program does not know ({})
+"{}" wil geluid in een vorm die dit programma niet kent ({})
+cannot start playing
+het afspelen kan niet beginnen
+Goes to "{}" on this PC.
+Gaat naar "{}" op deze pc.
+the other PC
+de andere pc
+The network cannot be used: {}.
+Het netwerk kan niet gebruikt worden: {}.
+That PC is gone. Is ShackPatch still open there?
+Die pc is weg. Staat ShackPatch daar nog open?
+That is not the right code. Look again and type it once more.
+Dat is niet de goede code. Kijk nog eens en typ hem opnieuw.
+Too many wrong codes. Ask ShackPatch for a new one.
+Te veel foute codes. Vraag ShackPatch om een nieuwe.
+That code is too old. Ask ShackPatch for a new one.
+Die code is te oud. Vraag ShackPatch om een nieuwe.
+That PC does not answer. Is its firewall open for ShackPatch?
+Die pc antwoordt niet. Staat de firewall daar open voor ShackPatch?
+That station already has as many PCs as it can have.
+Dat station heeft al zoveel pc's als het kan hebben.
+Not in a ShackPatch station yet. Open Settings to join one.
+Nog niet in een ShackPatch-station. Open Instellingen om mee te doen.
+No other PC of the ShackPatch station is on.
+Er staat geen andere pc van het ShackPatch-station aan.
+The chosen ShackPatch line is not there.
+De gekozen ShackPatch-lijn is er niet.
+Nothing is sent here yet. In ShackPatch on the other PC, put a cord from the radio to "{}".
+Er komt hier nog niets binnen. Leg in ShackPatch op de andere pc een snoer van de radio naar "{}".
+The ShackPatch line is there, but no sound comes through it.
+De ShackPatch-lijn is er, maar er komt geen geluid doorheen.
+Goes to the other PC through ShackPatch. The transmitter there has a switch of its own.
+Gaat via ShackPatch naar de andere pc. De zender heeft daar een eigen schakelaar.
+the ShackPatch PC with the transmitter is not linked
+de ShackPatch-pc met de zender is niet verbonden
+cannot read {}
+kan {} niet lezen
+this recording has an unusual format
+deze opname heeft een ongewone vorm
+cannot make the folder {}
+kan de map {} niet maken
+PSK Reporter cannot be found
+PSK Reporter is niet te vinden
+PSK Reporter does not answer
+PSK Reporter antwoordt niet
+the report cannot be sent
+de melding kan niet verstuurd worden
+Contact with {} is complete. Look at it, and put it in the log.
+De verbinding met {} is compleet. Kijk hem na en zet hem in het log.
+Contact with {} is complete and in the log.
+De verbinding met {} is compleet en staat in het log.
+Contact with {} is complete, but {}.
+De verbinding met {} is compleet, maar {}.
+{} did not answer. Stopped after {} times.
+{} antwoordde niet. Gestopt na {} keer.
+Nobody answered the CQ. Stopped calling.
+Niemand antwoordde op de CQ. Gestopt met roepen.
+{} is in contact with {}. Stopped calling; try again when they are ready.
+{} heeft verbinding met {}. Gestopt met roepen; probeer het weer als ze klaar zijn.
+Sending went off: nobody used the program for {} minutes.
+Zenden ging uit: niemand gebruikte het programma gedurende {} minuten.
+Sending went off: {}.
+Zenden ging uit: {}.
+Sending went off after the last message.
+Zenden ging uit na het laatste bericht.
+Sending is off, because it failed: {}.
+Zenden staat uit, want het mislukte: {}.
+{} in Morse
+{} in morse
+There is no call sign to answer in that message.
+In dat bericht staat geen roepnaam om te antwoorden.
+a tone to tune with
+een toon om af te stemmen
+Switch sending on first. Then the tone can go out.
+Zet eerst zenden aan. Dan kan de toon uit.
+The tone cannot go out: {}.
+De toon kan niet uit: {}.
+Switch sending on first. Then the radio can be tried.
+Zet eerst zenden aan. Dan kun je de radio proberen.
+Something is going out already.
+Er gaat al iets uit.
+The radio should transmit now, for one second and without sound.
+De radio hoort nu te zenden, een seconde lang en zonder geluid.
+Not tried: {}.
+Niet geprobeerd: {}.
+the clock of this PC is wrong
+de klok van deze pc loopt niet gelijk
+Sending stays off: {}.
+Zenden blijft uit: {}.

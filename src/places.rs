@@ -1,8 +1,11 @@
 //! Bands, and where on them each mode is usual.
 
+use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use crate::mode::Mode;
+use crate::time::{Ms, moment, read_moment};
 
 /// Every band with its edges in kHz.
 const BANDS: [(&str, f64, f64); 18] = [
@@ -71,6 +74,21 @@ pub struct Place {
     pub main: bool,
     #[serde(default)]
     pub note: String,
+    /// Only shown between these moments, as for an expedition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Ms>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<Ms>,
+}
+
+impl Place {
+    pub fn new(mode: Mode, hz: u64) -> Place {
+        Place { mode, hz, region: Region::All, main: false, note: String::new(), from: None, until: None }
+    }
+
+    pub fn is_open(&self, now: Ms) -> bool {
+        self.from.is_none_or(|f| f <= now) && self.until.is_none_or(|u| now < u)
+    }
 }
 
 fn everywhere() -> Region {
@@ -108,7 +126,7 @@ pub fn usual() -> Vec<Place> {
         (50318.0, Region::All),
         (144170.0, Region::All),
     ];
-    let place = |mode, khz: f64, region| Place { mode, hz: (khz * 1000.0).round() as u64, region, main: khz == 50313.0, note: String::new() };
+    let place = |mode, khz: f64, region| Place { region, main: khz == 50313.0, ..Place::new(mode, (khz * 1000.0).round() as u64) };
     let mut all: Vec<Place> = ft8.into_iter().map(|(k, r)| place(Mode::Ft8, k as f64, r)).collect();
     all.extend(ft4.into_iter().map(|(k, r)| place(Mode::Ft4, k, r)));
     sort(&mut all);
@@ -120,17 +138,78 @@ pub fn sort(all: &mut [Place]) {
     all.sort_by_key(|p| (p.mode != Mode::Ft8, p.hz));
 }
 
+/// The list as a file. WSJT-X reads the same kind, `.qrg.json`, and writes it.
+pub fn to_text(all: &[Place], now: Ms) -> String {
+    let when = |t: Option<Ms>| t.map(|t| moment(t, true).replace(' ', "T") + "Z").unwrap_or_default();
+    let region = |r| match r {
+        Region::All => "All",
+        Region::One => "Region 1",
+        Region::Two => "Region 2",
+        Region::Three => "Region 3",
+    };
+    let one = |p: &Place| {
+        json!({
+            "frequency": format!("{:.6}", p.hz as f64 / 1e6), "mode": p.mode.name(), "region": region(p.region), "description": p.note,
+            "source": "", "start_time": when(p.from), "end_time": when(p.until), "preferred": p.main,
+        })
+    };
+    let file = json!({
+        "wsjtx_file": "qrg", "wsjtx_version": "Armchair Copy", "generated_at": when(Some(now)), "wsjtx_filetype": "0xADBCCBDB",
+        "qrg_version": "0x65", "frequency_count": all.len(), "frequencies": all.iter().map(one).collect::<Vec<_>>(),
+    });
+    serde_json::to_string_pretty(&file).unwrap_or_default()
+}
+
+/// Reads such a file. Places of modes that this program does not have are left out; the second number counts them.
+pub fn from_text(text: &str) -> Result<(Vec<Place>, usize)> {
+    let file: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).context("this is not a list of frequencies. In WSJT-X, save it with the name ending in .qrg.json")?;
+    let lines = file["frequencies"].as_array().context("there are no frequencies in it")?;
+    let read = |v: &Value| {
+        let text = |k: &str| v[k].as_str().unwrap_or("");
+        let mhz: f64 = text("frequency").replace([' ', '\u{a0}'], "").replace(',', ".").parse().ok()?;
+        let mode = Mode::ALL.into_iter().find(|m| m.name() == text("mode"))?;
+        let region = match text("region") {
+            "Region 1" => Region::One,
+            "Region 2" => Region::Two,
+            "Region 3" => Region::Three,
+            _ => Region::All,
+        };
+        let hz = (mhz * 1e6).round() as u64;
+        band_of(hz)?;
+        let main = v["preferred"].as_bool().unwrap_or(false);
+        Some(Place { region, main, note: text("description").into(), from: read_moment(text("start_time")), until: read_moment(text("end_time")), ..Place::new(mode, hz) })
+    };
+    let mut all: Vec<Place> = lines.iter().filter_map(read).collect();
+    ensure!(!all.is_empty(), "there is nothing in it for FT8 or FT4");
+    let skipped = lines.len() - all.len();
+    sort(&mut all);
+    Ok((all, skipped))
+}
+
+/// Adds the places that are not there yet. Gives how many.
+pub fn merge(all: &mut Vec<Place>, more: Vec<Place>) -> usize {
+    let was = all.len();
+    for p in more {
+        if !all.iter().any(|x| (x.mode, x.hz, x.region, x.from, x.until) == (p.mode, p.hz, p.region, p.from, p.until)) {
+            // The first choice of the user stays that.
+            all.push(Place { main: false, ..p });
+        }
+    }
+    sort(all);
+    all.len() - was
+}
+
 /// The places of a mode in a part of the world, from low to high.
-pub fn of(all: &[Place], mode: Mode, region: Region) -> Vec<&Place> {
-    let here = |p: &&Place| p.mode == mode && (p.region == Region::All || region == Region::All || p.region == region);
+pub fn of(all: &[Place], mode: Mode, region: Region, now: Ms) -> Vec<&Place> {
+    let here = |p: &&Place| p.mode == mode && p.is_open(now) && (p.region == Region::All || region == Region::All || p.region == region);
     let mut out: Vec<&Place> = all.iter().filter(here).collect();
     out.sort_by_key(|p| p.hz);
     out
 }
 
 /// Where to go on a band: the main place, or else the first.
-pub fn on_band(all: &[Place], mode: Mode, region: Region, band: &str) -> Option<u64> {
-    let there: Vec<&Place> = of(all, mode, region).into_iter().filter(|p| band_of(p.hz) == Some(band)).collect();
+pub fn on_band(all: &[Place], mode: Mode, region: Region, band: &str, now: Ms) -> Option<u64> {
+    let there: Vec<&Place> = of(all, mode, region, now).into_iter().filter(|p| band_of(p.hz) == Some(band)).collect();
     there.iter().find(|p| p.main).or(there.first()).map(|p| p.hz)
 }
 
@@ -169,9 +248,9 @@ mod tests {
         for p in &all {
             assert!(band_of(p.hz).is_some() && !is_unusual(&all, p.mode, p.hz), "{p:?}");
         }
-        assert_eq!(on_band(&all, Mode::Ft8, Region::One, "6m"), Some(50_313_000));
-        assert_eq!(on_band(&all, Mode::Ft4, Region::One, "80m"), Some(3_575_000));
-        assert_eq!(on_band(&all, Mode::Ft8, Region::Two, "4m"), None);
+        assert_eq!(on_band(&all, Mode::Ft8, Region::One, "6m", 0), Some(50_313_000));
+        assert_eq!(on_band(&all, Mode::Ft4, Region::One, "80m", 0), Some(3_575_000));
+        assert_eq!(on_band(&all, Mode::Ft8, Region::Two, "4m", 0), None);
         assert_eq!((band_of(14_200_000), is_unusual(&all, Mode::Ft8, 14_200_000)), (Some("20m"), true));
         assert!(is_unusual(&all, Mode::Ft8, 14_080_000) && !is_unusual(&all, Mode::Ft4, 14_080_000));
         assert_eq!(band_of(15_000_000), None);
@@ -185,5 +264,30 @@ mod tests {
         assert_eq!((read_frequency("abc"), read_frequency("0"), read_frequency("NaN")), (None, None, None));
         let short = |t| read_short(t, 10_368_100_000, |b| (b == "20m").then_some(14_074_000));
         assert_eq!((short("165k"), short("20m "), short("7.074")), (Some(10_368_165_000), Some(14_074_000), Some(7_074_000)));
+    }
+
+    #[test]
+    fn a_place_for_a_few_days() {
+        let day = read_moment("2026-12-28").unwrap();
+        let p = Place { from: Some(day), until: Some(day + 86_400_000), main: true, ..Place::new(Mode::Ft8, 14_090_000) };
+        let mut all = usual();
+        all.push(p);
+        let there = |now| on_band(&all, Mode::Ft8, Region::One, "20m", now);
+        assert_eq!((there(day - 1), there(day), there(day + 86_400_000)), (Some(14_074_000), Some(14_090_000), Some(14_074_000)));
+    }
+
+    #[test]
+    fn the_list_in_a_file() {
+        let mut all = usual();
+        all[3] = Place { note: "DX \"net\"".into(), from: read_moment("2026-12-28 10:00"), until: read_moment("2027-01-02"), main: true, ..all[3].clone() };
+        let text = to_text(&all, 0);
+        assert_eq!(from_text(&text).unwrap(), (all.clone(), 0));
+        // As WSJT-X writes it, with other modes in it and dates that are empty.
+        let theirs = r#"{"frequencies":[{"frequency":"14.074 000","mode":"FT8","region":"All","description":"","source":"","start_time":"","end_time":"","preferred":true},
+            {"frequency":"14.076000","mode":"JT65","region":"Region 1"},{"frequency":"10.131000","mode":"FT8","region":"Region 1","start_time":"2026-01-01T00:00:00Z"}]}"#;
+        let (got, skipped) = from_text(theirs).unwrap();
+        assert_eq!((got.len(), skipped, got[0].hz, got[0].region, got[1].main), (2, 1, 10_131_000, Region::One, true));
+        assert_eq!((merge(&mut all, got.clone()), merge(&mut all, got)), (1, 0));
+        assert!(from_text("{}").is_err() && from_text("\u{ad}\u{bc}").is_err());
     }
 }

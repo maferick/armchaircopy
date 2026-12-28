@@ -1,0 +1,86 @@
+# Guide
+
+How to work with Armchair Copy, from the first start to a contact in the log. In the program it is in the menu at the top right.
+
+**This program has never been used on the air.** Try the transmitter into a dummy load first, at low power.
+
+## The first start
+
+- Fill in your **call sign** and your **locator**. Six characters are best for distances; four are sent.
+- Choose **where the sound comes from**. *ShackPatch* brings it from another PC. A *recording device* is the interface or the sound card of your radio on this PC.
+- Click **Start listening**. Nothing goes out: sending is off at every start.
+
+No radio at hand? Choose **Listen to an example** in the menu. You then see a busy band.
+
+## The screen
+
+- **At the top:** the mode, the band, the time in UTC, and a bar that fills up during each period. A period of FT8 takes 15 seconds, and one of FT4 takes 7.5.
+- **The waterfall** shows the band. Each signal is a stripe. The red mark is the place where you send.
+- **Calling now** lists the stations that you can answer. **All messages** shows everything. **Near you** shows what is said at the place that you listen to.
+- **On the right:** the switch for sending, and your contact. The large button is always the next thing to do.
+- **At the bottom right:** whether the sound is good and the clock is right.
+
+## Listening
+
+- Set the radio to **USB** (or USB data) and to the frequency at the top of the screen.
+- Turn the sound of the radio up or down until it says **Sound is good**.
+- Messages appear at the end of each period. Nothing after a minute? Look at "When something goes wrong" below.
+
+## Answering a station
+
+1. Click a station under **Calling now**. Stations that call you are at the top, in orange.
+2. Click **Answer**, or press Enter.
+3. If sending is off, click **Turn sending on**. The block at the top right is red as long as sending is on.
+
+The rest goes by itself: your report, their report, and the greeting. The list on the right shows how far you are. Click a line there to send that message next.
+
+**Esc** stops at once, also halfway a message. **S** turns sending on or off.
+
+## Calling CQ yourself
+
+1. Look in the waterfall for an empty place, and click there. You then send there.
+2. Click **Call CQ**. With **CQ for** you can ask for a part of the world, such as DX or EU.
+3. Whoever answers is taken by itself. In Settings, Contacts you choose who that is when there are more.
+
+Sending goes off when nobody touched the program for ten minutes.
+
+## The log
+
+A complete contact goes in the log by itself. To add a name or change the times first, choose **Show a form first** in Settings, Log.
+
+The log is the file `armchaircopy-log.adi`, next to the program. Other logging programs can read it. **Take over another log** in the menu adds the contacts of WSJT-X, so that the program knows whom you worked before.
+
+## What is new for you
+
+The program compares each station with your log, and colours what is new, such as a country. In Settings, **What is new** you choose what counts. With **Only new** above the list you see only those stations, and whoever calls you.
+
+## Frequencies
+
+Click the band at the top to choose another one. In Settings, Frequencies you can change the list, and give a place a first and a last day, as for an expedition. You can also save the list, or open the one of somebody else.
+
+## Transmitting
+
+Choose in Settings, Sending where your sound goes:
+
+- **Practice:** nothing goes out. Good for getting to know the program.
+- **ShackPatch:** the sound goes to the PC with the radio. The transmitter there has a switch of its own.
+- **A playback device on this PC:** the interface of your radio. In Settings, Radio you choose what makes the radio transmit.
+
+Set the power so that the ALC of the radio does not work. **Tone** gives a steady tone for tuning. Also set the time limit for transmitting in the radio itself, for the case that the PC stops.
+
+## Two radios
+
+In Settings, This program you can make a **copy for a second radio**. It opens in a window of its own, with its own radio, sound and settings. Both copies use the same log.
+
+## Other programs
+
+GridTracker, JTAlert and Log4OM can listen along. Switch that on in Settings, Other programs. If they do not see this program, fill in the name WSJT-X there. They can choose a station if you allow it, but they can never turn sending on.
+
+## When something goes wrong
+
+- **No sound:** choose the device again in Settings, Listening. Is ShackPatch running on the other PC?
+- **The sound is silent:** turn up the radio, or the level of the device in Windows.
+- **Sound is good, but no messages:** is the radio on USB and on the right frequency? Then look at the clock.
+- **The clock is wrong:** FT8 needs a clock that is right within a second. Let Windows set it: Settings, Time and language, Date and time, Sync now.
+- **Nobody answers you:** look for an empty place in the waterfall, and try again there. Look at PSK Reporter on the internet to see who hears you.
+- **You cannot find something:** use the search at the top of the settings. It also knows the words of WSJT-X.

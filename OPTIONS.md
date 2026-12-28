@@ -1,11 +1,11 @@
 # Every option of WSJT-X, and what Armchair Copy does with it
 
-**181 of the 248 options that matter for FT8 and FT4 are in.** WSJT-X has 312 options in all. 59 of them are only for other modes, and 5 have no meaning here.
+**193 of the 248 options that matter for FT8 and FT4 are in.** WSJT-X has 312 options in all. 59 of them are only for other modes, and 5 have no meaning here.
 
 | State | Options | Meaning |
 |---|---|---|
-| Built | 181 | It is in the program |
-| Planned | 98 | It comes later. The step is named |
+| Built | 193 | It is in the program |
+| Planned | 86 | It comes later. The step is named |
 | Not applicable | 5 | It has no meaning in this program |
 | Left out | 28 | We chose not to have it. The reason is named |
 
@@ -16,7 +16,6 @@ The steps that come next:
 1. **Contest messages.** The decoder in this version cannot read the messages of Field Day, FT Roundup and EU VHF. A better decoder also reads weaker answers by using what it knows of your contact (AP).
 2. **Fox and Hound**, for expeditions. It needs the same decoder.
 3. **Other modes**: FST4, FST4W, JT4, JT9, JT65, Q65, MSK144, WSPR and Echo. Each needs its own decoder. The program has one place where a mode is added, but no part of these is there yet.
-4. **Small things**, each by itself.
 
 One line is one option. Buttons that together choose one thing are one line. The list was made from the source of WSJT-X and its user guide, and `tools/options.py` checks that no button, field or menu item is forgotten.
 
@@ -33,8 +32,8 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Decoded Text Font | The letters of the messages | Built | Settings, Look: their size |
 | Blank line between decoding periods | A line between the periods in the list | Built | Settings, Look |
 | Display distance in miles | Miles instead of kilometres | Built | Settings, Look |
-| Highlight DX Grid in message | Marks the locator of the station of now in every message | Planned | Step 4: small things |
-| Highlight DX Call in message | Marks the call sign of the station of now in every message | Planned | Step 4: small things. Its messages do have a list of their own |
+| Highlight DX Grid in message | Marks the locator of the station of now in every message | Built | Settings, Look |
+| Highlight DX Call in message | Marks the call sign of the station of now in every message | Built | Settings, Look |
 | Show principal prefix instead of country name | PA instead of Netherlands | Built | Settings, Look |
 | Start new period decodes at top | The newest messages at the top | Built | Settings, Look |
 | Tx messages to Rx frequency window | Your own messages between those you hear | Built | Always so |
@@ -96,7 +95,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 |---|---|---|---|
 | Add | Keeps a text of your own | Built | Settings, Contacts |
 | Delete | Takes it out again | Built | Settings, Contacts |
-| Drag a line up or down | The order of your texts | Planned | Step 4: small things. The newest comes first now |
+| Drag a line up or down | The order of your texts | Built | Settings, Contacts, with two arrows |
 
 ## Settings, Reporting
 
@@ -112,7 +111,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Use TCP/IP connection | A steadier way to reach that website | Built | Settings, Other programs |
 | UDP Server | Where GridTracker, JTAlert or Log4OM listens | Built | Settings, Other programs |
 | UDP Server port number | The number of its port | Built | Settings, Other programs |
-| Outgoing interfaces | Which network a message to a group of programs takes | Planned | Step 4: small things. Windows chooses it now |
+| Outgoing interfaces | Which network a message to a group of programs takes | Built | Settings, Other programs, when the address is one of a group |
 | Multicast TTL | How many networks such a message may cross | Built | Settings, Other programs |
 | Accept UDP requests | Those programs may ask for something, such as answering a station | Built | Settings, Other programs. They can never turn sending on |
 | Notify on accepted UDP request | The taskbar blinks when they do | Built | Settings, Other programs |
@@ -132,9 +131,9 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Working Frequencies: IARU Region | Shows it only in your part of the world | Built | Settings, Frequencies |
 | Working Frequencies: Description | Your note with it | Built | Settings, Frequencies |
 | Working Frequencies: Preferred | The first choice on a band | Built | Settings, Frequencies |
-| Working Frequencies: Start and End | Shows it only for some days, as for an expedition | Planned | Step 4: small things |
+| Working Frequencies: Start and End | Shows it only for some days, as for an expedition | Built | Settings, Frequencies, the button with the calendar |
 | Working Frequencies: Reset | Back to the usual list | Built | Settings, Frequencies |
-| Working Frequencies: Load, Merge, Save as | Keeps the list in a file, or takes one over | Planned | Step 4: small things |
+| Working Frequencies: Load, Merge, Save as | Keeps the list in a file, or takes one over | Built | Settings, Frequencies, under the list. In the kind of file that both programs read (.qrg.json) |
 | Station Information: Offset | How much a transverter moves the frequency | Built | Settings, Frequencies |
 | Station Information: Antenna Description | Your antenna on each band | Built | Settings, Frequencies |
 
@@ -388,9 +387,9 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Keyboard shortcuts | A list of the keys | Built | Settings, This program, or F1. The keys are those of WSJT-X |
 | Special mouse commands | What the mouse can do | Built | The same list |
 | About, Copyright notice | The version and the licence | Built | Settings, This program |
-| User Guide | How everything works | Planned | Step 4: small things. There is a readme of one page now |
+| User Guide | How everything works | Built | The menu, Guide. It is in the program itself, in two languages |
 | Release Notes | What is new | Not applicable | There is only one version yet |
-| Download Samples | Gets recordings to try the program with | Planned | Step 4: small things |
+| Download Samples | Gets recordings to try the program with | Built | The menu, Listen to an example: one of FT8 and one of FT4 |
 | Type 1 prefixes and suffixes | For call signs in JT65 and older | Planned | Step 3: other modes |
 | Other guides | Papers about WSJT-X itself | Not applicable | They are about another program |
 
@@ -420,7 +419,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 | In WSJT-X | What it does | State | Where, when or why |
 |---|---|---|---|
 | Call | The other station | Built | The form for the log |
-| Start, End | When the contact was | Planned | Step 4: small things. The times are filled in, but you cannot change them |
+| Start, End | When the contact was | Built | The form for the log |
 | Mode, Band | Where it was | Built | Filled in, not to be changed |
 | Rpt Sent, Rpt Rcvd | The reports | Built | The form for the log |
 | Grid | Their locator | Built | The form for the log |
@@ -439,7 +438,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 |---|---|---|---|
 | The list | Stations, with distance. A click answers | Built | Main screen, "Calling now" |
 | Ready only | Only stations that you can call now | Built | That is what "Calling now" shows |
-| Wanted only | Only stations that are new for you | Planned | Step 4: small things. New ones do get a colour |
+| Wanted only | Only stations that are new for you | Built | The tick "Only new" above the list |
 | Max age, Max number | How long a station stays in the list | Left out | A station goes when it stops calling |
 | Score, Rate, Band changes | How you do in a contest | Planned | Step 1: contest messages |
 
@@ -474,5 +473,5 @@ One line is one option. Buttons that together choose one thing are one line. The
 |---|---|---|---|
 | Keys | 35 keys, for people who like them | Built | Settings, This program, Keys |
 | Network messages of WSJT-X | So that GridTracker, JTAlert and Log4OM understand this program | Built | Settings, Other programs |
-| Other languages | WSJT-X is there in nine languages | Planned | Step 4: small things. This program is in plain English |
-| --rig-name | Two copies of the program at once, for two radios | Planned | Step 4: small things |
+| Other languages | WSJT-X is there in nine languages besides English | Built | Settings, Look, and at the first start: English and Dutch. Dutch is not in WSJT-X, and its nine are not here |
+| --rig-name | Two copies of the program at once, for two radios | Built | Settings, This program, or start it with the same --rig-name. Both use one log |

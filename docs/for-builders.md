@@ -7,6 +7,10 @@ draws the screens and `--measure <WAV file>` measures the speed, both without a 
 `python tools/options.py` makes [the list of options](../OPTIONS.md), and `python tools/notices.py` the list of other
 people's work. Both have `--check`.
 
+**The Dutch texts** are in `src/gui/dutch.txt`, the English line above the Dutch one. `python tools/words.py --check`
+and a test that draws every screen in Dutch say which ones are missing. Names of countries, and the window of Windows
+for picking a file, stay English. A language is one more such file, and a guide.
+
 **Another mode** comes in at one place, `src/mode.rs` for its times and `src/decoder/mod.rs` for its decoder. A decoder gets
 the sound of one period and gives lines of text.
 

@@ -1,0 +1,86 @@
+# Gids
+
+Zo werk je met Armchair Copy, van de eerste start tot een verbinding in het log. In het programma staat deze gids in het menu rechtsboven.
+
+**Dit programma is nog nooit in de lucht gebruikt.** Probeer de zender eerst op een dummyload, met weinig vermogen.
+
+## De eerste start
+
+- Vul je **roepnaam** en je **locator** in. Zes tekens is het best voor de afstanden; er worden er vier verzonden.
+- Kies **waar het geluid vandaan komt**. *ShackPatch* haalt het van een andere pc. Een *opnameapparaat* is de interface of de geluidskaart van je radio op deze pc.
+- Klik op **Begin met luisteren**. Er gaat niets de lucht in: zenden staat bij elke start uit.
+
+Geen radio bij de hand? Kies **Luister naar een voorbeeld** in het menu. Dan zie je een drukke band.
+
+## Het scherm
+
+- **Bovenaan:** de mode, de band, de tijd in UTC en een balk die in elke periode volloopt. Een periode van FT8 duurt 15 seconden, een van FT4 duurt 7,5.
+- **De waterval** laat de band zien. Elk signaal is een streep. Het rode teken is de plek waar jij zendt.
+- **Roept nu** toont de stations die je kunt antwoorden. **Alle berichten** toont alles. **Bij jou** toont wat er gezegd wordt op de plek waar je luistert.
+- **Rechts:** de schakelaar voor het zenden, en je verbinding. De grote knop is altijd het volgende wat je kunt doen.
+- **Rechtsonder:** of het geluid goed is en of de klok gelijk loopt.
+
+## Luisteren
+
+- Zet de radio op **USB** (of USB-data) en op de frequentie die bovenaan staat.
+- Zet het geluid van de radio harder of zachter tot er **Geluid is goed** staat.
+- Berichten verschijnen aan het eind van elke periode. Na een minuut nog niets? Kijk onderaan bij "Als er iets misgaat".
+
+## Een station antwoorden
+
+1. Klik op een station onder **Roept nu**. Stations die jou roepen staan bovenaan, in oranje.
+2. Klik op **Antwoord**, of druk op Enter.
+3. Staat zenden uit, klik dan op **Zet zenden aan**. Het blok rechtsboven is rood zolang zenden aan staat.
+
+De rest gaat vanzelf: jouw rapport, hun rapport en de groet. De lijst rechts laat zien hoe ver je bent. Klik daar op een regel om dat bericht als volgende te zenden.
+
+**Esc** stopt meteen, ook midden in een bericht. **S** zet zenden aan of uit.
+
+## Zelf CQ roepen
+
+1. Zoek in de waterval een lege plek en klik daar. Daar zend je dan.
+2. Klik op **Roep CQ**. Met **CQ voor** vraag je om een deel van de wereld, zoals DX of EU.
+3. Wie antwoordt, wordt vanzelf genomen. In Instellingen, Verbindingen kies je wie dat is als er meer zijn.
+
+Zenden gaat uit als tien minuten lang niemand het programma heeft aangeraakt.
+
+## Het log
+
+Een complete verbinding komt vanzelf in het log. Wil je eerst een naam toevoegen of de tijden wijzigen, kies dan **Toon eerst een formulier** in Instellingen, Log.
+
+Het log is het bestand `armchaircopy-log.adi`, naast het programma. Andere logprogramma's kunnen het lezen. **Een ander log overnemen** in het menu voegt de verbindingen van WSJT-X toe, zodat het programma weet wie je al gewerkt hebt.
+
+## Wat nieuw voor je is
+
+Het programma vergelijkt elk station met je log en kleurt wat nieuw is, zoals een land. In Instellingen, **Wat is nieuw** kies je wat telt. Met **Alleen nieuw** boven de lijst zie je alleen die stations, en wie jou roept.
+
+## Frequenties
+
+Klik bovenaan op de band om een andere te kiezen. In Instellingen, Frequenties kun je de lijst wijzigen en een plek een eerste en een laatste dag geven, zoals voor een expeditie. Je kunt de lijst ook bewaren, of die van een ander openen.
+
+## Zenden
+
+Kies in Instellingen, Zenden waar je geluid heen gaat:
+
+- **Oefenen:** er gaat niets de lucht in. Goed om het programma te leren kennen.
+- **ShackPatch:** het geluid gaat naar de pc met de radio. De zender heeft daar een eigen schakelaar.
+- **Een afspeelapparaat op deze pc:** de interface van je radio. In Instellingen, Radio kies je wat de radio laat zenden.
+
+Stel het vermogen zo in dat de ALC van de radio niet werkt. **Toon** geeft een vaste toon om mee af te stemmen. Stel ook in de radio zelf een tijdslimiet voor het zenden in, voor als de pc vastloopt.
+
+## Twee radio's
+
+In Instellingen, Dit programma maak je een **kopie voor een tweede radio**. Die opent in een eigen venster, met een eigen radio, geluid en instellingen. Beide kopieën gebruiken hetzelfde log.
+
+## Andere programma's
+
+GridTracker, JTAlert en Log4OM kunnen meeluisteren. Zet dat aan in Instellingen, Andere programma's. Zien ze dit programma niet, vul daar dan de naam WSJT-X in. Ze mogen een station kiezen als jij dat goed vindt, maar ze kunnen zenden nooit aanzetten.
+
+## Als er iets misgaat
+
+- **Geen geluid:** kies het apparaat opnieuw in Instellingen, Luisteren. Draait ShackPatch op de andere pc?
+- **Het geluid is stil:** zet de radio harder, of het niveau van het apparaat in Windows.
+- **Geluid is goed, maar geen berichten:** staat de radio op USB en op de goede frequentie? Kijk daarna naar de klok.
+- **De klok loopt niet gelijk:** FT8 heeft een klok nodig die op een seconde na gelijk loopt. Laat Windows dat doen: Instellingen, Tijd en taal, Datum en tijd, Nu synchroniseren.
+- **Niemand antwoordt:** zoek een lege plek in de waterval en probeer het daar. Op PSK Reporter op internet zie je wie jou hoort.
+- **Je kunt iets niet vinden:** gebruik het zoekveld boven de instellingen. Dat kent ook de woorden van WSJT-X.

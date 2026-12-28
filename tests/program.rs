@@ -7,7 +7,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use armchaircopy::config::{Config, Telling};
-use armchaircopy::engine::{Engine, Options};
+use armchaircopy::engine::{Engine, Fetch, Options, begin_copy, is_copy_name, settings_of};
+use armchaircopy::log::Entry;
 use armchaircopy::message::Message;
 use armchaircopy::mode::Mode;
 use armchaircopy::sound::{Outlet, Said, Source, wav};
@@ -194,4 +195,71 @@ fn another_program_can_ask_but_never_switch_sending_on() {
     ask(&Bytes::new(8, "Armchair Copy").add(&[0]));
     r.until("the stop", || !r.engine.lock().switch.is_on());
     r.end();
+}
+
+/// A web server on this PC that gives this file to everybody who asks.
+fn web(file: Vec<u8>) -> String {
+    use std::io::{Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/file", l.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut c in l.incoming().flatten() {
+            let _ = c.read(&mut [0; 2000]);
+            let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", file.len());
+            let _ = c.write_all(&file);
+        }
+    });
+    url
+}
+
+#[test]
+fn an_example_is_fetched_once_and_leaves_the_mode_as_it_was() {
+    let r = Run::new("example", |c| {
+        c.set_mode(Mode::Ft4);
+        c.set_dial(14_090_000);
+    });
+    let note = || r.engine.lock().note.as_ref().map(|(_, t)| t.clone()).unwrap_or_default();
+    r.engine.fetch(Fetch::Sample(Mode::Ft8), web(b"<html>not a recording</html>".into()));
+    r.until("the refusal", || note().contains("not a recording"));
+    assert!(!r.folder.join("samples").exists() && r.engine.config().mode == Mode::Ft4);
+
+    r.engine.fetch(Fetch::Sample(Mode::Ft8), web(std::fs::read(SAMPLE).unwrap()));
+    r.until("the messages", || r.engine.lock().periods.iter().any(|p| p.heard.len() >= 8));
+    assert!(r.engine.config().mode == Mode::Ft8 && note().contains("makers of WSJT-X"), "{}", note());
+    // The second time it is there already, so nothing is fetched.
+    r.engine.lock().erase();
+    r.engine.play_sample(Mode::Ft8);
+    r.until("the messages again", || r.engine.lock().periods.iter().any(|p| p.heard.len() >= 8));
+    r.engine.back_to_live();
+    assert_eq!((r.engine.config().mode, r.engine.config().dial), (Mode::Ft4, 14_090_000));
+    r.end();
+}
+
+#[test]
+fn a_second_copy_has_its_own_settings_and_the_same_log() {
+    let one = Run::new("copies", |c| (c.locator, c.radio.port) = ("AA00aa".into(), "COM3".into()));
+    let folder = &one.folder;
+    begin_copy(folder, "Hall").unwrap();
+    let config = settings_of(folder, "Hall");
+    let two = Engine::new(Options { config: config.clone(), test: true, test_port: 47_000, exe: None, spot_server: None });
+    let c = two.config();
+    assert_eq!((c.locator.as_str(), c.radio.port.as_str(), c.telling.name.as_str()), ("AA00aa", "", "Armchair Copy Hall"));
+    assert!(c.id != one.engine.config().id, "ShackPatch has to see two programs");
+    assert_eq!((one.engine.other_copies(), two.other_copies()), (vec!["Hall".to_string()], vec![]));
+    assert!(one.engine.recordings().ends_with("recordings") && two.recordings().ends_with("recordings-Hall"));
+    // Making it once more leaves the settings of the copy alone.
+    let mut changed = c.clone();
+    changed.locator = "BB11".into();
+    changed.save(&config).unwrap();
+    begin_copy(folder, "Hall").unwrap();
+    assert_eq!(Config::load(&config).0.locator, "BB11");
+    // What one puts in the log, the other knows.
+    two.run();
+    one.engine.lock().put_in_log(Entry { call: "K1ABC".into(), band: "20m".into(), mode: "FT8".into(), began: now(), ended: now(), ..Entry::default() }).unwrap();
+    one.until("the log", || two.lock().log.has("K1ABC", "20m"));
+    two.shut_down();
+    for name in ["", "../x", "a-b", "x.y", " x"] {
+        assert!(!is_copy_name(name), "{name}");
+    }
+    one.end();
 }

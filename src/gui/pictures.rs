@@ -8,7 +8,7 @@ use std::path::Path;
 use anyhow::{Context as _, Result};
 use eframe::egui::{Context, Pos2, RawInput, Rect, vec2};
 
-use armchaircopy::config::{Colors, Config, Curve, Fall, Look, SendTo, SourceKind};
+use armchaircopy::config::{Colors, Config, Curve, Fall, Language, Look, SendTo, SourceKind};
 use armchaircopy::contact::Heard;
 use armchaircopy::decoder::{Ask, Decoder, Depth, RATE, best};
 use armchaircopy::engine::{Engine, Options};
@@ -82,22 +82,23 @@ struct Studio {
     decoder: Box<dyn Decoder>,
     noise: Noise,
     folder: std::path::PathBuf,
+    language: Language,
     start: Ms,
 }
 
 impl Studio {
-    fn new(folder: &Path) -> Studio {
+    fn new(folder: &Path, language: Language) -> Studio {
         // Never run, so it touches no sound and no network. The settings file is never written.
         let engine = Engine::new(Options { config: folder.join("no-such-settings.json"), test: true, test_port: 47_000, exe: None, spot_server: None });
         let start = parse("20261228", "140500").expect("a real time");
         let mut window = Window::new(engine);
         window.stopped_at = Some(start);
         window.welcome = false;
-        let c = Config { locator: "AA00aa".into(), source: SourceKind::ShackPatch, look: Look::Dark, dial: 14_074_000, send_hz: 1560.0, ..Config::default() };
+        let c = Config { locator: "AA00aa".into(), source: SourceKind::ShackPatch, look: Look::Dark, dial: 14_074_000, send_hz: 1560.0, language, ..Config::default() };
         window.engine.lock().follow(&c);
         window.engine.pretend(c);
         window.engine.lock().clock.server_says(start, 0.02);
-        Studio { window, decoder: best(), noise: Noise(99), folder: folder.into(), start }
+        Studio { window, decoder: best(), noise: Noise(99), folder: folder.into(), language, start }
     }
 
     /// Puts one period of the band through the program. All stations are `off` seconds later than they should be.
@@ -120,6 +121,7 @@ impl Studio {
     }
 
     fn set(&self, c: Config) {
+        let c = Config { language: self.language, ..c };
         self.window.engine.lock().follow(&c);
         self.window.engine.pretend(c);
     }
@@ -143,7 +145,7 @@ impl Studio {
         let mut out = ctx.run_ui(input(5.0), |ui| self.window.draw(ui));
         painter.update(&mut out);
         let image = painter.draw(&ctx, out, SIZE, 1.0);
-        let path = self.folder.join(format!("{name}.png"));
+        let path = self.folder.join(format!("{name}{}.png", if self.language == Language::Dutch { "-dutch" } else { "" }));
         let file = std::fs::File::create(&path).with_context(|| format!("cannot write {}", path.display()))?;
         let mut png = png::Encoder::new(std::io::BufWriter::new(file), SIZE[0] as u32, SIZE[1] as u32);
         png.set_color(png::ColorType::Rgb);
@@ -153,9 +155,14 @@ impl Studio {
     }
 }
 
-/// Draws every screen that the readme shows.
+/// Draws every screen, in two languages.
 pub fn make(folder: &Path) -> Result<()> {
     std::fs::create_dir_all(folder)?;
+    screens(folder, Language::English)?;
+    screens(folder, Language::Dutch)
+}
+
+fn screens(folder: &Path, language: Language) -> Result<()> {
     let past = |call: &str, grid: &str, band: &str, day: &str, clock: &str, sent: &str, received: &str| Entry {
         call: call.into(),
         grid: Some(grid.into()),
@@ -178,7 +185,7 @@ pub fn make(folder: &Path) -> Result<()> {
     };
 
     // The band, with a message for this station.
-    let mut s = Studio::new(folder);
+    let mut s = Studio::new(folder, language);
     let t = s.start;
     s.window.engine.lock().log = log();
     s.window.engine.lock().compare_again();
@@ -207,7 +214,7 @@ pub fn make(folder: &Path) -> Result<()> {
     s.picture("log-form")?;
 
     // Settings, just joined to a ShackPatch station.
-    let mut s = Studio::new(folder);
+    let mut s = Studio::new(folder, language);
     let line = |label: &str, name: &str, color, level_db| PcLine { label: label.into(), name: name.into(), color: Some(color), level_db };
     let lines = vec![line("a", "Radio receive", 1, -30.0), line("b", "Web receiver", 2, -48.0)];
     let radio_pc = Pc { id: "radio".into(), name: "RADIO-PC".into(), linked: true, lines };
@@ -264,14 +271,14 @@ pub fn make(folder: &Path) -> Result<()> {
     s.picture("settings-radio")?;
 
     // The first start: nothing is filled in yet.
-    let mut s = Studio::new(folder);
+    let mut s = Studio::new(folder, language);
     s.set(Config { look: Look::Dark, source: SourceKind::ShackPatch, ..Config::default() });
     s.window.welcome = true;
     s.window.draft.pretend = Some(StationView { nearby: 1, showing_code: vec![("radio".into(), "RADIO-PC".into())], ..StationView::default() });
     s.picture("first-start")?;
 
     // Every station seems late by the same time: this PC is fast.
-    let mut s = Studio::new(folder);
+    let mut s = Studio::new(folder, language);
     s.window.engine.lock().clock.clear();
     for (i, signals) in BAND.iter().enumerate() {
         s.hear(t + i as Ms * Mode::Ft8.period_ms(), signals, 1.4);
@@ -280,7 +287,7 @@ pub fn make(folder: &Path) -> Result<()> {
     s.picture("clock-warning")?;
 
     // Halfway a contact. Sending was on, and was switched off just now.
-    let mut s = Studio::new(folder);
+    let mut s = Studio::new(folder, language);
     s.hear(t, BAND[0], 0.0);
     {
         let mut st = s.window.engine.lock();
@@ -302,15 +309,18 @@ pub fn make(folder: &Path) -> Result<()> {
     s.window.stopped_at = Some(t + 3 * Mode::Ft8.period_ms() + 6000);
     s.picture("contact-sending-on")?;
 
-    let mut s = Studio::new(folder);
+    let mut s = Studio::new(folder, language);
     s.window.engine.lock().log = log();
     s.window.view = View::Log;
     s.picture("log")?;
+    s.window.view = View::Guide;
+    s.picture("guide")?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::words::tests::all_missed;
     use super::*;
 
     #[test]
@@ -340,12 +350,17 @@ mod tests {
             "contact-sending-off",
             "contact-sending-on",
             "log",
+            "guide",
         ];
-        for n in names {
+        for n in names.iter().flat_map(|n| [n.to_string(), format!("{n}-dutch")]) {
             assert!(std::fs::metadata(folder.join(format!("{n}.png"))).unwrap().len() > 20_000, "{n}");
         }
+        // Nothing on the Dutch screens is English, apart from names, messages and signs.
+        let names_only = |t: &String| ["United States", "England", "Scotland", "Netherlands", "Radio receive", "Web receiver"].contains(&t.as_str()) || !t.split(' ').any(|w| w.len() > 2 && w.bytes().all(|b| b.is_ascii_lowercase()));
+        let missed: Vec<String> = all_missed().into_iter().filter(|t| !names_only(t)).collect();
+        assert!(missed.is_empty(), "{missed:#?}");
         // Drawing pictures leaves no settings or log behind.
-        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), names.len());
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2 * names.len());
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

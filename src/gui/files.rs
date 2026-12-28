@@ -3,10 +3,16 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 
+use armchaircopy::engine::{Engine, begin_copy};
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Pick {
     Recording,
     Log,
+    /// A list of frequencies, to take the place of the one of now, or to add to it.
+    Places,
+    MorePlaces,
+    SavePlaces,
 }
 
 /// Opens it on a thread of its own, so that this program goes on listening and sending meanwhile.
@@ -23,24 +29,64 @@ pub fn old_log_folder() -> Option<PathBuf> {
 }
 
 fn ask(what: Pick, folder: &Path) -> Option<PathBuf> {
-    use windows::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NOCHANGEDIR, OPENFILENAMEW};
+    use windows::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, GetSaveFileNameW, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OPENFILENAMEW};
     use windows::core::{HSTRING, PCWSTR, PWSTR, w};
     let folder = HSTRING::from(folder);
     let mut name = [0u16; 1024];
+    let save = what == Pick::SavePlaces;
+    if save {
+        name.iter_mut().zip(PLACES.encode_utf16()).for_each(|(n, c)| *n = c);
+    }
+    let lists = w!("Frequencies (*.qrg.json)\0*.qrg.json\0");
+    let (filter, title) = match what {
+        Pick::Recording => (w!("Recordings (*.wav)\0*.wav\0"), w!("Open a recording")),
+        Pick::Log => (w!("Logs (*.adi, *.adif)\0*.adi;*.adif\0"), w!("Take over another log")),
+        Pick::Places | Pick::MorePlaces => (lists, w!("Open a list of frequencies")),
+        Pick::SavePlaces => (lists, w!("Save the list of frequencies")),
+    };
     let mut o = OPENFILENAMEW {
         lStructSize: size_of::<OPENFILENAMEW>() as u32,
-        lpstrFilter: if what == Pick::Log { w!("Logs (*.adi, *.adif)\0*.adi;*.adif\0") } else { w!("Recordings (*.wav)\0*.wav\0") },
+        lpstrFilter: filter,
         lpstrFile: PWSTR(name.as_mut_ptr()),
         nMaxFile: name.len() as u32,
         lpstrInitialDir: PCWSTR(folder.as_ptr()),
-        lpstrTitle: if what == Pick::Log { w!("Take over another log") } else { w!("Open a recording") },
-        Flags: OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR,
+        lpstrTitle: title,
+        Flags: if save { OFN_OVERWRITEPROMPT } else { OFN_FILEMUSTEXIST } | OFN_HIDEREADONLY | OFN_NOCHANGEDIR,
         ..Default::default()
     };
     // SAFETY: every text and the buffer live through the call, and the size of the buffer is told.
-    let picked = unsafe { GetOpenFileNameW(&mut o) }.as_bool();
+    let picked = unsafe { if save { GetSaveFileNameW(&mut o) } else { GetOpenFileNameW(&mut o) } }.as_bool();
     let end = name.iter().position(|c| *c == 0)?;
     picked.then(|| PathBuf::from(String::from_utf16_lossy(&name[..end])))
+}
+
+/// The name for a list of frequencies when the user has no better one.
+const PLACES: &str = "frequencies.qrg.json";
+
+/// Writes a list of frequencies. Without the right ending WSJT-X would not know what it is.
+pub fn save_places(path: &Path, text: &str) -> anyhow::Result<PathBuf> {
+    let named = path.to_string_lossy().to_lowercase().ends_with(".qrg.json");
+    let to = if named { path.to_path_buf() } else { PathBuf::from(format!("{}.qrg.json", path.display())) };
+    // Windows asked about the name that was typed, not about this one.
+    anyhow::ensure!(named || !to.exists(), "there is already a file {}", to.display());
+    std::fs::write(&to, text)?;
+    Ok(to)
+}
+
+/// Starts this program once more, with settings of its own, for a second radio.
+pub fn open_copy(engine: &Engine, name: &str) -> anyhow::Result<()> {
+    begin_copy(&engine.folder(), name)?;
+    let mut c = std::process::Command::new(std::env::current_exe()?);
+    c.args(copy_options(name));
+    if engine.is_test() {
+        c.arg("--test");
+    }
+    c.spawn()?;
+    Ok(())
+}
+
+fn copy_options(name: &str) -> Vec<&str> {
+    if name.is_empty() { vec![] } else { vec!["--rig-name", name] }
 }
 
 /// Shows a folder in Windows.
@@ -61,6 +107,16 @@ pub fn delete_recordings(folder: &Path) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_gets_the_right_ending() {
+        let folder = std::env::temp_dir().join(format!("armchaircopy-lists-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(save_places(&folder.join("mine"), "1").unwrap(), folder.join("mine.qrg.json"));
+        assert!(save_places(&folder.join("mine"), "2").is_err(), "nobody was asked about writing over it");
+        assert!(save_places(&folder.join("mine.QRG.json"), "3").is_ok());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 
     #[test]
     fn only_our_own_recordings_are_deleted() {

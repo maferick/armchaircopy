@@ -5,7 +5,7 @@ mod gui;
 use std::path::PathBuf;
 
 use clap::Parser;
-use armchaircopy::engine::Options;
+use armchaircopy::engine::{Options, begin_copy, is_copy_name, settings_of};
 
 /// An FT8 program for Windows, made for PA0BWL.
 #[derive(Parser)]
@@ -14,6 +14,9 @@ struct Cli {
     /// Settings file to use instead of armchaircopy.json next to the program.
     #[arg(long)]
     config: Option<PathBuf>,
+    /// Name of a second copy of the program, for a second radio. It has its own settings.
+    #[arg(long, value_name = "NAME", conflicts_with = "config")]
+    rig_name: Option<String>,
     /// Test run: stays off the network, except within this PC.
     #[arg(long)]
     test: bool,
@@ -53,6 +56,15 @@ fn show_error(text: &str) {
     }
 }
 
+/// Keeps a second program away from the same settings and the same radio. It goes with the program.
+fn lock(config: &std::path::Path) -> std::io::Result<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::FILE_FLAG_DELETE_ON_CLOSE;
+    std::fs::OpenOptions::new().write(true).create(true).truncate(false).share_mode(0).custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0).open(config.with_extension("lock"))
+}
+
+const SHARING_VIOLATION: i32 = 32;
+
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     if let Some(work) = cli.radio_guard {
@@ -65,16 +77,30 @@ fn main() -> anyhow::Result<()> {
         return gui::pictures::make(&folder);
     }
     drop_own_console();
-    let config = match cli.config {
-        Some(p) => std::path::absolute(p)?,
-        None => armchaircopy::config::folder()?.join("armchaircopy.json"),
+    let config = match (cli.config, cli.rig_name) {
+        (Some(p), _) => std::path::absolute(p)?,
+        (None, None) => settings_of(&armchaircopy::config::folder()?, ""),
+        (None, Some(name)) => {
+            anyhow::ensure!(is_copy_name(&name), "a name has at most 20 letters, digits and spaces");
+            let folder = armchaircopy::config::folder()?;
+            begin_copy(&folder, &name)?;
+            settings_of(&folder, &name)
+        }
     };
+    let held = lock(&config);
+    if held.as_ref().is_err_and(|e| e.raw_os_error() == Some(SHARING_VIOLATION)) {
+        anyhow::ensure!(!cli.test, "it is open already");
+        show_error("Armchair Copy is open already. For a second radio, look in Settings, This program, A second radio.");
+        return Ok(());
+    }
     let Err(e) = gui::run(Options { config, test: cli.test, test_port: 47_000, exe: None, spot_server: None }, cli.opengl) else { return Ok(()) };
     if cli.test {
         // Whoever runs the test reads this. A box would wait for somebody to click it.
         return Err(e);
     }
     if !cli.opengl {
+        // The next one needs it.
+        drop(held);
         // A process can set up its windows only once, so the second try is a new one.
         let again = std::process::Command::new(std::env::current_exe()?).args(std::env::args_os().skip(1)).arg("--opengl").status()?;
         std::process::exit(again.code().unwrap_or(1));
