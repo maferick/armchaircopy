@@ -94,7 +94,11 @@ impl Window {
             }
         };
         mark(s.sequence.with().map(|w| w.hz).or(self.selected.as_ref().map(|(_, h)| h.hz)).unwrap_or(config.listen_hz), LAMP);
-        mark(config.send_hz, RED);
+        mark(s.send_hz(), RED);
+        if s.is_fox() {
+            // Room for the other messages.
+            (1..s.set.fox.at_once).for_each(|i| mark(s.send_hz() + i as f32 * armchaircopy::fox::APART_HZ, RED));
+        }
         p.rect_stroke(fall, 0.0, Stroke::new(1.0, c.edge), StrokeKind::Inside);
 
         let hz_at = |x: f32| ((x - fall.left()) / fall.width() * wide + f.from_hz - mode.wide_hz() / 2.0).round().clamp(LOWEST_SEND_HZ, HIGHEST_SEND_HZ);

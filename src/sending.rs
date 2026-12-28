@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 
+use crate::fox::APART_HZ;
 use crate::mode::Mode;
 use crate::sound::wav;
 use crate::time::Ms;
@@ -135,6 +136,8 @@ impl Output for Files {
 pub enum What {
     /// A message, in the mode of now.
     Message(Mode, String),
+    /// Several messages next to each other, that share the power. Only a Fox does this.
+    Several(Mode, Vec<String>),
     /// The call sign in Morse.
     Morse(String),
     /// A steady tone, for so many seconds.
@@ -149,21 +152,28 @@ pub fn send(switch: &Switch, output: &mut dyn Output, now: Ms, begins: Ms, what:
         return Ok(false);
     }
     let hz = output.tone_for(hz) as f64;
+    let message = |mode: Mode, text: &str, hz: f64| sound_of(mode, text, hz, SEND_RATE).with_context(|| format!("\"{text}\" does not fit in an {} message", mode.name()));
     let (label, mut sound) = match what {
-        What::Message(mode, text) => {
-            let sound = sound_of(*mode, text, hz, SEND_RATE).with_context(|| format!("\"{text}\" does not fit in an {} message", mode.name()))?;
-            (text.as_str(), sound)
+        What::Message(mode, text) => (text.clone(), message(*mode, text, hz)?),
+        What::Several(mode, texts) => {
+            let mut all = vec![];
+            for (i, text) in texts.iter().enumerate() {
+                let one = message(*mode, text, hz + i as f64 * APART_HZ as f64)?;
+                all.resize(one.len().max(all.len()), 0.0);
+                all.iter_mut().zip(one).for_each(|(a, s)| *a += s / texts.len() as f32);
+            }
+            (texts.join(" + "), all)
         }
-        What::Morse(text) => (text.as_str(), morse(text, hz, SEND_RATE)),
-        What::Tone(seconds) => ("a tone", steady(*seconds, hz, SEND_RATE)),
+        What::Morse(text) => (text.clone(), morse(text, hz, SEND_RATE)),
+        What::Tone(seconds) => ("a tone".into(), steady(*seconds, hz, SEND_RATE)),
     };
     sound.iter_mut().for_each(|s| *s *= level.clamp(0.0, 1.0));
     let late = (now + HANDS_OVER_MS - begins).max(0);
     if late > HANDS_OVER_MS {
         sound.drain(..sound.len().min((late * SEND_RATE as Ms / 1000) as usize));
-        output.send(begins + late, label, sound)?;
+        output.send(begins + late, &label, sound)?;
     } else {
-        output.send(begins, label, sound)?;
+        output.send(begins, &label, sound)?;
     }
     Ok(true)
 }
@@ -196,6 +206,38 @@ mod tests {
         s.set(true, 0);
         assert!(cq(&s, "THIS IS MUCH TOO LONG").is_err());
         assert_eq!(out.got, ["CQ K1ABC FN42"]);
+    }
+
+    #[test]
+    fn five_messages_at_once() {
+        #[derive(Default)]
+        struct Keep(Vec<f32>);
+        impl Output for Keep {
+            fn name(&self) -> String {
+                "a test".into()
+            }
+            fn send(&mut self, _: Ms, _: &str, sound: Vec<f32>) -> Result<()> {
+                self.0 = sound;
+                Ok(())
+            }
+        }
+        let texts = ["K1ABC RR73; W9XYZ <KH1/KH7Z> -08", "G4ABC KH7Z -14", "PA3XYZ KH7Z RR73", "KH7Z.123456", "CQ KH1/KH7Z"];
+        let (mut s, mut out) = (Switch::default(), Keep::default());
+        s.set(true, 0);
+        let what = What::Several(Mode::Ft8, texts.map(String::from).into());
+        assert!(send(&s, &mut out, 0, 500, &what, 400.0, 1.0).unwrap());
+        let peak = out.0.iter().fold(0f32, |m, s| m.max(s.abs()));
+        assert!((0.5..=1.0).contains(&peak), "never more than one message alone: {peak}");
+        let mut sound = vec![0.0; 24_000];
+        sound.extend(out.0);
+        let mut sound = ToRate::new(SEND_RATE).convert(sound);
+        sound.resize(Mode::Ft8.samples(), 0.0);
+        let found = Ft8Lib::new().decode(&sound, &Ask { them: Some("KH1/KH7Z".into()), ..Ask::default() });
+        let mut got: Vec<_> = found.iter().map(|d| (d.hz.round() as i32, d.text.as_str())).collect();
+        got.sort();
+        println!("{got:?}");
+        assert_eq!(got.iter().map(|g| g.1).collect::<Vec<_>>(), texts);
+        assert!(got.iter().enumerate().all(|(i, g)| (g.0 - 400 - 60 * i as i32).abs() < 3));
     }
 
     #[test]

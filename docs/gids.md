@@ -68,6 +68,22 @@ Kies in Instellingen, Zenden waar je geluid heen gaat:
 
 Stel het vermogen zo in dat de ALC van de radio niet werkt. **Toon** geeft een vaste toon om mee af te stemmen. Stel ook in de radio zelf een tijdslimiet voor het zenden in, voor als de pc vastloopt.
 
+## Contesten en expedities
+
+Kies ze in het menu, onder **Contest of expeditie**. Een oranje naam bovenaan zegt dan dat je geen gewone verbindingen maakt. Klik erop voor de instellingen.
+
+**In een contest** zendt het programma wat de contest vraagt, telt het je verbindingen en geeft het ze een nummer. Vul voor je begint in wat je zendt, zoals `1D DX`, en klik op **Begin een nieuwe contest**. Je score staat boven het log. Daar bewaar je ook het bestand voor de makers van de contest. Kijk het na voor je het verstuurt, en lees hun regels: zij bepalen hoe het telt.
+
+**Hound** is voor het roepen van een expeditie die meer stations tegelijk antwoordt:
+
+1. Ga naar de frequentie van de expeditie. Dat is nooit de gewone.
+2. Klik op de expeditie als ze CQ roept, of typ haar roepnaam onder **Roep een station**. Je roept boven 1000 Hz.
+3. Als ze antwoordt, gaat je rapport uit op haar plek. Met haar RR73 staat de verbinding in je log.
+
+Na vijf keer roepen stopt het programma, en dan klik je opnieuw. **Zie je helemaal niets?** Veel expedities gebruiken SuperFox. Dat kan dit programma niet lezen; WSJT-X wel.
+
+**Fox** is om zelf die expeditie te zijn. Kies een andere frequentie dan de gewone, klik op **Begin met CQ**, en kies wie antwoord krijgt. Met meer antwoorden tegelijk is elk antwoord zwakker.
+
 ## Twee radio's
 
 In Instellingen, Dit programma maak je een **kopie voor een tweede radio**. Die opent in een eigen venster, met een eigen radio, geluid en instellingen. Beide kopieën gebruiken hetzelfde log.

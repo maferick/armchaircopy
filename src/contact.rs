@@ -9,7 +9,16 @@
 //! | W9XYZ K1ABC RR73 |                   |
 //! |                  | K1ABC W9XYZ 73    |
 //!
-//! In a contest where stations exchange locators, the locator takes the place of the report: W9XYZ K1ABC R FN42.
+//! A contest has something else in place of the report. Where stations exchange locators, that is W9XYZ K1ABC R FN42.
+//! In Field Day and FT Roundup, whoever answers a CQ says it at once: K1ABC W9XYZ 6A WI, and then W9XYZ K1ABC R 2B EMA.
+//!
+//! A Hound calls an expedition, the Fox, that answers several stations at once:
+//!
+//! | Fox                              | Hound                                              |
+//! |----------------------------------|----------------------------------------------------|
+//! | CQ KH7Z                          | KH7Z W9XYZ EN37, above 1000 Hz                     |
+//! | K1ABC RR73; W9XYZ <KH7Z> -08     | KH7Z W9XYZ R-12, where the Fox sent this           |
+//! | W9XYZ RR73; G4ABC <KH7Z> -15     | nothing: the contact is complete                   |
 //!
 //! Only logic: it is told what was heard and what was really sent, and says what to send next. It never
 //! goes a step further because of something this program sent, only because of something it heard. The
@@ -19,8 +28,9 @@ use serde::{Deserialize, Serialize};
 
 use std::sync::Arc;
 
+use crate::contest::{Activity, contest_of, strength};
 use crate::country::Country;
-use crate::message::{Message, Says, as_report, is_standard, report, same_station};
+use crate::message::{Message, Says, as_report, base, is_standard, report, same_station};
 use crate::mode::Mode;
 use crate::place;
 use crate::time::Ms;
@@ -28,6 +38,12 @@ use crate::worked::Kind;
 
 /// How often the last message goes out again when the other station repeats its own.
 const MAX_LAST: u32 = 3;
+/// A Hound calls for two minutes, and then the user has to want it once more.
+pub const HOUND_TRIES: u32 = 5;
+/// Below this only the Fox sends.
+pub const HOUND_FROM_HZ: f32 = 1000.0;
+/// A Hound that gets no answer to its report tries another place, so far from the first.
+const HOUND_STEP_HZ: f32 = 300.0;
 
 /// A message that was heard.
 #[derive(Clone, Debug, PartialEq)]
@@ -94,8 +110,11 @@ pub struct Rules {
     pub skip_locator: bool,
     /// RRR instead of RR73, and then a goodbye.
     pub rrr: bool,
-    /// A contest where stations exchange locators.
-    pub contest: bool,
+    pub activity: Activity,
+    /// What this station says in Field Day, such as "2B EMA".
+    pub field_day: String,
+    /// The state or province in FT Roundup. DX: the number of the contact.
+    pub state: String,
     /// How often a message goes out without an answer.
     pub tries: u32,
     /// The same for a CQ.
@@ -111,7 +130,9 @@ impl Default for Rules {
             wanted: String::new(),
             skip_locator: false,
             rrr: false,
-            contest: false,
+            activity: Activity::Normal,
+            field_day: "1D DX".into(),
+            state: "DX".into(),
             tries: 6,
             // Ten minutes, in FT8.
             cq_tries: 20,
@@ -152,6 +173,8 @@ pub struct Contact {
     pub ended: Ms,
     /// In a contest: what this station gave, and what it got.
     pub exchange: Option<(String, String)>,
+    /// The number of this contact, for contests that count them.
+    pub number: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -178,24 +201,81 @@ struct Now {
     complete: bool,
     /// The message has to go out in the next period of ours.
     due: bool,
+    /// Where a Hound sends.
+    hz: Option<f32>,
 }
 
 pub struct Sequence {
     pub me: String,
     /// Four characters, or empty.
     pub grid: String,
+    /// Six characters if the user gave them.
+    pub whole_grid: String,
     pub mode: Mode,
     pub rules: Rules,
+    /// The number that the next contact gets in a contest.
+    pub number: u32,
     now: Option<Now>,
 }
 
 impl Sequence {
     pub fn new(me: &str, grid: &str) -> Self {
-        Sequence { me: me.into(), grid: grid.get(..4).unwrap_or("").to_uppercase(), mode: Mode::Ft8, rules: Rules::default(), now: None }
+        Sequence {
+            me: me.into(),
+            grid: grid.get(..4).unwrap_or("").to_uppercase(),
+            whole_grid: grid.to_uppercase(),
+            mode: Mode::Ft8,
+            rules: Rules::default(),
+            number: 1,
+            now: None,
+        }
+    }
+
+    /// There are only expeditions like this in FT8.
+    pub fn is_hound(&self) -> bool {
+        self.rules.activity == Activity::Hound && self.mode == Mode::Ft8
+    }
+
+    /// Where the message of now goes, if that is not the place that the user chose.
+    pub fn own_hz(&self) -> Option<f32> {
+        self.now.as_ref()?.hz
+    }
+
+    /// The user wants a Hound to call somewhere else.
+    pub fn move_to(&mut self, hz: f32) {
+        if let Some(n) = self.now.as_mut().filter(|n| n.step == Step::Answer && hz >= HOUND_FROM_HZ) {
+            n.hz = n.hz.map(|_| hz);
+        }
+    }
+
+    /// How often the message of now goes out without an answer.
+    pub fn most_tries(&self) -> u32 {
+        match self.step() {
+            Some(Step::Cq) => self.rules.cq_tries,
+            Some(Step::Answer) if self.is_hound() => HOUND_TRIES,
+            _ => self.rules.tries,
+        }
+    }
+
+    /// What this station says in the contest of now, apart from a locator.
+    fn exchange(&self) -> Option<String> {
+        let c = self.with();
+        let (db, number) = c.map_or((0, self.number), |c| (c.sent, c.number));
+        match self.rules.activity {
+            Activity::FieldDay => Some(self.rules.field_day.clone()),
+            Activity::Roundup if self.rules.state == "DX" => Some(format!("5{}9 {number:04}", strength(db))),
+            Activity::Roundup => Some(format!("5{}9 {}", strength(db), self.rules.state)),
+            Activity::EuVhf => Some(format!("5{}{number:04} {}", strength(db), self.whole_grid)),
+            _ => None,
+        }
     }
 
     pub fn call_cq(&mut self, even: bool) {
-        self.now = Some(Now { step: Step::Cq, with: None, even, tries: 0, complete: false, due: true });
+        // Nobody could answer a Hound, and the Fox would lose its place.
+        if self.is_hound() {
+            return;
+        }
+        self.now = Some(Now { step: Step::Cq, with: None, even, tries: 0, complete: false, due: true, hz: None });
     }
 
     /// Answers a station that was heard in this period: one that calls CQ, one that calls us, or any other.
@@ -207,6 +287,7 @@ impl Sequence {
             Message::To { says: Says::Grid(g), .. } => Some(g.clone()),
             _ => None,
         };
+        let number = self.number;
         let contact = Contact {
             call: call.into(),
             grid,
@@ -216,6 +297,7 @@ impl Sequence {
             began: period,
             ended: period,
             exchange: None,
+            number,
         };
         // They send in this period, so we send in the other one.
         self.begin(contact, !self.mode.is_even(period));
@@ -226,13 +308,18 @@ impl Sequence {
     }
 
     fn begin(&mut self, with: Contact, even: bool) {
-        let step = if self.rules.skip_locator && !self.rules.contest { Step::Report } else { Step::Answer };
-        self.now = Some(Now { step, with: Some(with), even, tries: 0, complete: false, due: true });
+        let normal = self.rules.activity == Activity::Normal;
+        let step = if self.rules.skip_locator && normal { Step::Report } else { Step::Answer };
+        // Every Hound somewhere else, so that they do not all call in the same place.
+        let hz = self.is_hound().then(|| HOUND_FROM_HZ + (with.began / 1000 * 733 + self.me.bytes().map(Ms::from).sum::<Ms>() * 37).rem_euclid(1800) as f32);
+        // The Fox has the even periods.
+        let even = even && !self.is_hound();
+        self.now = Some(Now { step, with: Some(with), even, tries: 0, complete: false, due: true, hz });
     }
 
     /// Calls a station that was not heard, or not by this program.
     pub fn call(&mut self, call: &str, grid: Option<String>, hz: f32, now: Ms, even: bool) {
-        self.begin(Contact { call: call.into(), grid, sent: -10, received: None, hz, began: now, ended: now, exchange: None }, even);
+        self.begin(Contact { call: call.into(), grid, sent: -10, received: None, hz, began: now, ended: now, exchange: None, number: self.number }, even);
     }
 
     /// The user chooses what goes out next, in the contact that is going on.
@@ -305,16 +392,25 @@ impl Sequence {
         let grid = if is_standard(me) { self.grid.as_str() } else { "" };
         let wanted = match () {
             _ if !is_standard(me) => "",
-            _ if self.rules.contest && self.rules.wanted.is_empty() => "TEST ",
-            _ if self.rules.wanted.is_empty() => "",
+            _ if self.rules.wanted.is_empty() && self.rules.activity.cq().is_empty() => "",
+            _ if self.rules.wanted.is_empty() => &format!("{} ", self.rules.activity.cq()),
             _ => &format!("{} ", self.rules.wanted),
         };
         // Whoever sends a report in a contest gets one back.
-        let locators = self.rules.contest && self.with().is_none_or(|c| c.received.is_none());
+        let contest = self.with().is_none_or(|c| c.received.is_none());
+        let locators = self.rules.activity.locators() && contest;
+        let exchange = self.exchange().filter(|_| contest);
+        // In Europe a locator goes first, because the other message has no call signs that can be read.
+        let at_once = exchange.as_ref().filter(|_| self.rules.activity != Activity::EuVhf);
         let text = match step {
             Step::Cq => format!("CQ {wanted}{me} {grid}"),
+            Step::Answer if let Some(e) = at_once => format!("{them} {me} {e}"),
+            Step::Answer if self.is_hound() => format!("{} {me} {grid}", base(them)),
             Step::Answer => format!("{them} {me} {grid}"),
+            Step::Report if let Some(e) = &exchange => format!("{them} {me} {e}"),
             Step::Report => format!("{them} {me} {}", report(db)),
+            Step::RReport if let Some(e) = &exchange => format!("{them} {me} R {e}"),
+            Step::RReport if self.is_hound() => format!("{} {me} R{}", base(them), report(db)),
             Step::RReport if locators => format!("{them} {me} R {}", self.grid),
             Step::RReport => format!("{them} {me} R{}", report(db)),
             // FT4 has no time for one more round.
@@ -337,6 +433,10 @@ impl Sequence {
             n.tries += 1;
             // A goodbye goes out once, and again only if they show that they missed it.
             n.due = n.step < Step::RogerBye;
+            // Perhaps somebody else is louder there.
+            if let (Some(hz), Some(c), Step::RReport, 1..) = (&mut n.hz, &n.with, n.step, n.tries) {
+                *hz = if c.hz > 600.0 { c.hz - HOUND_STEP_HZ } else { c.hz + HOUND_STEP_HZ };
+            }
         }
     }
 
@@ -351,7 +451,7 @@ impl Sequence {
         if n.step == Step::Cq {
             // Only a first call: somebody who is still at the end of a contact with us does not start one.
             let calls_us = |h: &&Heard| {
-                matches!(&h.message, Message::To { to, says: Says::Grid(_) | Says::Nothing | Says::Report(_), .. } if same_station(to, &self.me))
+                matches!(&h.message, Message::To { to, says: Says::Grid(_) | Says::Nothing | Says::Report(_) | Says::Exchange { roger: false, .. }, .. } if same_station(to, &self.me))
             };
             let far = |h: &Heard| match &h.message {
                 Message::To { says: Says::Grid(g), .. } => place::way(&self.grid, g).map_or(0.0, |(km, _)| km),
@@ -371,12 +471,26 @@ impl Sequence {
             return news;
         }
         let Some(them) = n.with.as_ref().map(|c| c.call.clone()) else { return news };
-        let theirs = |h: &&Heard| h.message.from().is_some_and(|f| same_station(f, &them));
+        let hound = self.is_hound();
+        // On a busy band the call sign of the Fox can be missing in its message. There is only one that sends such.
+        let nameless = |h: &Heard| hound && h.message.from().is_none() && matches!(h.message, Message::Both { .. });
+        let theirs = |h: &&Heard| h.message.from().is_some_and(|f| same_station(f, &them)) || nameless(h);
         if let Some(h) = all.iter().filter(theirs).find(|h| h.message.is_for(&self.me)) {
             news.extend(self.go_on(h, period));
             return news;
         }
+        // In a contest the thanks to us can come together with a message to the next one.
+        let thanked = all.iter().filter(theirs).any(|h| h.text.starts_with("TU; "));
+        let most = self.most_tries();
         let n = self.now.as_mut().expect("it was there above");
+        if thanked && n.step == Step::RReport && n.tries > 0 && !n.complete {
+            n.complete = true;
+            let mut c = n.with.take().expect("a report goes to somebody");
+            c.ended = period + self.mode.period_ms();
+            self.now = None;
+            news.push(News::Complete(c));
+            return news;
+        }
         if n.complete {
             // They are content, or they are gone. Either way it is over.
             if !n.due {
@@ -388,10 +502,10 @@ impl Sequence {
             Message::To { to, .. } => Some(to.clone()),
             _ => None,
         });
-        if let Some(with) = other.filter(|_| n.step == Step::Answer) {
+        if let Some(with) = other.filter(|_| n.step == Step::Answer && !hound) {
             self.now = None;
             news.push(News::Busy { call: them, with });
-        } else if n.tries >= self.rules.tries {
+        } else if n.tries >= most {
             let tries = n.tries;
             self.now = None;
             news.push(News::GaveUp { call: them, tries });
@@ -401,16 +515,28 @@ impl Sequence {
 
     /// They said something to us.
     fn go_on(&mut self, h: &Heard, period: Ms) -> Option<News> {
-        let (contest, auto, mine) = (self.rules.contest, self.rules.auto, self.grid.clone());
+        let (contest, auto, hound, activity) = (self.rules.activity.locators(), self.rules.auto, self.is_hound(), self.rules.activity);
+        let mine = self.exchange().unwrap_or(self.grid.clone());
         let n = self.now.as_mut()?;
         let c = n.with.as_mut()?;
-        let Message::To { says, .. } = &h.message else { return None };
+        let from_fox;
+        let says = match &h.message {
+            Message::To { says, .. } => says,
+            // The end of our contact, or its beginning.
+            Message::Both { done, .. } if same_station(done, &self.me) => &Says::RogerBye,
+            Message::Both { db, .. } => {
+                from_fox = Says::Report(*db);
+                &from_fox
+            }
+            _ => return None,
+        };
         c.hz = h.hz;
         if !auto && n.tries > 0 {
             // The user chooses what comes next. What they said is kept for the log.
             match says {
                 Says::Report(r) | Says::RReport(r) => c.received = Some(*r),
                 Says::Grid(g) | Says::RGrid(g) => c.grid = Some(g.clone()),
+                Says::Exchange { text, .. } => c.exchange = Some((mine, text.clone())),
                 _ => {}
             }
             return None;
@@ -425,6 +551,19 @@ impl Sequence {
                 Step::RogerBye
             }
             Says::RGrid(_) if n.step == Step::RogerBye => Step::RogerBye,
+            Says::Exchange { roger: true, .. } if n.step == Step::RogerBye => Step::RogerBye,
+            // Only what belongs to this contest can be answered.
+            Says::Exchange { roger, text } if !n.complete && text.split_once(' ').and_then(|(a, b)| contest_of(a, b)) == Some(activity) => {
+                if activity == Activity::EuVhf {
+                    c.grid = text.split_once(' ').map(|(_, g)| g.into());
+                }
+                let told = n.tries > 0 && (n.step == Step::Report || n.step == Step::Answer && activity != Activity::EuVhf);
+                if *roger && !told {
+                    return None;
+                }
+                c.exchange = Some((mine, text.clone()));
+                if *roger { Step::RogerBye } else { Step::RReport }
+            }
             // A first call, or our report did not arrive.
             Says::Grid(_) | Says::Nothing if !n.complete => {
                 if let Says::Grid(g) = says {
@@ -456,11 +595,20 @@ impl Sequence {
         if next != n.step {
             (n.step, n.tries) = (next, 0);
         }
+        // A Hound answers in the place where the Fox called it.
+        if hound && next == Step::RReport {
+            n.hz = Some(h.hz);
+        }
         n.due = next < Step::RogerBye || n.tries < MAX_LAST;
         if next >= Step::RogerBye && !n.complete {
             n.complete = true;
             c.ended = period + self.mode.period_ms();
-            return Some(News::Complete(c.clone()));
+            let news = News::Complete(c.clone());
+            if hound {
+                // The Fox needs no goodbye.
+                self.now = None;
+            }
+            return Some(news);
         }
         None
     }
@@ -663,7 +811,7 @@ mod tests {
 
     #[test]
     fn a_contest_with_locators() {
-        let rules = Rules { contest: true, ..Rules::default() };
+        let rules = Rules { activity: Activity::NaVhf, ..Rules::default() };
         let (mut a, mut b) = (station("PA0BWL", "AA00", &rules), station("K1ABC", "FN42", &rules));
         a.call_cq(true);
         b.answer(&heard("CQ TEST PA0BWL AA00", 0.0), T);
@@ -671,6 +819,99 @@ mod tests {
         assert_eq!(said, ["CQ TEST PA0BWL AA00", "PA0BWL K1ABC FN42", "K1ABC PA0BWL R AA00", "PA0BWL K1ABC RR73", "K1ABC PA0BWL 73"]);
         let given: Vec<_> = news.iter().map(|n| if let News::Complete(c) = n { c.exchange.clone().unwrap() } else { panic!() }).collect();
         assert_eq!(given, [("FN42".into(), "AA00".into()), ("AA00".into(), "FN42".into())]);
+    }
+
+    /// What two stations say in a contest, and what the first and the second one log.
+    fn contest(a: Rules, b: Rules) -> (Vec<String>, Vec<(String, String)>) {
+        let (mut a, mut b) = (station("PA0BWL", "AA00bb", &a), station("K1ABC", "FN42aa", &b));
+        (a.number, b.number) = (3, 47);
+        a.call_cq(true);
+        b.answer(&heard(&a.text().unwrap(), -9.0), T);
+        let (said, news) = both(&mut a, &mut b);
+        (said, news.into_iter().map(|n| if let News::Complete(c) = n { c.exchange.unwrap() } else { panic!("{n:?}") }).collect())
+    }
+
+    #[test]
+    fn the_other_contests() {
+        let rules = |activity, field_day: &str, state: &str| Rules { activity, field_day: field_day.into(), state: state.into(), ..Rules::default() };
+        let (said, logged) = contest(rules(Activity::FieldDay, "1D DX", ""), rules(Activity::FieldDay, "2B EMA", ""));
+        assert_eq!(said, ["CQ FD PA0BWL AA00", "PA0BWL K1ABC 2B EMA", "K1ABC PA0BWL R 1D DX", "PA0BWL K1ABC RR73", "K1ABC PA0BWL 73"]);
+        assert_eq!(logged, [("2B EMA".into(), "1D DX".into()), ("1D DX".into(), "2B EMA".into())]);
+
+        let (said, logged) = contest(rules(Activity::Roundup, "", "DX"), rules(Activity::Roundup, "", "MA"));
+        assert_eq!(said, ["CQ RU PA0BWL AA00", "PA0BWL K1ABC 549 MA", "K1ABC PA0BWL R 549 0003", "PA0BWL K1ABC RR73", "K1ABC PA0BWL 73"]);
+        assert_eq!(logged[1], ("549 0003".into(), "549 MA".into()));
+
+        let (said, logged) = contest(rules(Activity::EuVhf, "", ""), rules(Activity::EuVhf, "", ""));
+        assert_eq!(said[..3], ["CQ TEST PA0BWL AA00", "PA0BWL K1ABC FN42", "K1ABC PA0BWL 540003 AA00BB"]);
+        assert_eq!(said[3..], ["PA0BWL K1ABC R 540047 FN42AA", "K1ABC PA0BWL RR73", "PA0BWL K1ABC 73"]);
+        assert_eq!(logged[0], ("540003 AA00BB".into(), "540047 FN42AA".into()));
+    }
+
+    #[test]
+    fn somebody_who_is_not_in_the_contest() {
+        let rules = Rules { activity: Activity::FieldDay, ..Rules::default() };
+        // They call as usual, and get what is said in the contest, and then a report if they give one.
+        let mut p = Play::new();
+        p.s.rules = rules.clone();
+        p.s.call_cq(false);
+        assert_eq!(p.hear(&["PA0BWL K1ABC FN42"]), some("K1ABC PA0BWL 1D DX"));
+        assert_eq!(p.hear(&["PA0BWL K1ABC -07"]), some("K1ABC PA0BWL R-12"));
+        assert_eq!(p.hear(&["PA0BWL K1ABC RR73"]), some("K1ABC PA0BWL 73"));
+        assert!(matches!(&p.news[..], [News::Complete(c)] if c.exchange.is_none() && c.received == Some(-7)));
+        // What belongs to another contest changes nothing.
+        let mut p = Play::new();
+        p.s.call_cq(false);
+        assert_eq!(p.hear(&["PA0BWL K1ABC FN42"]), some("K1ABC PA0BWL -12"));
+        assert_eq!(p.hear(&["PA0BWL K1ABC R 2B EMA"]), some("K1ABC PA0BWL -12"));
+        // Thanks to us, in a message to the next one.
+        let mut p = Play::new();
+        p.s.rules = Rules { activity: Activity::Roundup, ..Rules::default() };
+        p.s.call_cq(false);
+        assert_eq!(p.hear(&["PA0BWL K1ABC 579 MA"]), some("K1ABC PA0BWL R 549 0001"));
+        assert_eq!(p.hear(&["TU; W9XYZ K1ABC R 579 MA"]), None);
+        assert!(matches!(&p.news[..], [News::Complete(c)] if c.exchange.is_some()) && p.s.step().is_none());
+    }
+
+    #[test]
+    fn calling_an_expedition() {
+        let mut p = Play::new();
+        p.s.rules = Rules { activity: Activity::Hound, tries: 3, ..Rules::default() };
+        p.s.call_cq(false);
+        assert_eq!(p.s.step(), None, "a Hound does not call CQ");
+        assert!(p.s.answer(&heard("CQ KH1/KH7Z", -9.0), T));
+        let hz = p.s.own_hz().unwrap();
+        assert!((HOUND_FROM_HZ..2900.0).contains(&hz));
+        assert_eq!(p.hear(&[]), some("KH7Z PA0BWL AA00"));
+        // It answers others. That is no reason to stop.
+        assert_eq!(p.hear(&["K1ABC RR73; W9XYZ <KH1/KH7Z> -08"]), some("KH7Z PA0BWL AA00"));
+        assert_eq!(p.hear(&["G4ABC KH7Z -11"]), some("KH7Z PA0BWL AA00"));
+        assert_eq!(p.s.own_hz(), Some(hz));
+        let mut h = heard("W9XYZ RR73; PA0BWL <KH1/KH7Z> -14", -10.0);
+        h.hz = 480.0;
+        p.s.heard(&[h.clone()], p.period);
+        assert_eq!((p.s.text(), p.s.own_hz()), (some("KH7Z PA0BWL R-09"), Some(480.0)));
+        p.s.sent();
+        assert_eq!(p.s.own_hz(), Some(780.0), "the next time it is somewhere else");
+        h.hz = 720.0;
+        h.message = Message::read("W9XYZ RR73; PA0BWL <...> -14");
+        p.s.heard(&[h], p.period);
+        assert_eq!(p.s.own_hz(), Some(720.0));
+        p.s.sent();
+        assert_eq!(p.s.own_hz(), Some(420.0));
+        let news = p.s.heard(&[heard("PA0BWL RR73; K1ABC <KH1/KH7Z> -08", -9.0)], p.period);
+        assert!(matches!(&news[..], [News::Complete(c)] if c.received == Some(-14) && c.sent == -9 && c.call == "KH1/KH7Z"));
+        assert_eq!(p.s.step(), None);
+
+        // It only calls in the periods that are not for the Fox, and not for ever.
+        let mut p = Play::new();
+        p.s.rules.activity = Activity::Hound;
+        p.s.call("KH7Z", None, 0.0, T, true);
+        assert_eq!((0..20).filter(|_| p.hear(&["CQ KH7Z BL01"]).is_some()).count() as u32, HOUND_TRIES);
+        assert!(matches!(&p.news[..], [News::GaveUp { .. }]));
+        // In FT4 it is a station as every other.
+        p.s.mode = Mode::Ft4;
+        assert!(!p.s.is_hound());
     }
 
     #[test]

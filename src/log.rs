@@ -36,6 +36,10 @@ pub struct Entry {
     /// What went back and forth in a contest.
     pub exchange_sent: String,
     pub exchange_received: String,
+    /// The name of the contest for others.
+    pub contest: String,
+    /// Which contest it was for this program, or Fox.
+    pub activity: String,
 }
 
 /// The ways that ADIF knows for a signal to travel.
@@ -126,6 +130,9 @@ impl Entry {
             ("OPERATOR", &self.operator),
             ("STX_STRING", &self.exchange_sent),
             ("SRX_STRING", &self.exchange_received),
+            ("CONTEST_ID", &self.contest),
+            // ADIF leaves room for what only one program knows.
+            ("APP_ARMCHAIRCOPY_ACTIVITY", &self.activity),
         ];
         fields.iter().map(|(n, v)| field(n, v)).collect::<String>() + "<EOR>\n"
     }
@@ -176,6 +183,8 @@ fn records(text: &str) -> Vec<(Entry, &str)> {
                         operator: get("OPERATOR").into(),
                         exchange_sent: get("STX_STRING").into(),
                         exchange_received: get("SRX_STRING").into(),
+                        contest: get("CONTEST_ID").into(),
+                        activity: get("APP_ARMCHAIRCOPY_ACTIVITY").into(),
                     };
                     out.push((e, piece));
                 }
@@ -305,7 +314,7 @@ mod tests {
 
     fn entry() -> Entry {
         let began = parse("20261228", "235930").unwrap();
-        let c = Contact { call: "K1ABC".into(), grid: Some("FN42".into()), sent: -12, received: Some(5), hz: 1000.0, began, ended: began + 60_000, exchange: None };
+        let c = Contact { call: "K1ABC".into(), grid: Some("FN42".into()), sent: -12, received: Some(5), hz: 1000.0, began, ended: began + 60_000, exchange: None, number: 1 };
         Entry::of(&c, "20m", Mode::Ft8, 14_075_500)
     }
 

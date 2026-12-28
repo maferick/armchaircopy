@@ -4,7 +4,6 @@
 //! picture is made here. It does not measure how strong a message is, so that is done here as well.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::f32::consts::TAU;
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::sync::Arc;
@@ -15,6 +14,7 @@ use rustfft::{Fft, FftPlanner};
 use super::{Ask, Decode, Decoder, Depth, RATE, STARTS_AT};
 use crate::message::{is_grid, is_standard};
 use crate::mode::Mode;
+use crate::packing::{self, Calls};
 
 /// How finely the picture is made: steps per symbol, and steps per tone.
 const TIME_STEPS: usize = 2;
@@ -111,41 +111,28 @@ mod ffi {
         pub fn ftx_message_encode(m: *mut Message, h: *mut HashInterface, text: *const c_char) -> c_int;
         pub fn ftx_message_encode_std(m: *mut Message, h: *mut HashInterface, to: *const c_char, from: *const c_char, extra: *const c_char) -> c_int;
         pub fn ftx_message_encode_nonstd(m: *mut Message, h: *mut HashInterface, to: *const c_char, from: *const c_char, extra: *const c_char) -> c_int;
+        pub fn ftx_message_encode_free(m: *mut Message, text: *const c_char) -> c_int;
         pub fn ft8_encode(payload: *const u8, tones: *mut u8);
         pub fn ft4_encode(payload: *const u8, tones: *mut u8);
     }
 }
 
-/// Call signs heard before. Some messages carry only a short number that stands for a call sign.
-type Calls = HashMap<u32, String>;
-
 thread_local! {
+    /// Call signs heard before. Some messages carry only a short number that stands for a call sign.
     /// ft8_lib asks for call signs without saying for whom, so the list in use lies here during a call.
     static CALLS: RefCell<Calls> = RefCell::default();
 }
 
-/// More than a day of a busy band.
-const MAX_CALLS: usize = 20_000;
-
-extern "C" fn save(call: *const c_char, number: u32) {
+extern "C" fn save(call: *const c_char, _: u32) {
     // SAFETY: ft8_lib passes a text that ends with a zero.
     let call = unsafe { CStr::from_ptr(call) }.to_string_lossy().into_owned();
-    CALLS.with_borrow_mut(|c| {
-        if c.len() >= MAX_CALLS {
-            c.clear();
-        }
-        c.insert(number, call);
-    });
+    CALLS.with_borrow_mut(|c| c.learn(&call));
 }
 
 extern "C" fn lookup(kind: c_int, number: u32, out: *mut c_char) -> bool {
     // The number has 22 bits; a message may carry only the first 12 or 10 of them.
     let shift = [0, 10, 12][kind.clamp(0, 2) as usize];
-    let found = CALLS.with_borrow(|c| {
-        let mut fitting = c.iter().filter(|(n, _)| *n >> shift == number).map(|(_, call)| call);
-        // Two call signs with the same short number: better none than the wrong one.
-        fitting.next().filter(|_| fitting.next().is_none()).cloned()
-    });
+    let found = CALLS.with_borrow(|c| c.find(number, 22 - shift).map(String::from));
     let text = found.as_deref().unwrap_or("");
     // SAFETY: ft8_lib has room for 11 characters and the zero.
     unsafe {
@@ -161,6 +148,10 @@ fn hashes() -> ffi::HashInterface {
 }
 
 fn text_of(m: &ffi::Message) -> Option<String> {
+    // Those of contests and expeditions, that ft8_lib does not know.
+    if let Some(text) = CALLS.with_borrow_mut(|c| packing::unpack(&m.payload, c)) {
+        return Some(text);
+    }
     let mut text = [0 as c_char; ffi::TEXT];
     let mut offsets = ffi::Offsets::default();
     // SAFETY: everything lives through the call, and the text has more room than ft8_lib asks for.
@@ -203,16 +194,24 @@ pub fn tones_of(mode: Mode, text: &str) -> Option<Vec<u8>> {
     let mut m = ffi::Message::default();
     // A list of its own, so that only the call signs in this message can come back.
     let kept = CALLS.take();
+    if let Some(payload) = packing::pack(text) {
+        m.payload = payload;
+        CALLS.set(kept);
+        return Some(tones(mode, &m));
+    }
     // SAFETY: as above.
     let result = pack_specially(text, &mut m).unwrap_or_else(|| unsafe { ffi::ftx_message_encode(&mut m, &mut hashes(), c.as_ptr()) });
-    let back = text_of(&m);
-    CALLS.set(kept);
     // A call sign that travels as a number comes back between < and >.
     let plain = |t: &str| t.replace(['<', '>'], "");
-    if result != 0 || back.map(|b| plain(&b)) != Some(plain(text)) {
-        return None;
+    let right = |m: &ffi::Message| text_of(m).is_some_and(|b| plain(&b) == plain(text));
+    let mut fits = result == 0 && right(&m);
+    if !fits {
+        // Two words such as TNX 73 look like the start of a contact, but are only a text.
+        // SAFETY: as above.
+        fits = unsafe { ffi::ftx_message_encode_free(&mut m, c.as_ptr()) } == 0 && right(&m);
     }
-    Some(tones(mode, &m))
+    CALLS.set(kept);
+    fits.then(|| tones(mode, &m))
 }
 
 fn tones(mode: Mode, m: &ffi::Message) -> Vec<u8> {
@@ -234,7 +233,7 @@ pub struct Ft8Lib {
 
 impl Ft8Lib {
     pub fn new() -> Self {
-        Ft8Lib { shapes: Mode::ALL.map(Shape::new), calls: Calls::new() }
+        Ft8Lib { shapes: Mode::ALL.map(Shape::new), calls: Calls::default() }
     }
 }
 
@@ -398,6 +397,8 @@ impl Decoder for Ft8Lib {
     fn decode(&mut self, sound: &[f32], ask: &Ask) -> Vec<Decode> {
         assert_eq!(sound.len(), ask.mode.samples());
         let shape = self.shapes.iter().find(|s| s.mode == ask.mode).expect("it has all modes");
+        // The two of the contact of now are known, also when nobody said their call sign whole.
+        self.calls.ours = [Some(&ask.me), ask.them.as_ref()].into_iter().flatten().filter(|c| !c.is_empty()).cloned().collect();
         CALLS.set(std::mem::take(&mut self.calls));
         let (mut seen, mut out) = (vec![], vec![]);
         // A weak message can be missed because the steps fall badly. Other steps find it.

@@ -10,7 +10,8 @@ use eframe::egui::{Context, Pos2, RawInput, Rect, vec2};
 
 use armchaircopy::config::{Colors, Config, Curve, Fall, Language, Look, SendTo, SourceKind};
 use armchaircopy::contact::Heard;
-use armchaircopy::decoder::{Ask, Decoder, Depth, RATE, best};
+use armchaircopy::contest::Activity;
+use armchaircopy::decoder::{Ask, Decode, Decoder, Depth, RATE, best};
 use armchaircopy::engine::{Engine, Options};
 use armchaircopy::log::{Entry, Log};
 use armchaircopy::sending::Output;
@@ -309,6 +310,69 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     s.window.stopped_at = Some(t + 3 * Mode::Ft8.period_ms() + 6000);
     s.picture("contact-sending-on")?;
 
+    // An expedition that answers several stations at once, seen from both sides.
+    let period = Mode::Ft8.period_ms();
+    let away = |activity| {
+        let s = Studio::new(folder, language);
+        let mut c = Config { dial: 14_095_000, ..s.window.engine.config() };
+        c.rules.activity = activity;
+        s.set(c);
+        s
+    };
+    let mut s = away(Activity::Hound);
+    s.hear(t, &[("CQ KH1/KH7Z", 420.0, -9.0, 0.1), ("K1ABC RR73; W9XYZ <KH1/KH7Z> -08", 360.0, -8.0, 0.1)], 0.0);
+    s.window.engine.lock().answer(t, &Heard::new(Decode { text: "CQ KH1/KH7Z".into(), dt: 0.1, hz: 420.0, snr: -9.0 }), t + 14_500);
+    s.window.engine.lock().set_sending(true, t + 14_600);
+    s.window.engine.lock().tick(t + period + 100);
+    s.hear(t + period, &[("KH7Z K1ABC FN42", 1310.0, -12.0, 0.1), ("KH7Z G4ABC IO91", 2130.0, -6.0, 0.1)], 0.0);
+    s.hear(t + 2 * period, &[("W9XYZ RR73; PA0BWL <KH1/KH7Z> -14", 360.0, -8.0, 0.1), ("G4ABC KH7Z -11", 420.0, -9.0, 0.1), ("KH7Z.314159", 480.0, -9.0, 0.1)], 0.0);
+    s.window.engine.lock().proof = Some((t + 2 * period, "KH7Z".into(), Some(true)));
+    s.window.engine.lock().tick(t + 3 * period + 100);
+    s.window.stopped_at = Some(t + 3 * period + 5000);
+    s.window.list = List::All;
+    s.picture("expedition-call")?;
+    let mut s = away(Activity::Fox);
+    s.window.engine.lock().log = Log::in_memory(vec![]);
+    s.window.engine.lock().call_cq(t - 1);
+    s.window.engine.lock().set_sending(true, t);
+    let calls = [
+        ("PA0BWL K1ABC FN42", 1240.0, -9.0, 0.1),
+        ("PA0BWL W9XYZ EN37", 1420.0, -14.0, 0.1),
+        ("PA0BWL G4ABC IO91", 1610.0, 1.0, 0.1),
+        ("PA0BWL JA1XYZ PM95", 1830.0, -17.0, 0.1),
+        ("PA0BWL GM4ABC IO85", 2010.0, -3.0, 0.1),
+        ("PA0BWL KA1ABC FN42", 2260.0, -11.0, 0.1),
+        ("PA0BWL PA3XYZ AA11", 2520.0, 4.0, 0.1),
+    ];
+    for i in 0..3 {
+        s.window.engine.lock().tick(t + 2 * i * period + 100);
+        let answers = [("PA0BWL PA3XYZ R-02", 2520.0, 4.0, 0.1), ("PA0BWL G4ABC R-07", 1610.0, 1.0, 0.1)];
+        s.hear(t + (2 * i + 1) * period, &if i == 1 { [&calls[..2], &answers, &calls[3..6]].concat() } else { calls.to_vec() }, 0.0);
+        s.window.engine.lock().fox_pick([4, 1, 0][i as usize], t + (2 * i + 1) * period + 14_500);
+    }
+    s.window.stopped_at = Some(t + 5 * period + 14_600);
+    s.picture("expedition-be")?;
+
+    // A contest, with its score above the log.
+    let mut s = Studio::new(folder, language);
+    let mut c = s.window.engine.config();
+    c.rules.activity = Activity::Roundup;
+    s.set(c);
+    let exchange = [("K1ABC", "FN42", "579 MA"), ("W9XYZ", "EN37", "559 WI"), ("G4ABC", "IO91", "579 0013"), ("GM4ABC", "IO85", "569 0007"), ("KA1ABC", "FN42", "559 MA"), ("K1ABC", "FN42", "579 MA")];
+    let all = exchange.iter().enumerate().map(|(i, (call, grid, got))| {
+        let began = t - (exchange.len() - i) as Ms * 11 * 60_000;
+        let band = if i == 5 { "40m" } else { "20m" };
+        Entry { exchange_sent: format!("569 {:04}", i + 1), exchange_received: got.to_string(), activity: Activity::Roundup.name().into(), began, ended: began + 60_000, ..past(call, grid, band, "20261228", "120000", "", "") }
+    });
+    s.window.engine.lock().log = Log::in_memory(all.collect());
+    s.window.engine.lock().compare_again();
+    s.window.view = View::Log;
+    s.picture("contest")?;
+    s.window.view = View::Settings;
+    s.window.draft.pretend = Some(StationView::default());
+    s.window.page = Page::Special;
+    s.picture("settings-contest")?;
+
     let mut s = Studio::new(folder, language);
     s.window.engine.lock().log = log();
     s.window.view = View::Log;
@@ -351,6 +415,10 @@ mod tests {
             "contact-sending-on",
             "log",
             "guide",
+            "expedition-call",
+            "expedition-be",
+            "contest",
+            "settings-contest",
         ];
         for n in names.iter().flat_map(|n| [n.to_string(), format!("{n}-dutch")]) {
             assert!(std::fs::metadata(folder.join(format!("{n}.png"))).unwrap().len() > 20_000, "{n}");

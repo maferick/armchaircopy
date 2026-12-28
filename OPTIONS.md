@@ -1,21 +1,20 @@
 # Every option of WSJT-X, and what Armchair Copy does with it
 
-**193 of the 248 options that matter for FT8 and FT4 are in.** WSJT-X has 312 options in all. 59 of them are only for other modes, and 5 have no meaning here.
+**217 of the 248 options that matter for FT8 and FT4 are in.** WSJT-X has 312 options in all. 59 of them are only for other modes, and 5 have no meaning here.
 
 | State | Options | Meaning |
 |---|---|---|
-| Built | 193 | It is in the program |
-| Planned | 86 | It comes later. The step is named |
+| Built | 217 | It is in the program |
+| Planned | 61 | It comes later. The step is named |
 | Not applicable | 5 | It has no meaning in this program |
-| Left out | 28 | We chose not to have it. The reason is named |
+| Left out | 29 | We chose not to have it. The reason is named |
 
 Built means that it is in the program. The tests use recordings, a pretend radio, and pretend programs and websites on the same PC. Nothing was tried yet with a real radio, with GridTracker, JTAlert or Log4OM, or with PSK Reporter itself.
 
 The steps that come next:
 
-1. **Contest messages.** The decoder in this version cannot read the messages of Field Day, FT Roundup and EU VHF. A better decoder also reads weaker answers by using what it knows of your contact (AP).
-2. **Fox and Hound**, for expeditions. It needs the same decoder.
-3. **Other modes**: FST4, FST4W, JT4, JT9, JT65, Q65, MSK144, WSPR and Echo. Each needs its own decoder. The program has one place where a mode is added, but no part of these is there yet.
+1. **A better decoder**, that reads weaker answers by using what it knows of your contact (AP). It is being made apart from this program.
+2. **Other modes**: FST4, FST4W, JT4, JT9, JT65, Q65, MSK144, WSPR and Echo. Each needs its own decoder. The program has one place where a mode is added, but no part of these is there yet.
 
 One line is one option. Buttons that together choose one thing are one line. The list was made from the source of WSJT-X and its user guide, and `tools/options.py` checks that no button, field or menu item is forgotten.
 
@@ -38,10 +37,10 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Start new period decodes at top | The newest messages at the top | Built | Settings, Look |
 | Tx messages to Rx frequency window | Your own messages between those you hear | Built | Always so |
 | Show DXCC, grid and worked-before status | Shows the country, and what is new for you | Built | Settings, Look and What is new |
-| Decode after EME delay | Waits longer, for a signal that came by the moon | Planned | Step 3: other modes |
+| Decode after EME delay | Waits longer, for a signal that came by the moon | Planned | Step 2: other modes |
 | Tx watchdog | Sending goes off when nobody touched the program for some minutes | Built | Settings, Sending |
-| Enable VHF and submode features | Shows what JT4, JT65 and Q65 need on VHF | Planned | Step 3: other modes |
-| Single decode | Looks for one signal instead of all | Planned | Step 3: other modes |
+| Enable VHF and submode features | Shows what JT4, JT65 and Q65 need on VHF | Planned | Step 2: other modes |
+| Single decode | Looks for one signal instead of all | Planned | Step 2: other modes |
 | Allow Tx frequency changes while transmitting | The dial may change while a message goes out | Left out | On purpose: a change of band stops the message first, so that nothing goes out on the wrong band |
 | Monitor off at startup | Does not listen until you say so | Built | Settings, Listening |
 | Monitor returns to last used frequency | Sets the radio to the frequency of last time | Built | Settings, Radio |
@@ -85,7 +84,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Output | The device that your sound goes to | Built | Settings, Sending. Or ShackPatch |
 | Output channel | Left, right, or both | Built | Settings, Sending |
 | Save Directory | The folder for recordings | Built | Settings, Listening |
-| AzEl Directory | The folder for the direction of the moon | Planned | Step 3: other modes |
+| AzEl Directory | The folder for the direction of the moon | Planned | Step 2: other modes |
 | Remember power settings by band, Transmit | Another loudness for each band | Built | Settings, Sending |
 | Remember power settings by band, Tune | The same for the tone for tuning | Built | Settings, Sending |
 
@@ -164,22 +163,22 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Tone spacing x 2 | For special transmitters on long wave | Left out | FT8 sent like this can only be read by a special receiver |
 | Tone spacing x 4 | The same, four times | Left out | The same |
 | Waterfall spectra | Fewer false lines, or weaker signals, in the waterfall | Left out | One good choice is built in |
-| Random erasure patterns | How hard the JT65 decoder tries | Planned | Step 3: other modes |
-| Aggressive decoding level | How far the JT65 decoder may guess | Planned | Step 3: other modes |
-| Two-pass decoding | Looks for JT65 signals below others | Planned | Step 3: other modes. For FT8 the program does this already |
-| NA VHF Contest | Contest with locators instead of reports | Built | Settings, Contacts, Contests |
-| WW Digi Contest | The same | Built | Settings, Contacts, Contests |
-| ARRL Digi Contest | The same | Built | Settings, Contacts, Contests |
+| Random erasure patterns | How hard the JT65 decoder tries | Planned | Step 2: other modes |
+| Aggressive decoding level | How far the JT65 decoder may guess | Planned | Step 2: other modes |
+| Two-pass decoding | Looks for JT65 signals below others | Planned | Step 2: other modes. For FT8 the program does this already |
+| NA VHF Contest | Contest with locators instead of reports | Built | Settings, Contest, expedition |
+| WW Digi Contest | The same | Built | Settings, Contest, expedition |
+| ARRL Digi Contest | The same | Built | Settings, Contest, expedition |
 | CQ with individual contest name | Another word in your CQ than TEST | Built | Next to "Call CQ" |
-| EU VHF Contest | Contest with a report, a number and a long locator | Planned | Step 1: contest messages |
-| ARRL Field Day | Contest with the class and the section of a station | Planned | Step 1: contest messages |
-| FT Roundup | Contest with a state or a number | Planned | Step 1: contest messages |
-| Fox | You are the rare station that answers many at once | Planned | Step 2: Fox and Hound |
-| Hound | You call such a station | Planned | Step 2: Fox and Hound |
-| SuperFox mode | The newer signal for the same | Planned | Step 2: Fox and Hound |
-| OTP | A code that shows that a Fox is real | Planned | Step 2: Fox and Hound |
-| Show OTP messages | Checks that code, over the internet | Planned | Step 2: Fox and Hound |
-| Q65 Pileup | A short contact in Q65 | Planned | Step 3: other modes |
+| EU VHF Contest | Contest with a report, a number and a long locator | Built | Settings, Contest, expedition |
+| ARRL Field Day | Contest with the class and the section of a station | Built | Settings, Contest, expedition |
+| FT Roundup | Contest with a state or a number | Built | Settings, Contest, expedition |
+| Fox | You are the rare station that answers many at once | Built | The menu, and Settings, Contest, expedition |
+| Hound | You call such a station | Built | The menu, and Settings, Contest, expedition |
+| SuperFox mode | The newer signal for the same | Left out | How it corrects errors is only written down in the source of WSJT-X, and its licence does not let us use that here. To send it as an expedition also takes a key from its makers. **Use WSJT-X for an expedition with SuperFox** |
+| OTP | A code that shows that a Fox is real | Built | Settings, Contest, expedition |
+| Show OTP messages | Checks that code, over the internet | Built | Settings, Contest, expedition. Off until you turn it on. The codes themselves are always in the list |
+| Q65 Pileup | A short contact in Q65 | Planned | Step 2: other modes |
 | OK, Cancel | Keeps or forgets what you changed | Left out | Not needed: every change works at once, and wrong text is not taken |
 
 ## Main window, messages
@@ -233,14 +232,14 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Auto Seq | Goes on by itself when the other station answers | Built | Settings, Contacts |
 | CQ: None, First, Max Dist | Who gets an answer after your CQ | Built | Next to "Call CQ". The strongest instead of the first |
 | Best S+P | Answers a new country or call sign by itself | Left out | On purpose: you choose whom you answer. New ones do get a colour |
-| Tx serial number | The number of your contact in a contest | Planned | Step 1: contest messages |
-| Tx CQ | Calls CQ on one frequency and works on another | Planned | Step 3: other modes. It is for MSK144 |
+| Tx serial number | The number of your contact in a contest | Built | Settings, Contest, expedition. It goes up by itself |
+| Tx CQ | Calls CQ on one frequency and works on another | Planned | Step 2: other modes. It is for MSK144 |
 | FT8 | Goes to FT8 | Built | Main screen |
 | FT4 | Goes to FT4 | Built | Main screen |
-| H | Goes to Hound | Planned | Step 2: Fox and Hound |
-| MSK | Goes to MSK144 | Planned | Step 3: other modes |
-| Q65 | Goes to Q65 | Planned | Step 3: other modes |
-| JT65 | Goes to JT65 | Planned | Step 3: other modes |
+| H | Goes to Hound | Built | The menu, under Contest or expedition |
+| MSK | Goes to MSK144 | Planned | Step 2: other modes |
+| Q65 | Goes to Q65 | Planned | Step 2: other modes |
+| JT65 | Goes to JT65 | Planned | Step 2: other modes |
 
 ## Main window, your messages
 
@@ -258,37 +257,37 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 | In WSJT-X | What it does | State | Where, when or why |
 |---|---|---|---|
-| List of callers | Who calls you, and in what order | Planned | Step 2: Fox and Hound |
-| List of contacts | How many you answer at once | Planned | Step 2: Fox and Hound |
-| CQ choice | Which CQ a Fox sends | Planned | Step 2: Fox and Hound |
-| More CQs | A CQ between the other messages | Planned | Step 2: Fox and Hound |
-| Free Text, Send msg | A text from a Fox | Planned | Step 2: Fox and Hound |
-| Allow Dupes | Works a station twice | Planned | Step 2: Fox and Hound |
-| Reset | Empties those lists | Planned | Step 2: Fox and Hound |
-| Rx All Freqs | A Hound hears the other Hounds too | Planned | Step 2: Fox and Hound |
+| List of callers | Who calls you, and in what order | Built | The main screen of the Fox. It can be in seven orders |
+| List of contacts | How many you answer at once | Built | On the right, as the Fox. One to five at once |
+| CQ choice | Which CQ a Fox sends | Built | On the right, as the Fox: everybody, a continent or a digit. "Come to this frequency" is not there: use a text of your own |
+| More CQs | A CQ between the other messages | Built | Settings, Contest, expedition |
+| Free Text, Send msg | A text from a Fox | Built | Settings, Contest, expedition, and "Send a text" |
+| Allow Dupes | Works a station twice | Built | Settings, Contest, expedition |
+| Reset | Empties those lists | Built | The button "Stop, and forget who was next" |
+| Rx All Freqs | A Hound hears the other Hounds too | Built | Settings, Contest, expedition |
 
 ## Main window, for other modes
 
 | In WSJT-X | What it does | State | Where, when or why |
 |---|---|---|---|
-| Submode | A wider or narrower kind of the same mode | Planned | Step 3: other modes |
-| T/R | How long a period is | Planned | Step 3: other modes. FT8 and FT4 have one length |
-| F Tol | How far around your place to look | Planned | Step 3: other modes. In FT8 the program looks everywhere |
-| Sync | How sure the decoder has to be | Planned | Step 3: other modes |
-| Max Drift | For signals that move | Planned | Step 3: other modes |
-| NB | Takes out clicks from the noise | Planned | Step 3: other modes |
-| F Low, F High | Which part to look in | Planned | Step 3: other modes |
-| Sh, Tx6 | Very short messages | Planned | Step 3: other modes |
-| Fast | The fast kinds of JT9 | Planned | Step 3: other modes |
-| SWL | Shows the short messages of others | Planned | Step 3: other modes |
-| Clear Avg | Begins again with adding up periods | Planned | Step 3: other modes |
-| Echo Avg | How many echoes to add up | Planned | Step 3: other modes |
-| Measure | Keeps numbers for calibration | Planned | Step 3: other modes |
-| WSPR and FST4W frequencies | Where WSPR sends and listens | Planned | Step 3: other modes |
-| Tx Pct, Round Robin, Tx Next | How often WSPR sends | Planned | Step 3: other modes |
-| Band Hopping Schedule | WSPR on another band at each time of day | Planned | Step 3: other modes |
-| Upload spots | Tells WSPRnet what you hear | Planned | Step 3: other modes |
-| WSPR messages | What is in a WSPR message | Planned | Step 3: other modes |
+| Submode | A wider or narrower kind of the same mode | Planned | Step 2: other modes |
+| T/R | How long a period is | Planned | Step 2: other modes. FT8 and FT4 have one length |
+| F Tol | How far around your place to look | Planned | Step 2: other modes. In FT8 the program looks everywhere |
+| Sync | How sure the decoder has to be | Planned | Step 2: other modes |
+| Max Drift | For signals that move | Planned | Step 2: other modes |
+| NB | Takes out clicks from the noise | Planned | Step 2: other modes |
+| F Low, F High | Which part to look in | Planned | Step 2: other modes |
+| Sh, Tx6 | Very short messages | Planned | Step 2: other modes |
+| Fast | The fast kinds of JT9 | Planned | Step 2: other modes |
+| SWL | Shows the short messages of others | Planned | Step 2: other modes |
+| Clear Avg | Begins again with adding up periods | Planned | Step 2: other modes |
+| Echo Avg | How many echoes to add up | Planned | Step 2: other modes |
+| Measure | Keeps numbers for calibration | Planned | Step 2: other modes |
+| WSPR and FST4W frequencies | Where WSPR sends and listens | Planned | Step 2: other modes |
+| Tx Pct, Round Robin, Tx Next | How often WSPR sends | Planned | Step 2: other modes |
+| Band Hopping Schedule | WSPR on another band at each time of day | Planned | Step 2: other modes |
+| Upload spots | Tells WSPRnet what you hear | Planned | Step 2: other modes |
+| WSPR messages | What is in a WSPR message | Planned | Step 2: other modes |
 
 ## Menu File
 
@@ -300,10 +299,10 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Delete all *.wav files in SaveDir | Deletes your recordings | Built | In the menu, Clean up. Only recordings that the program made |
 | Erase ALL.TXT | Deletes the text file with all messages | Built | In the menu, Clean up |
 | Erase wsjtx_log.adi | Begins a new log | Built | In the menu, Clean up. The old one is kept |
-| Erase WSPR hashtable | Forgets call signs in WSPR | Planned | Step 3: other modes |
-| Erase list of Q65 callers | Forgets callers in Q65 | Planned | Step 3: other modes |
-| Reset Cabrillo log | Begins a new contest log | Planned | Step 1: contest messages |
-| Export Cabrillo log | Makes the file to send in after a contest | Planned | Step 1: contest messages |
+| Erase WSPR hashtable | Forgets call signs in WSPR | Planned | Step 2: other modes |
+| Erase list of Q65 callers | Forgets callers in Q65 | Planned | Step 2: other modes |
+| Reset Cabrillo log | Begins a new contest log | Built | Settings, Contest, expedition: "Begin a new contest". Nothing goes out of the log |
+| Export Cabrillo log | Makes the file to send in after a contest | Built | Log, during a contest |
 | Open log directory | Opens the folder with your files | Built | In the menu |
 | Settings | Opens the settings | Built | In the menu, with a field to search in all of them |
 | Exit | Closes the program | Built | The cross of the window |
@@ -327,12 +326,12 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Active Stations | A list of stations that you can call now | Built | Main screen, "Calling now" |
 | Color highlighting scheme | Shows what the colours mean | Built | Settings, What is new. The message itself tells it too |
 | SWL Mode | Hides everything but the messages | Left out | The buttons take little room here |
-| Contest log | The log of a contest | Planned | Step 1: contest messages |
-| Fox log | The log of a Fox | Planned | Step 2: Fox and Hound |
-| Astronomical data | Where the moon and the sun are | Planned | Step 3: other modes |
-| Message averaging | Which periods were added up | Planned | Step 3: other modes |
-| Echo Graph | A picture of your echoes from the moon | Planned | Step 3: other modes |
-| Fast Graph | A picture of very short signals | Planned | Step 3: other modes |
+| Contest log | The log of a contest | Built | Log: the count of the contest is above it |
+| Fox log | The log of a Fox | Built | Log. Contacts as Fox are marked in the file |
+| Astronomical data | Where the moon and the sun are | Planned | Step 2: other modes |
+| Message averaging | Which periods were added up | Planned | Step 2: other modes |
+| Echo Graph | A picture of your echoes from the moon | Planned | Step 2: other modes |
+| Fast Graph | A picture of very short signals | Planned | Step 2: other modes |
 | Message Creator | Makes short codes, such as "call me on 40 m" | Left out | Only some programs understand those codes. "Send a text" works for everybody |
 | QSY Monitor | Shows such codes | Left out | The same |
 | Enable Message Popups | Shows such a code in a window | Left out | The same |
@@ -343,27 +342,27 @@ One line is one option. Buttons that together choose one thing are one line. The
 |---|---|---|---|
 | FT8 | The mode that nearly everybody uses | Built | Main screen |
 | FT4 | Twice as fast, for contests | Built | Main screen |
-| FST4 | For long wave | Planned | Step 3: other modes |
-| FST4W | For long wave, without contacts | Planned | Step 3: other modes |
-| JT4 | For very high bands | Planned | Step 3: other modes |
-| JT9 | Slow and narrow | Planned | Step 3: other modes |
-| JT65 | For contacts by the moon | Planned | Step 3: other modes |
-| Q65 | For difficult paths on VHF | Planned | Step 3: other modes |
-| MSK144 | For contacts by falling stars | Planned | Step 3: other modes |
-| WSPR | Shows how far a very weak signal goes | Planned | Step 3: other modes |
-| Echo | Hears your own echo from the moon | Planned | Step 3: other modes |
-| FreqCal | Measures how far the dial of the radio is off | Planned | Step 3: other modes |
+| FST4 | For long wave | Planned | Step 2: other modes |
+| FST4W | For long wave, without contacts | Planned | Step 2: other modes |
+| JT4 | For very high bands | Planned | Step 2: other modes |
+| JT9 | Slow and narrow | Planned | Step 2: other modes |
+| JT65 | For contacts by the moon | Planned | Step 2: other modes |
+| Q65 | For difficult paths on VHF | Planned | Step 2: other modes |
+| MSK144 | For contacts by falling stars | Planned | Step 2: other modes |
+| WSPR | Shows how far a very weak signal goes | Planned | Step 2: other modes |
+| Echo | Hears your own echo from the moon | Planned | Step 2: other modes |
+| FreqCal | Measures how far the dial of the radio is off | Planned | Step 2: other modes |
 
 ## Menu Decode
 
 | In WSJT-X | What it does | State | Where, when or why |
 |---|---|---|---|
 | Fast, Normal, Deep | How hard to look for messages | Built | Settings, Listening |
-| Enable AP | Uses what is known of your contact to read weaker answers | Planned | Step 1: contest messages. The decoder has to be able to do it |
-| Enable AP for DX Call | The same, with the call sign of the other station | Planned | Step 1: contest messages |
-| Enable AP (JT65) | The same for JT65 | Planned | Step 3: other modes |
-| Averaging | Adds up periods for a very weak signal | Planned | Step 3: other modes |
-| Enable deep search | Compares with call signs that are known | Planned | Step 3: other modes |
+| Enable AP | Uses what is known of your contact to read weaker answers | Planned | Step 1: a better decoder. The decoder has to be able to do it |
+| Enable AP for DX Call | The same, with the call sign of the other station | Planned | Step 1: a better decoder |
+| Enable AP (JT65) | The same for JT65 | Planned | Step 2: other modes |
+| Averaging | Adds up periods for a very weak signal | Planned | Step 2: other modes |
+| Enable deep search | Compares with call signs that are known | Planned | Step 2: other modes |
 
 ## Menu Save
 
@@ -377,8 +376,8 @@ One line is one option. Buttons that together choose one thing are one line. The
 | In WSJT-X | What it does | State | Where, when or why |
 |---|---|---|---|
 | Reference spectrum | Measures your receiver, for an even waterfall | Left out | "Make the noise even" does that without measuring |
-| Phase response, Equalization tools | Makes up for the filter of a radio, for MSK144 | Planned | Step 3: other modes |
-| Frequency calibration | Finds the numbers for calibration | Planned | Step 3: other modes. You can type the numbers already |
+| Phase response, Equalization tools | Makes up for the filter of a radio, for MSK144 | Planned | Step 2: other modes |
+| Frequency calibration | Finds the numbers for calibration | Planned | Step 2: other modes. You can type the numbers already |
 
 ## Menu Help
 
@@ -390,7 +389,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 | User Guide | How everything works | Built | The menu, Guide. It is in the program itself, in two languages |
 | Release Notes | What is new | Not applicable | There is only one version yet |
 | Download Samples | Gets recordings to try the program with | Built | The menu, Listen to an example: one of FT8 and one of FT4 |
-| Type 1 prefixes and suffixes | For call signs in JT65 and older | Planned | Step 3: other modes |
+| Type 1 prefixes and suffixes | For call signs in JT65 and older | Planned | Step 2: other modes |
 | Other guides | Papers about WSJT-X itself | Not applicable | They are about another program |
 
 ## Waterfall window
@@ -410,8 +409,8 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Current, Cumulative | A line with the strength, of now or of a while | Built | Settings, Look |
 | Spectrum gain and zero | The size of that line | Left out | It fits by itself |
 | Spec | How much room that line gets | Left out | It is drawn over the waterfall, and takes no room |
-| Smooth | Makes that line smoother | Planned | Step 3: other modes. It is for JT4 |
-| Split | Where JT65 ends and JT9 begins | Planned | Step 3: other modes |
+| Smooth | Makes that line smoother | Planned | Step 2: other modes. It is for JT4 |
+| Split | Where JT65 ends and JT9 begins | Planned | Step 2: other modes |
 | Controls | Hides the buttons of the waterfall | Not applicable | There are none in the way |
 
 ## Log QSO window
@@ -440,24 +439,24 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Ready only | Only stations that you can call now | Built | That is what "Calling now" shows |
 | Wanted only | Only stations that are new for you | Built | The tick "Only new" above the list |
 | Max age, Max number | How long a station stays in the list | Left out | A station goes when it stops calling |
-| Score, Rate, Band changes | How you do in a contest | Planned | Step 1: contest messages |
+| Score, Rate, Band changes | How you do in a contest | Built | Log, during a contest. NA VHF is not counted |
 
 ## Contest windows
 
 | In WSJT-X | What it does | State | Where, when or why |
 |---|---|---|---|
-| Number of contacts | How many contacts in the contest | Planned | Step 1: contest messages |
-| Export Cabrillo, 14 fields | What the makers of a contest want to know of you | Planned | Step 1: contest messages |
+| Number of contacts | How many contacts in the contest | Built | Log, during a contest |
+| Export Cabrillo, 14 fields | What the makers of a contest want to know of you | Built | Settings, Contest, expedition |
 
 ## Windows for other modes
 
 | In WSJT-X | What it does | State | Where, when or why |
 |---|---|---|---|
-| Doppler tracking | Follows a signal that came by the moon | Planned | Step 3: other modes |
-| RIT, Dither | Details of the same | Planned | Step 3: other modes |
-| Message averaging | Which periods were added up | Planned | Step 3: other modes |
-| Fast Graph | A picture of very short signals, with its sliders | Planned | Step 3: other modes |
-| Echo Graph | A picture of echoes, with its sliders | Planned | Step 3: other modes |
+| Doppler tracking | Follows a signal that came by the moon | Planned | Step 2: other modes |
+| RIT, Dither | Details of the same | Planned | Step 2: other modes |
+| Message averaging | Which periods were added up | Planned | Step 2: other modes |
+| Fast Graph | A picture of very short signals, with its sliders | Planned | Step 2: other modes |
+| Echo Graph | A picture of echoes, with its sliders | Planned | Step 2: other modes |
 
 ## Message windows
 

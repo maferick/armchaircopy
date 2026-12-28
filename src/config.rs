@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::contest::{Paper, is_field_day, is_state};
+use crate::fox::{FoxRules, MOST_AT_ONCE};
 use crate::contact::Rules;
 use crate::decoder::Depth;
 use crate::mode::Mode;
@@ -16,7 +18,7 @@ use crate::places::{self, Place, Region, band_of};
 use crate::radio::RadioSettings;
 use crate::sound::device::Side;
 use crate::sound::shackpatch::{LineId, Saved, new_id};
-use crate::time::now;
+use crate::time::{Ms, now};
 use crate::worked::{self, Counting, Mark};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -251,6 +253,19 @@ pub struct Config {
     /// The place in the waterfall that the user listens to.
     pub listen_hz: f32,
     pub rules: Rules,
+    /// A contest counts from here.
+    pub contest_since: Ms,
+    /// The next contact of the contest gets a number that is this much higher than the count of this program.
+    pub numbers_more: i64,
+    pub paper: Paper,
+    pub fox: FoxRules,
+    /// What the station got to prove that it is the real one, in a form that only this PC can read.
+    pub proof_key: String,
+    /// A Hound asks this address whether the expedition is the real one.
+    pub proof_ask: bool,
+    pub proof_url: String,
+    /// A Hound also wants to see what the others say.
+    pub hear_hounds: bool,
     /// Sending goes off when nobody touched the program for so many minutes. 0: never.
     pub alone_min: u32,
     pub off_after_bye: bool,
@@ -309,6 +324,8 @@ pub struct Config {
     pub others: Vec<Aside>,
 }
 
+/// Where expeditions leave their codes, and where WSJT-X asks for them too.
+pub const PROOF_URL: &str = "https://www.9dx.cc";
 pub const LOWEST_SEND_HZ: f32 = 200.0;
 pub const HIGHEST_SEND_HZ: f32 = 2900.0;
 /// These belong to this PC and not to one set of settings.
@@ -345,6 +362,14 @@ impl Default for Config {
             hold: true,
             listen_hz: 1500.0,
             rules: Rules::default(),
+            contest_since: 0,
+            numbers_more: 0,
+            paper: Paper::default(),
+            fox: FoxRules::default(),
+            proof_key: String::new(),
+            proof_ask: false,
+            proof_url: PROOF_URL.into(),
+            hear_hounds: false,
             alone_min: 10,
             off_after_bye: false,
             click_sends: false,
@@ -437,6 +462,15 @@ impl Config {
         self.fall.seconds = self.fall.seconds.clamp(15, 240);
         self.rules.tries = self.rules.tries.clamp(1, 60);
         self.rules.cq_tries = self.rules.cq_tries.clamp(1, 240);
+        if !is_field_day(&self.rules.field_day) {
+            self.rules.field_day = Rules::default().field_day;
+        }
+        if !is_state(&self.rules.state) {
+            self.rules.state = "DX".into();
+        }
+        self.fox.at_once = self.fox.at_once.clamp(1, MOST_AT_ONCE);
+        self.fox.show = self.fox.show.clamp(5, 200);
+        self.fox.prove_every = self.fox.prove_every.clamp(1, 20);
         if self.id.is_empty() {
             self.id = new_id();
         }

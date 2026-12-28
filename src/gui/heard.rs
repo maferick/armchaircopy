@@ -86,14 +86,14 @@ impl Window {
         let mut rows = vec![];
         for p in &s.periods {
             let heard: Vec<&Heard> = p.heard.iter().filter(|h| wanted(h)).collect();
-            if !all && heard.is_empty() && p.sent.is_none() {
+            if !all && heard.is_empty() && p.sent.is_empty() {
                 continue;
             }
             let mut these = vec![];
             if config.period_lines {
-                these.push(Row::Period(p.at, heard.len(), p.sent.is_some()));
+                these.push(Row::Period(p.at, heard.len(), !p.sent.is_empty()));
             }
-            these.extend(p.sent.as_deref().map(Row::Sent));
+            these.extend(p.sent.iter().map(|t| Row::Sent(t)));
             these.extend(heard.into_iter().map(|h| Row::Heard(p.at, h)));
             rows.push(these);
         }

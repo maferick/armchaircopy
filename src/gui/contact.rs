@@ -12,6 +12,7 @@ use armchaircopy::place;
 use armchaircopy::station::Station;
 use armchaircopy::time::{Ms, hms, moment, read_moment};
 
+use super::special::sent_and_got;
 use super::theme::*;
 use super::words::{rich, tr};
 use super::{Do, Extra, Window, field_line, small};
@@ -54,13 +55,13 @@ impl Form {
 
 /// What a button is for: the one thing to do now, going on the air, or something else.
 #[derive(Clone, Copy, PartialEq)]
-enum Kind {
+pub enum Kind {
     Main,
     Air,
     Other,
 }
 
-fn wide(ui: &mut Ui, kind: Kind, enabled: bool, text: String, key: &str) -> bool {
+pub fn wide(ui: &mut Ui, kind: Kind, enabled: bool, text: String, key: &str) -> bool {
     let (fill, ink) = match kind {
         Kind::Main => (Some(RING), Some(ON_BRASS)),
         Kind::Air => (Some(RED), Some(Color32::WHITE)),
@@ -84,7 +85,11 @@ impl Window {
             if s.to_log.is_some() || self.form.is_some() {
                 self.log_form(ui, s);
             }
-            self.progress(ui, s, config);
+            if s.is_fox() {
+                self.fox(ui, s, config);
+            } else {
+                self.progress(ui, s, config);
+            }
             self.extras(ui, s, config);
         });
     }
@@ -114,6 +119,10 @@ impl Window {
                 self.tune(s);
             }
             for (extra, text) in [(Extra::Text, "Send a text"), (Extra::Call, "Call a station")] {
+                // The Fox only answers.
+                if extra == Extra::Call && s.is_fox() {
+                    continue;
+                }
                 if ui.add(Button::new(tr(text)).selected(self.extra == Some(extra))).clicked() {
                     self.extra = (self.extra != Some(extra)).then_some(extra);
                     self.typed.clear();
@@ -236,7 +245,7 @@ impl Window {
         let mut rules = was.clone();
         field_line(ui, |ui| {
             let c = pal(ui.ctx());
-            let everybody = if rules.contest { "TEST" } else { "everybody" };
+            let everybody = if rules.activity.cq().is_empty() { "everybody" } else { rules.activity.cq() };
             ui.label(rich("CQ for").font(body(13.0)).color(c.muted));
             let shown = if rules.wanted.is_empty() { everybody } else { &rules.wanted }.to_string();
             egui::ComboBox::from_id_salt("wanted").selected_text(tr(shown)).width(72.0).show_ui(ui, |ui| {
@@ -297,22 +306,37 @@ impl Window {
             if let Some(e) = s.log.entries.last().filter(|e| (0..120_000).contains(&(self.now() - e.ended))) {
                 card(ui, c.row, LAMP, |ui| {
                     ui.label(rich(format!("{}  {} is in your log", icon::CHECK, e.call)).font(strong(17.0)).color(c.good_text));
-                    small(ui, format!("You sent {} and got {}, at {}.", e.sent, e.received, hms(e.ended)), c.muted);
+                    let [sent, got] = sent_and_got(e);
+                    small(ui, format!("You sent {sent} and got {got}, at {}.", hms(e.ended)), c.muted);
                 });
             }
             let chosen = self.selected.clone().and_then(|(at, h)| Some((h.message.from()?.to_string(), at, h)));
             let can_call = ready && !config.here().is_empty();
+            let hound = s.sequence.is_hound();
+            if hound {
+                self.proof(ui, s);
+            }
             if let Some((who, at, h)) = chosen {
                 card(ui, c.row, c.edge, |ui| {
                     small(ui, "Chosen", c.muted);
                     ui.label(rich(&who).font(strong(26.0)));
                     small(ui, h.text.clone(), c.muted);
                     ui.add_space(4.0);
-                    if wide(ui, Kind::Main, ready, format!("Answer {who}"), "Enter") {
+                    if wide(ui, Kind::Main, ready, if hound { format!("Call {who}") } else { format!("Answer {who}") }, "Enter") {
                         self.todo.push(Do::Answer(at, h));
                     }
-                    if wide(ui, Kind::Other, can_call, "Call CQ instead".into(), "C") {
+                    if !hound && wide(ui, Kind::Other, can_call, "Call CQ instead".into(), "C") {
                         self.todo.push(Do::CallCq);
+                    }
+                });
+            } else if hound {
+                card(ui, c.row, c.edge, |ui| {
+                    ui.label(rich("You call an expedition").font(strong(17.0)));
+                    small(ui, "Click it in the list as soon as it calls CQ, or type its call sign below. You only see what is said below 1000 Hz.", c.muted);
+                    small(ui, "Nothing there? It may use SuperFox. This program cannot read that.", c.muted);
+                    ui.add_space(4.0);
+                    if wide(ui, Kind::Main, ready, "Call a station".into(), "Ctrl+L") {
+                        self.extra = Some(Extra::Call);
                     }
                 });
             } else {
@@ -354,7 +378,12 @@ impl Window {
                     if let Some(way) = w.grid.as_deref().and_then(|g| place::describe_way(config.here(), g, config.miles)) {
                         small(ui, way, c.muted);
                     }
-                    let theirs = w.received.map_or("not yet".into(), |r| format!("{} dB", report(r)));
+                    let theirs = match (&w.exchange, w.received) {
+                        (Some((_, got)), _) => got.clone(),
+                        (_, Some(r)) => format!("{} dB", report(r)),
+                        _ => "not yet".into(),
+                    };
+                    let contest = config.rules.activity.is_contest();
                     egui::Grid::new("reports").num_columns(2).spacing(vec2(16.0, 2.0)).show(ui, |ui| {
                         ui.label(rich("You hear them at").color(c.muted));
                         let mut db = w.sent;
@@ -363,7 +392,7 @@ impl Window {
                             self.work(move |e, _| e.lock().sequence.set_report(db));
                         }
                         ui.end_row();
-                        ui.label(rich("They hear you at").color(c.muted));
+                        ui.label(rich(if contest { "They gave you" } else { "They hear you at" }).color(c.muted));
                         ui.label(rich(theirs).font(strong(15.0)));
                         ui.end_row();
                     });
@@ -374,7 +403,9 @@ impl Window {
             // Whoever called CQ sends other messages than whoever answered.
             let called = matches!(now, Step::Cq | Step::Report | Step::RogerBye);
             let steps = if called { [Step::Cq, Step::Report, Step::RogerBye] } else { [Step::Answer, Step::RReport, Step::Bye] };
-            for step in steps {
+            let hound = s.sequence.is_hound();
+            // An expedition needs no goodbye.
+            for step in steps.into_iter().filter(|step| !hound || *step != Step::Bye) {
                 let done = step < now;
                 let text = if step == Step::Report && now == Step::Cq { "(the report)".into() } else { s.sequence.text_at(step) };
                 let text = if step == Step::RogerBye && now == Step::Cq { "(RR73)".into() } else { text };
@@ -394,8 +425,12 @@ impl Window {
                     }
                 });
             }
+            if hound {
+                small(ui, "The contact is complete when RR73 comes.", c.muted);
+                self.proof(ui, s);
+            }
             ui.add_space(6.0);
-            let most = if now == Step::Cq { config.rules.cq_tries } else { config.rules.tries };
+            let most = s.sequence.most_tries();
             let tries = s.sequence.tries();
             let text = match s.sends_next_at(self.now()) {
                 _ if s.sequence.is_complete() && s.to_log.is_none() => "This contact is complete and in the log.".into(),

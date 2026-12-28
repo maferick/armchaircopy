@@ -13,6 +13,8 @@ pub enum Pick {
     Places,
     MorePlaces,
     SavePlaces,
+    /// The contacts of a contest, for its makers.
+    SaveContest,
 }
 
 /// Opens it on a thread of its own, so that this program goes on listening and sending meanwhile.
@@ -33,16 +35,20 @@ fn ask(what: Pick, folder: &Path) -> Option<PathBuf> {
     use windows::core::{HSTRING, PCWSTR, PWSTR, w};
     let folder = HSTRING::from(folder);
     let mut name = [0u16; 1024];
-    let save = what == Pick::SavePlaces;
-    if save {
-        name.iter_mut().zip(PLACES.encode_utf16()).for_each(|(n, c)| *n = c);
-    }
+    let usual = match what {
+        Pick::SavePlaces => "frequencies.qrg.json",
+        Pick::SaveContest => "contest.log",
+        _ => "",
+    };
+    let save = !usual.is_empty();
+    name.iter_mut().zip(usual.encode_utf16()).for_each(|(n, c)| *n = c);
     let lists = w!("Frequencies (*.qrg.json)\0*.qrg.json\0");
     let (filter, title) = match what {
         Pick::Recording => (w!("Recordings (*.wav)\0*.wav\0"), w!("Open a recording")),
         Pick::Log => (w!("Logs (*.adi, *.adif)\0*.adi;*.adif\0"), w!("Take over another log")),
         Pick::Places | Pick::MorePlaces => (lists, w!("Open a list of frequencies")),
         Pick::SavePlaces => (lists, w!("Save the list of frequencies")),
+        Pick::SaveContest => (w!("Contest files (*.log)\0*.log\0"), w!("Save the file for the makers of the contest")),
     };
     let mut o = OPENFILENAMEW {
         lStructSize: size_of::<OPENFILENAMEW>() as u32,
@@ -60,13 +66,10 @@ fn ask(what: Pick, folder: &Path) -> Option<PathBuf> {
     picked.then(|| PathBuf::from(String::from_utf16_lossy(&name[..end])))
 }
 
-/// The name for a list of frequencies when the user has no better one.
-const PLACES: &str = "frequencies.qrg.json";
-
-/// Writes a list of frequencies. Without the right ending WSJT-X would not know what it is.
-pub fn save_places(path: &Path, text: &str) -> anyhow::Result<PathBuf> {
-    let named = path.to_string_lossy().to_lowercase().ends_with(".qrg.json");
-    let to = if named { path.to_path_buf() } else { PathBuf::from(format!("{}.qrg.json", path.display())) };
+/// Writes a file that others read. Without the right ending they would not know what it is.
+pub fn save_as(path: &Path, ending: &str, text: &str) -> anyhow::Result<PathBuf> {
+    let named = path.to_string_lossy().to_lowercase().ends_with(ending);
+    let to = if named { path.to_path_buf() } else { PathBuf::from(format!("{}{ending}", path.display())) };
     // Windows asked about the name that was typed, not about this one.
     anyhow::ensure!(named || !to.exists(), "there is already a file {}", to.display());
     std::fs::write(&to, text)?;
@@ -112,9 +115,9 @@ mod tests {
     fn a_list_gets_the_right_ending() {
         let folder = std::env::temp_dir().join(format!("armchaircopy-lists-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        assert_eq!(save_places(&folder.join("mine"), "1").unwrap(), folder.join("mine.qrg.json"));
-        assert!(save_places(&folder.join("mine"), "2").is_err(), "nobody was asked about writing over it");
-        assert!(save_places(&folder.join("mine.QRG.json"), "3").is_ok());
+        assert_eq!(save_as(&folder.join("mine"), ".qrg.json", "1").unwrap(), folder.join("mine.qrg.json"));
+        assert!(save_as(&folder.join("mine"), ".qrg.json", "2").is_err(), "nobody was asked about writing over it");
+        assert!(save_as(&folder.join("mine.QRG.json"), ".qrg.json", "3").is_ok());
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

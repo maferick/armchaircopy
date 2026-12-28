@@ -6,6 +6,7 @@ use armchaircopy::config::Config;
 use armchaircopy::station::Station;
 use armchaircopy::time::{hms, ymd};
 
+use super::special::sent_and_got;
 use super::theme::*;
 use super::words::tr;
 use super::{Window, small};
@@ -41,6 +42,7 @@ impl Window {
         if let Some(p) = s.log.path() {
             small(ui, format!("Kept in {}. Other logging programs can read this file (ADIF).", p.display()), c.muted);
         }
+        self.contest_score(ui, s, config);
         if n == 0 {
             return;
         }
@@ -57,8 +59,9 @@ impl Window {
                 if i % 2 == 0 {
                     ui.painter().rect_filled(rect, 4.0, c.row);
                 }
+                let [sent, got] = sent_and_got(e);
                 let grid = e.grid.clone().unwrap_or_default();
-                let cells = [ymd(e.began), hms(e.began), e.call.clone(), grid, e.band.clone(), e.mode.clone(), e.sent.clone(), e.received.clone()];
+                let cells = [ymd(e.began), hms(e.began), e.call.clone(), grid, e.band.clone(), e.mode.clone(), sent, got];
                 for (k, text) in cells.into_iter().enumerate() {
                     let at = pos2(rect.left() + COLUMNS[k].0 * head.width(), rect.center().y);
                     ui.painter().text(at, Align2::LEFT_CENTER, tr(text), if k == 2 { strong(16.0) } else { body(15.0) }, c.ink);

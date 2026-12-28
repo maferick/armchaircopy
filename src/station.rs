@@ -9,6 +9,8 @@ use crate::config::Config;
 use crate::contact::{Heard, News, Sequence, Step};
 use crate::country::Countries;
 use crate::decoder::tones_of;
+use crate::contest::{self, Activity, Score};
+use crate::fox::{self, APART_HZ, Fox, Plan};
 use crate::log::{Entry, Log};
 use crate::message::{Message, Says, base, is_grid, report, text_is_for};
 use crate::mode::Mode;
@@ -32,7 +34,7 @@ pub struct Period {
     pub mode: Mode,
     pub heard: Vec<Heard>,
     /// What this station sent in it.
-    pub sent: Option<String>,
+    pub sent: Vec<String>,
 }
 
 /// What goes out at this moment.
@@ -48,7 +50,9 @@ pub struct OnAir {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Heard { period: Ms, mode: Mode, heard: Vec<Heard>, recording: bool },
-    Sent { at: Ms, mode: Mode, text: String },
+    Sent { at: Ms, mode: Mode, hz: f32, text: String },
+    /// A station that says it is the real expedition, with the code for this moment.
+    Proof { at: Ms, call: String, code: String },
     Logged(Box<Entry>),
     Erased,
 }
@@ -66,6 +70,12 @@ pub struct Station {
     pub recording: bool,
     pub clock: ClockCheck,
     pub sequence: Sequence,
+    /// Takes the place of the sequence for an expedition that answers several stations at once.
+    pub fox: Fox,
+    /// What the expedition of now can prove, and when that was asked. None: nobody could say.
+    pub proof: Option<(Ms, String, Option<bool>)>,
+    /// What the station got for that, only while the program runs.
+    proof_key: Option<String>,
     /// A text of the user, that goes out once instead of the next message.
     pub free: Option<String>,
     pub switch: Switch,
@@ -89,6 +99,8 @@ pub struct Station {
     pub on_air: Option<OnAir>,
     /// The last period of ours, and when the call sign last went out in Morse.
     last_sent: Option<Ms>,
+    /// Where it went.
+    sent_hz: Option<f32>,
     morse_at: Option<Ms>,
     morse_due: bool,
     /// Sending goes off then.
@@ -107,6 +119,9 @@ impl Station {
             recording: false,
             clock: ClockCheck::default(),
             sequence: Sequence::new(&c.call, c.here()),
+            fox: Fox::default(),
+            proof: None,
+            proof_key: None,
             free: None,
             switch: Switch::default(),
             by_hand: true,
@@ -123,6 +138,7 @@ impl Station {
             looked: None,
             on_air: None,
             last_sent: None,
+            sent_hz: None,
             morse_at: None,
             morse_due: false,
             off_at: None,
@@ -139,8 +155,11 @@ impl Station {
             self.set_sending(false, 0);
         }
         // Another band or mode is another contact, and the log must not say the wrong one.
-        if (&old.band, old.mode) != (&c.band, c.mode) {
+        if (&old.band, old.mode, old.rules.activity) != (&c.band, c.mode, c.rules.activity) {
             self.halt();
+        }
+        if old.rules.activity != c.rules.activity {
+            self.proof = None;
         }
         if old.mode != c.mode {
             (self.decoded, self.looked) = (None, None);
@@ -151,11 +170,71 @@ impl Station {
         self.sequence.mode = c.mode;
         self.waterfall.flatten = c.fall.flatten;
         self.sequence.rules = c.rules.clone();
+        self.sequence.whole_grid = c.here().to_uppercase();
+        if old.send_hz != c.send_hz {
+            self.sequence.move_to(c.send_hz);
+        }
+        self.fox.me = c.call.clone();
+        self.fox.grid = four(c.here()).unwrap_or_default();
+        self.fox.rules = c.fox.clone();
+        if old.proof_key != c.proof_key || self.proof_key.is_none() {
+            self.proof_key = crate::secret::unprotect(&c.proof_key).ok().and_then(|k| String::from_utf8(k).ok());
+        }
+        self.count();
         self.switch.alone_ms = if c.alone_min == 0 { Ms::MAX } else { c.alone_min as Ms * 60_000 };
+    }
+
+    /// There are only expeditions like this in FT8.
+    pub fn is_fox(&self) -> bool {
+        self.set.rules.activity == Activity::Fox && self.set.mode == Mode::Ft8
+    }
+
+    /// Where everybody else is. An expedition may not take that place.
+    pub fn on_usual_place(&self) -> bool {
+        crate::places::usual().iter().any(|p| p.mode == self.set.mode && p.hz == self.set.dial)
+    }
+
+    /// Puts the first ones of the list in the line.
+    pub fn fox_pick(&mut self, n: usize, now: Ms) {
+        self.now_please(now);
+        self.fox.pick_some(n);
+    }
+
+    /// The contacts of the contest of now.
+    pub fn in_contest(&self) -> Vec<&Entry> {
+        let name = self.set.rules.activity.name();
+        self.log.entries.iter().filter(|e| e.activity == name && e.began >= self.set.contest_since).collect()
+    }
+
+    pub fn score(&self, now: Ms) -> Score {
+        contest::score(self.set.rules.activity, &self.in_contest(), self.set.here(), &self.countries, now)
+    }
+
+    /// The number for the next contact in a contest.
+    fn count(&mut self) {
+        let waits = self.to_log.iter().filter(|e| !e.activity.is_empty()).count();
+        let n = if self.set.rules.activity.is_contest() { self.in_contest().len() + waits } else { 0 };
+        self.sequence.number = (n as i64 + 1 + self.set.numbers_more).clamp(1, 7999) as u32;
+    }
+
+    /// The name of the contest of now for others.
+    pub fn contest_id(&self) -> String {
+        let name = self.set.paper.contest.trim();
+        if name.is_empty() { self.set.rules.activity.usual_id().into() } else { name.into() }
+    }
+
+    /// Where the next message goes.
+    pub fn send_hz(&self) -> f32 {
+        if self.is_fox() {
+            let room = (self.set.fox.at_once - 1) as f32 * APART_HZ;
+            return self.set.send_hz.clamp(fox::LOWEST_HZ, fox::HIGHEST_HZ - room);
+        }
+        self.sequence.own_hz().unwrap_or(self.set.send_hz)
     }
 
     /// The log or the list of countries is another one now.
     pub fn compare_again(&mut self) {
+        self.count();
         self.worked = Worked::new(&self.log.entries, &self.countries, self.set.counting);
         for i in 0..self.periods.len() {
             let mut heard = std::mem::take(&mut self.periods[i].heard);
@@ -202,7 +281,7 @@ impl Station {
             Some(i) if self.periods[i].at == at => i,
             before => {
                 let i = before.map_or(0, |i| i + 1);
-                self.periods.insert(i, Period { at, mode, heard: vec![], sent: None });
+                self.periods.insert(i, Period { at, mode, heard: vec![], sent: vec![] });
                 i
             }
         };
@@ -211,13 +290,34 @@ impl Station {
 
     /// The decoder is ready with a period.
     pub fn heard(&mut self, at: Ms, mut heard: Vec<Heard>, now: Ms) {
+        self.leave_out(&mut heard);
         heard.iter_mut().for_each(|h| self.look_up(h));
         if !self.recording {
             self.decoded = Some(at);
             self.clock.heard(at, heard.iter().map(|h| (&h.message, h.dt)));
-            for news in self.sequence.heard(&heard, at) {
-                self.on_news(news, now);
+            if self.is_fox() {
+                let (log, band) = (&self.log.entries, &self.set.band);
+                let known = |c: &str| log.iter().any(|e| e.activity == Activity::Fox.name() && e.band == *band && base(&e.call) == base(c));
+                self.fox.heard(&heard, at, &self.countries, known);
+            } else {
+                for news in self.sequence.heard(&heard, at) {
+                    self.on_news(news, now);
+                }
             }
+            if self.sequence.is_hound() && self.set.proof_ask {
+                for (call, code) in heard.iter().filter_map(|h| fox::proof_in(&h.text)) {
+                    self.events.push(Event::Proof { at, call: call.into(), code: code.into() });
+                }
+            }
+        }
+        // Somebody is in a contest that is not on here.
+        let activity = self.set.rules.activity;
+        let contest = heard.iter().filter(|h| !self.recording && h.message.is_for(&self.set.call)).find_map(|h| match &h.message {
+            Message::To { from, says: Says::Exchange { text, .. }, .. } => contest::contest_of(text.split_once(' ')?.0, text.split_once(' ')?.1).filter(|c| *c != activity).map(|c| (from.clone(), c)),
+            _ => None,
+        });
+        if let Some((call, c)) = contest {
+            self.say(now, format!("{call} is in the contest {}. To answer that, choose it under Contest or expedition in the menu.", c.name()));
         }
         self.events.push(Event::Heard { period: at, mode: self.set.mode, heard: heard.clone(), recording: self.recording });
         self.period(at).heard = heard;
@@ -226,9 +326,17 @@ impl Station {
         }
     }
 
+    /// A Hound only wants to see the Fox, below the others.
+    fn leave_out(&self, heard: &mut Vec<Heard>) {
+        if self.sequence.is_hound() && !self.set.hear_hounds && !self.recording {
+            heard.retain(|h| h.hz < crate::contact::HOUND_FROM_HZ);
+        }
+    }
+
     /// The same period was decoded once more. Only the list changes: the answer went out already. Gives how
     /// many messages are new.
-    pub fn heard_again(&mut self, at: Ms, heard: Vec<Heard>) -> usize {
+    pub fn heard_again(&mut self, at: Ms, mut heard: Vec<Heard>) -> usize {
+        self.leave_out(&mut heard);
         let known: Vec<String> = self.period(at).heard.iter().map(|h| h.text.clone()).collect();
         let mut new: Vec<Heard> = heard.into_iter().filter(|h| !known.contains(&h.text)).collect();
         new.iter_mut().for_each(|h| self.look_up(h));
@@ -249,9 +357,10 @@ impl Station {
     fn on_news(&mut self, news: News, now: Ms) {
         let text = match news {
             News::Complete(c) => {
-                let entry = self.fill_in(Entry::of(&c, &self.set.band, self.set.mode, self.set.dial + self.set.send_hz as u64));
+                let entry = self.fill_in(Entry::of(&c, &self.set.band, self.set.mode, self.set.dial + self.sent_hz.unwrap_or(self.set.send_hz) as u64));
                 if self.set.logging.ask {
                     self.to_log = Some(entry);
+                    self.count();
                     format!("Contact with {} is complete. Look at it, and put it in the log.", c.call)
                 } else {
                     match self.put_in_log(entry) {
@@ -279,12 +388,17 @@ impl Station {
         if l.as_rtty {
             e.mode = "RTTY".into();
         }
+        if self.set.rules.activity.is_contest() && !e.exchange_received.is_empty() {
+            (e.contest, e.activity) = (self.contest_id(), self.set.rules.activity.name().into());
+        }
         e
     }
 
     pub fn put_in_log(&mut self, e: Entry) -> anyhow::Result<()> {
         self.to_log = None;
-        self.log.add(e.clone(), &self.set.call, self.set.here())?;
+        let kept = self.log.add(e.clone(), &self.set.call, self.set.here());
+        self.count();
+        kept?;
         self.worked.add(&e, &self.countries);
         self.events.push(Event::Logged(Box::new(e)));
         Ok(())
@@ -293,7 +407,7 @@ impl Station {
     /// Puts the contact of now in the log, though it is not complete.
     pub fn log_now(&mut self, now: Ms) {
         if let Some(c) = self.sequence.complete_now(now) {
-            self.to_log = Some(self.fill_in(Entry::of(&c, &self.set.band, self.set.mode, self.set.dial + self.set.send_hz as u64)));
+            self.to_log = Some(self.fill_in(Entry::of(&c, &self.set.band, self.set.mode, self.set.dial + self.sent_hz.unwrap_or(self.set.send_hz) as u64)));
         }
     }
 
@@ -329,15 +443,47 @@ impl Station {
             return;
         }
         self.looked = Some(period);
-        let Some(what) = self.due(period, now).filter(|_| !self.recording) else { return };
+        let plan = self.plan(period);
+        let several = plan.as_ref().map(|p| What::Several(mode, p.texts.clone()));
+        let Some(what) = several.or_else(|| self.due(period, now)).filter(|_| !self.recording) else { return };
         let begins = period + mode.starts_ms();
-        match send(&self.switch, self.output.as_mut(), now, begins, &what, self.set.send_hz, self.set.level()) {
+        let hz = self.send_hz();
+        match send(&self.switch, self.output.as_mut(), now, begins, &what, hz, self.set.level()) {
             Ok(false) => {}
-            Ok(true) => self.went_out(what, period, begins),
+            Ok(true) => {
+                self.sent_hz = Some(hz);
+                self.went_out(what, period, begins);
+                if let Some(p) = plan {
+                    self.fox_sent(&p, period, now);
+                }
+            }
             Err(e) => {
                 self.set_sending(false, now);
                 self.say(now, format!("Sending is off, because it failed: {e:#}."));
             }
+        }
+    }
+
+    /// What the Fox says in this period.
+    fn plan(&self, period: Ms) -> Option<Plan> {
+        if !self.is_fox() || self.free.is_some() || !Fox::is_ours(period) {
+            return None;
+        }
+        let code = self.proof_key.as_deref().filter(|_| self.set.fox.prove).and_then(|k| fox::code_at(k, period));
+        Some(self.fox.plan(code.as_deref())).filter(|p| !p.texts.is_empty())
+    }
+
+    /// The Fox logs a contact when its RR73 goes out. With so many there is no form to look at.
+    fn fox_sent(&mut self, plan: &Plan, period: Ms, now: Ms) {
+        for (i, c) in self.fox.sent(plan, period, period + self.set.mode.period_ms()).into_iter().enumerate() {
+            let hz = self.set.dial + (self.send_hz() + i as f32 * APART_HZ) as u64;
+            let mut e = self.fill_in(Entry::of(&c, &self.set.band, self.set.mode, hz));
+            e.activity = Activity::Fox.name().into();
+            let text = match self.put_in_log(e) {
+                Ok(()) => format!("Contact with {} is complete and in the log.", c.call),
+                Err(e) => format!("Contact with {} is complete, but {e:#}.", c.call),
+            };
+            self.say(now, text);
         }
     }
 
@@ -346,6 +492,7 @@ impl Station {
         let mode = self.set.mode;
         let ours = |even: bool| mode.is_even(period) == even;
         if let Some(text) = &self.free
+            && (!self.is_fox() || Fox::is_ours(period))
             && self.sequence.even().or(self.last_sent.map(|p| mode.is_even(p))).is_none_or(ours)
         {
             return Some(What::Message(mode, text.clone()));
@@ -373,8 +520,18 @@ impl Station {
                     self.sequence.sent();
                 }
                 self.last_sent = Some(period);
-                self.period(period).sent = Some(text.clone());
-                self.events.push(Event::Sent { at: period, mode, text });
+                self.period(period).sent.push(text.clone());
+                let hz = self.sent_hz.unwrap_or(self.set.send_hz);
+                self.events.push(Event::Sent { at: period, mode, hz, text });
+            }
+            What::Several(_, texts) => {
+                self.on_air = Some(on_air(texts.join("   "), mode.lasts_s()));
+                self.last_sent = Some(period);
+                self.period(period).sent = texts.clone();
+                for (i, text) in texts.into_iter().enumerate() {
+                    let hz = self.sent_hz.unwrap_or(self.set.send_hz) + i as f32 * APART_HZ;
+                    self.events.push(Event::Sent { at: period, mode, hz, text });
+                }
             }
             What::Morse(text) => {
                 // At 25 words a minute, a call sign takes less than this.
@@ -400,6 +557,12 @@ impl Station {
     /// Starts to answer the station that sent this message.
     pub fn answer(&mut self, at: Ms, h: &Heard, now: Ms) {
         self.now_please(now);
+        if self.is_fox() {
+            if let Some(from) = h.message.from() {
+                self.fox.pick(from, false);
+            }
+            return;
+        }
         if self.sequence.answer(h, at) {
             self.free = None;
         } else {
@@ -410,6 +573,10 @@ impl Station {
     /// Calls a station that the user typed.
     pub fn call(&mut self, call: &str, grid: Option<String>, now: Ms) {
         self.now_please(now);
+        if self.is_fox() {
+            self.fox.pick(call, true);
+            return;
+        }
         let grid = grid.or_else(|| self.grid_of(call));
         let even = self.next_turn(now);
         self.sequence.call(call, grid, self.set.listen_hz, now, even);
@@ -438,6 +605,17 @@ impl Station {
     pub fn call_cq(&mut self, now: Ms) {
         self.now_please(now);
         self.free = None;
+        if self.is_fox() {
+            self.fox.on = !self.on_usual_place();
+            if !self.fox.on {
+                self.say(now, "This is the normal frequency of FT8. An expedition may not be here.");
+            }
+            return;
+        }
+        if self.sequence.is_hound() {
+            self.say(now, "A Hound does not call CQ. Click on the expedition to call it.");
+            return;
+        }
         let even = self.next_turn(now);
         self.sequence.call_cq(even);
         if self.set.rules.turn == crate::contact::Turn::Next {
@@ -486,6 +664,7 @@ impl Station {
 
     fn halt(&mut self) {
         self.sequence.stop();
+        self.fox.stop();
         self.output.stop();
         (self.free, self.on_air, self.off_at, self.morse_due) = (None, None, None, false);
     }
@@ -570,6 +749,9 @@ impl Station {
     pub fn sends_next_at(&self, now: Ms) -> Option<Ms> {
         let mode = self.set.mode;
         let next = mode.period_of(now) + mode.period_ms();
+        if self.is_fox() {
+            return (self.fox.on || self.free.is_some()).then(|| if Fox::is_ours(next) { next } else { next + mode.period_ms() });
+        }
         let even = self.sequence.even();
         if self.free.is_some() && even.is_none() {
             return Some(next);
@@ -706,7 +888,7 @@ mod tests {
             s.tick(t);
         }
         assert_eq!(*ear.0.lock().unwrap(), [(T + 315_000, "K1ABC PA0BWL AA00".to_string())]);
-        assert_eq!(s.periods.back().unwrap().sent.as_deref(), Some("K1ABC PA0BWL AA00"));
+        assert_eq!(s.periods.back().unwrap().sent, ["K1ABC PA0BWL AA00"]);
         // Left alone it goes off.
         s.tick(T + 303_000 + ALONE_MS);
         assert!(!s.switch.is_on() && s.note.is_some());
@@ -731,6 +913,84 @@ mod tests {
         (0..200).for_each(|i| s.tick(T + i * 100));
         assert!(ear.0.lock().unwrap().is_empty() && !s.switch.is_on());
         assert!(s.note.unwrap().1.contains("Sending is off"));
+    }
+
+    /// One expedition and three stations that want it, until everybody is in every log.
+    #[test]
+    fn an_expedition_and_its_callers() {
+        let make = |call: &str, activity: Activity| {
+            let mut c = Config { call: call.into(), locator: "AA00".into(), ..Config::default() };
+            c.rules.activity = activity;
+            (c.fox.at_once, c.fox.more_cqs) = (2, false);
+            let ear = Ear::default();
+            let mut s = Station::new(&c, Log::in_memory(vec![]), Box::new(ear.clone()));
+            s.set_sending(true, T);
+            (s, ear)
+        };
+        let mut fox = make("KH1/KH7Z", Activity::Fox);
+        let mut hounds = ["PA0BWL", "K1ABC", "W9XYZ"].map(|c| make(c, Activity::Hound));
+        fox.0.call_cq(T);
+        hounds.iter_mut().for_each(|h| h.0.answer(T - 2 * PERIOD_MS, &heard("CQ KH1/KH7Z"), T));
+        let last = |ear: &Ear, at: Ms| ear.0.lock().unwrap().last().filter(|(t, _)| *t == at).map(|(_, t)| t.clone());
+        for p in 0..16 {
+            let at = T + p * PERIOD_MS;
+            run(&mut fox.0, at, at + PERIOD_MS);
+            hounds.iter_mut().for_each(|h| run(&mut h.0, at, at + PERIOD_MS));
+            let from_fox: Vec<Heard> = last(&fox.1, at).iter().flat_map(|t| t.split(" + ").map(heard).collect::<Vec<_>>()).collect();
+            let from_hounds: Vec<Heard> = hounds.iter().filter_map(|h| last(&h.1, at)).map(|t| Heard { hz: 1500.0, ..heard(&t) }).collect();
+            assert!(from_fox.is_empty() || from_hounds.is_empty(), "never at the same time");
+            println!("{p}: {:?}", from_fox.iter().chain(&from_hounds).map(|h| &h.text).collect::<Vec<_>>());
+            fox.0.heard(at, from_hounds.clone(), at + 14_300);
+            for h in &mut hounds {
+                h.0.heard(at, [from_fox.clone(), from_hounds.clone()].concat(), at + 14_300);
+                assert!(h.0.periods.back().unwrap().heard.iter().all(|h| h.hz < 1000.0), "only the Fox is shown");
+            }
+            fox.0.fox.pick_some(5);
+        }
+        assert_eq!(fox.0.log.entries.len(), 3);
+        assert!(fox.0.log.entries.iter().all(|e| e.activity == "Fox" && !e.received.is_empty()));
+        assert!(fox.0.periods.iter().any(|p| p.sent.len() == 2));
+        for (h, _) in &hounds {
+            assert_eq!(h.log.entries.iter().map(|e| (e.call.as_str(), e.sent.as_str())).collect::<Vec<_>>(), [("KH1/KH7Z", "-09")]);
+            assert_eq!(h.sequence.step(), None);
+        }
+        fox.0.set.dial = 14_074_000;
+        fox.0.call_cq(T);
+        assert!(!fox.0.fox.on, "never on the normal frequency");
+        // Off means off, and who was in the line is forgotten.
+        fox.0.stop(T);
+        assert!(!fox.0.fox.on && fox.0.sends_next_at(T).is_none());
+    }
+
+    #[test]
+    fn contacts_in_a_contest_are_counted() {
+        let ear = Ear::default();
+        let mut c = Config { call: "PA0BWL".into(), locator: "AA00".into(), ..Config::default() };
+        c.rules.activity = Activity::Roundup;
+        let mut s = Station::new(&c, Log::in_memory(vec![]), Box::new(ear.clone()));
+        s.set_sending(true, T);
+        for (i, call) in ["K1ABC", "W9XYZ"].iter().enumerate() {
+            let at = T + i as Ms * 8 * PERIOD_MS;
+            s.call_cq(at - 1);
+            for (p, text) in ["", "579 MA", "", "RR73", "", ""].iter().enumerate() {
+                let p = at + p as Ms * PERIOD_MS;
+                run(&mut s, p, p + PERIOD_MS);
+                s.heard(p, if text.is_empty() { vec![] } else { vec![heard(&format!("PA0BWL {call} {text}"))] }, p + 14_300);
+            }
+        }
+        let all: Vec<String> = ear.0.lock().unwrap().iter().map(|(_, t)| t.clone()).collect();
+        assert_eq!(all[..3], ["CQ RU PA0BWL AA00", "K1ABC PA0BWL R 549 0001", "K1ABC PA0BWL 73"]);
+        assert_eq!(all[3..], ["CQ RU PA0BWL AA00", "W9XYZ PA0BWL R 549 0002", "W9XYZ PA0BWL 73"]);
+        assert_eq!((s.sequence.number, s.score(T).contacts), (3, 2));
+        let e = crate::log::read(&s.log.entries[1].adif("PA0BWL", "AA00")).remove(0);
+        assert_eq!((e.activity.as_str(), e.exchange_sent.as_str(), e.exchange_received.as_str()), ("FT Roundup", "549 0002", "579 MA"));
+        // The user wants to go on from another number, and then begins a new contest.
+        c.numbers_more = 100;
+        s.follow(&c);
+        assert_eq!(s.sequence.number, 103);
+        (c.numbers_more, c.contest_since) = (0, T + 100 * PERIOD_MS);
+        s.follow(&c);
+        assert_eq!((s.sequence.number, s.score(T).contacts, s.log.entries.len()), (1, 0, 2));
     }
 
     fn run(s: &mut Station, from: Ms, to: Ms) {

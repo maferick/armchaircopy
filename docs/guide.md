@@ -68,6 +68,22 @@ Choose in Settings, Sending where your sound goes:
 
 Set the power so that the ALC of the radio does not work. **Tone** gives a steady tone for tuning. Also set the time limit for transmitting in the radio itself, for the case that the PC stops.
 
+## Contests and expeditions
+
+Choose them in the menu, under **Contest or expedition**. An orange name at the top then says that you do not make normal contacts. Click it for the settings.
+
+**In a contest** the program sends what the contest asks for, counts your contacts, and gives them a number. Before you begin, fill in what you send, such as `1D DX`, and click **Begin a new contest**. Your score is above the log. There you also save the file for the makers of the contest. Look at it before you send it, and read their rules: they decide how it counts.
+
+**Hound** is for calling an expedition that answers several stations at once:
+
+1. Go to the frequency of the expedition. That is never the normal one.
+2. Click the expedition when it calls CQ, or type its call sign under **Call a station**. You call above 1000 Hz.
+3. When it answers, your report goes out in its place. With its RR73 the contact is in your log.
+
+After five calls the program stops, and you click again. **Do you see nothing at all?** Many expeditions use SuperFox. This program cannot read that; WSJT-X can.
+
+**Fox** is for being that expedition. Choose another frequency than the normal one, click **Begin with CQ**, and pick who is answered. With more answers at once each one is weaker.
+
 ## Two radios
 
 In Settings, This program you can make a **copy for a second radio**. It opens in a window of its own, with its own radio, sound and settings. Both copies use the same log.

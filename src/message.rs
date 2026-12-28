@@ -1,6 +1,8 @@
 //! What a decoded text says.
 
-/// Reads the texts of a normal contact. Everything else, such as contest messages, is `Other`.
+use crate::contest::contest_of;
+
+/// Reads the texts of a contact. Everything else is `Other`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Message {
     Cq {
@@ -14,6 +16,14 @@ pub enum Message {
         from: String,
         says: Says,
     },
+    /// A Fox ends one contact and begins another: "K1ABC RR73; W9XYZ <KH1/KH7Z> -08".
+    Both {
+        done: String,
+        next: String,
+        /// Empty if nobody said this call sign whole yet.
+        from: String,
+        db: i32,
+    },
     Other,
 }
 
@@ -26,6 +36,8 @@ pub enum Says {
     Report(i32),
     /// Got the report, and here is one.
     RReport(i32),
+    /// What stations tell each other in a contest, such as "2B EMA" or "579 0013". With R: got yours, and here is mine.
+    Exchange { roger: bool, text: String },
     /// Got everything.
     Roger,
     /// Got everything and goodbye: RR73.
@@ -93,6 +105,8 @@ fn read_says(rest: &[&str]) -> Option<Says> {
         ["73"] => Says::Bye,
         ["R", g] if is_grid(g) => Says::RGrid(g.to_string()),
         [g] if is_grid(g) => Says::Grid(g.to_string()),
+        ["R", a, b] if contest_of(a, b).is_some() => Says::Exchange { roger: true, text: format!("{a} {b}") },
+        [a, b] if contest_of(a, b).is_some() => Says::Exchange { roger: false, text: format!("{a} {b}") },
         [r] => match r.strip_prefix('R') {
             Some(r) => Says::RReport(read_report(r)?),
             None => Says::Report(read_report(r)?),
@@ -107,7 +121,13 @@ impl Message {
         // A call sign that travelled as a number is between < and >.
         let call = |w: &str| Some(w.trim_matches(['<', '>'])).filter(|c| is_call(c)).map(String::from);
         let grid = |w: Option<&&str>| w.filter(|g| is_grid(g)).map(|g| g.to_string());
+        // The thanks are for somebody else.
+        let words = words.strip_prefix(&["TU;"]).unwrap_or(&words);
         match words[..] {
+            [done, "RR73;", next, from, db] => match (call(done), call(next), read_report(db)) {
+                (Some(done), Some(next), Some(db)) => Message::Both { done, next, from: call(from).unwrap_or_default(), db },
+                _ => Message::Other,
+            },
             ["CQ", from, ref rest @ ..] if call(from).is_some() && rest.len() <= 1 => {
                 Message::Cq { wanted: None, from: call(from).unwrap_or_default(), grid: grid(rest.first()) }
             }
@@ -126,18 +146,26 @@ impl Message {
     pub fn from(&self) -> Option<&str> {
         match self {
             Message::Cq { from, .. } | Message::To { from, .. } => Some(from),
+            Message::Both { from, .. } => Some(from.as_str()).filter(|f| !f.is_empty()),
             Message::Other => None,
         }
     }
 
     pub fn is_for(&self, me: &str) -> bool {
-        matches!(self, Message::To { to, .. } if same_station(to, me))
+        match self {
+            Message::To { to, .. } => same_station(to, me),
+            Message::Both { done, next, .. } => same_station(done, me) || same_station(next, me),
+            _ => false,
+        }
     }
 }
 
 /// Whether a text starts with this call sign. Also true when the rest cannot be read, such as an unknown
-/// sender or a contest message: the user wants to see those too.
+/// sender: the user wants to see those too.
 pub fn text_is_for(text: &str, me: &str) -> bool {
+    if Message::read(text).is_for(me) {
+        return true;
+    }
     text.split_once(' ').is_some_and(|(to, _)| same_station(to.trim_matches(['<', '>']), me))
 }
 
@@ -168,7 +196,15 @@ mod tests {
             ("PA0BWL K1ABC 73", to(Says::Bye)),
             ("TNX BOB 73 GL", Message::Other),
             ("<...> K1ABC 73", Message::Other),
-            ("PA0BWL K1ABC R 579 MA", Message::Other),
+            ("PA0BWL K1ABC R 579 MA", to(Says::Exchange { roger: true, text: "579 MA".into() })),
+            ("TU; PA0BWL K1ABC 579 0013", to(Says::Exchange { roger: false, text: "579 0013".into() })),
+            ("PA0BWL K1ABC 2B EMA", to(Says::Exchange { roger: false, text: "2B EMA".into() })),
+            ("<PA0BWL> <K1ABC> R 590003 IO91NP", to(Says::Exchange { roger: true, text: "590003 IO91NP".into() })),
+            ("PA0BWL K1ABC 2B XYZ", Message::Other),
+            (
+                "PA0BWL RR73; W9XYZ <KH1/KH7Z> -08",
+                Message::Both { done: "PA0BWL".into(), next: "W9XYZ".into(), from: "KH1/KH7Z".into(), db: -8 },
+            ),
             ("", Message::Other),
         ] {
             assert_eq!(Message::read(text), m, "{text}");
@@ -176,7 +212,7 @@ mod tests {
         assert!(Message::read("PA0BWL/P K1ABC -09").is_for("PA0BWL"));
         assert!(!Message::read("K1ABC PA0BWL -09").is_for("PA0BWL"));
         assert!(!to(Says::Nothing).is_for(""));
-        for (text, mine) in [("PA0BWL <...>", true), ("<PA0BWL/P> K1ABC R 579 MA", true), ("K1ABC PA0BWL -09", false), ("PA0BWL", false)] {
+        for (text, mine) in [("PA0BWL <...>", true), ("<PA0BWL/P> K1ABC R 579 MA", true), ("K1ABC PA0BWL -09", false), ("PA0BWL", false), ("K1ABC RR73; PA0BWL <...> -08", true)] {
             assert_eq!(text_is_for(text, "PA0BWL"), mine, "{text}");
         }
     }

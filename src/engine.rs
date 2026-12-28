@@ -785,11 +785,11 @@ impl Engine {
             on_air: s.on_air.is_some(),
             decoding,
             listen_hz: c.listen_hz as u32,
-            send_hz: c.send_hz as u32,
+            send_hz: s.send_hz() as u32,
             call: c.call.clone(),
             grid: c.here().into(),
             left_alone: false,
-            special: c.rules.contest.into(),
+            special: if c.rules.activity.is_contest() || s.is_fox() || s.sequence.is_hound() { c.rules.activity.number() } else { 0 },
             configuration: c.name.clone(),
             message: s.on_air.as_ref().map(|a| a.what.clone()).or_else(|| s.sequence.text()).unwrap_or_default(),
         }
@@ -868,7 +868,7 @@ impl Engine {
         }
     }
 
-    fn on_event(&self, e: &Event, link: Option<&Link>, spotted: &Sender<Spotted>) -> Result<()> {
+    fn on_event(self: &Arc<Self>, e: &Event, link: Option<&Link>, spotted: &Sender<Spotted>) -> Result<()> {
         let c = self.config();
         let say = |out: Out| link.iter().for_each(|l| l.say(&out));
         match e {
@@ -886,7 +886,8 @@ impl Engine {
                     self.write_down(*period, lines.collect())?;
                 }
             }
-            Event::Sent { at, mode, text } => self.write_down(*at, text_line(*at, c.dial, "Tx", *mode, 0.0, 0.0, c.send_hz, text))?,
+            Event::Sent { at, mode, hz, text } => self.write_down(*at, text_line(*at, c.dial, "Tx", *mode, 0.0, 0.0, *hz, text))?,
+            Event::Proof { at, call, code } => self.ask_proof(*at, call, code, &c.proof_url),
             Event::Logged(entry) => {
                 let (call, grid) = (c.call.clone(), c.here().to_string());
                 say(Out::Logged { entry: entry.clone(), call: call.clone(), grid: grid.clone() });
@@ -899,6 +900,33 @@ impl Engine {
             Event::Erased => say(Out::Clear),
         }
         Ok(())
+    }
+
+    /// Asks whether the code of an expedition is right. That happens on the internet, and nothing waits for it.
+    fn ask_proof(self: &Arc<Self>, at: Ms, call: &str, code: &str, url: &str) {
+        let ((y, mo, d), (h, m, s)) = (date(at), clock(at));
+        let url = format!("{}/check/{call}/{y:04}-{mo:02}-{d:02}T{h:02}:{m:02}:{s:02}Z/{code}.text", url.trim_end_matches('/'));
+        let (me, call) = (self.clone(), call.to_string());
+        std::thread::spawn(move || {
+            let part = me.path.with_file_name(format!("armchaircopy{}-proof-{at}.part", copy_of(&me.path)));
+            let answer = crate::fetch::to_file(&url, &part).and_then(|()| Ok(std::fs::read_to_string(&part)?));
+            let _ = std::fs::remove_file(&part);
+            let right = answer.ok().and_then(|a| match a.trim() {
+                a if a.ends_with(" VERIFIED") => Some(true),
+                a if a.ends_with(" INVALID") => Some(false),
+                _ => None,
+            });
+            let text = match right {
+                Some(true) => format!("{call} is the real one: its code is right."),
+                Some(false) => format!("Careful: the code of {call} is wrong. This may be somebody else."),
+                None => format!("Nobody could say whether the code of {call} is right."),
+            };
+            let mut s = me.lock();
+            s.proof = Some((at, call, right));
+            s.say(now(), text);
+            drop(s);
+            me.changed();
+        });
     }
 
     fn write_down(&self, at: Ms, lines: String) -> Result<()> {

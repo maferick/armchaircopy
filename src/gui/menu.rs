@@ -75,7 +75,7 @@ impl Window {
         self.picking = Some((Pick::Recording, files::pick(Pick::Recording, &self.engine.recordings())));
     }
 
-    pub fn pick_places(&mut self, what: Pick) {
+    pub fn pick_file(&mut self, what: Pick) {
         self.picking = Some((what, files::pick(what, &self.engine.folder())));
     }
 
@@ -89,11 +89,19 @@ impl Window {
         match what {
             Pick::Recording => self.todo.push(Do::Play(vec![path])),
             Pick::SavePlaces => self.work(move |e, now| {
-                let said = match files::save_places(&path, &places::to_text(&e.config().places, now)) {
+                let said = match files::save_as(&path, ".qrg.json", &places::to_text(&e.config().places, now)) {
                     Ok(p) => format!("The frequencies are in {}.", p.display()),
                     Err(e) => format!("Not saved: {e:#}."),
                 };
                 e.lock().say(now, said);
+            }),
+            Pick::SaveContest => self.work(move |e, now| {
+                let mut s = e.lock();
+                let said = match files::save_as(&path, ".log", &super::special::contest_file(&s)) {
+                    Ok(p) => format!("The contest file is {}. Look at it before you send it to the makers.", p.display()),
+                    Err(e) => format!("Not saved: {e:#}."),
+                };
+                s.say(now, said);
             }),
             Pick::Places | Pick::MorePlaces => self.work(move |e, now| {
                 let text = std::fs::read(&path).map_err(anyhow::Error::from);
@@ -245,7 +253,7 @@ impl Window {
     }
 
     /// A line in the menu that asks once more before it does something that cannot be undone.
-    fn twice(&mut self, ui: &mut Ui, name: &'static str, again: String, f: impl FnOnce(&std::sync::Arc<armchaircopy::engine::Engine>, Ms) + 'static) {
+    pub fn twice(&mut self, ui: &mut Ui, name: &'static str, again: String, f: impl FnOnce(&std::sync::Arc<armchaircopy::engine::Engine>, Ms) + 'static) {
         let sure = self.sure == Some(name);
         let text = if sure { rich(again).color(pal(ui.ctx()).warn_text) } else { rich(name) };
         if ui.button(text).clicked() {
@@ -295,6 +303,7 @@ impl Window {
                 self.work(|e, _| e.lock().erase());
             }
             ui.separator();
+            self.special_menu(ui, config);
             if item(ui, "Put this contact in the log", "Alt+Q", s.sequence.with().is_some()) {
                 self.work(|e, now| e.lock().log_now(now));
             }

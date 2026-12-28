@@ -29,7 +29,7 @@ use super::files::Pick;
 use super::menu::{EXAMPLE, KEYS};
 use super::theme::*;
 use super::words::{rich, tr};
-use super::{Do, View, Window, field_line, files, lamps, small};
+use super::{Do, View, Window, field_line, files, lamps, small, special};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
@@ -37,6 +37,7 @@ pub enum Page {
     Sound,
     Sending,
     Contacts,
+    Special,
     Radio,
     Frequencies,
     Log,
@@ -47,11 +48,12 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [(Page, &str, &str); 11] = [
+    pub const ALL: [(Page, &str, &str); 12] = [
         (Page::Station, icon::USER, "Your station"),
         (Page::Sound, icon::EAR, "Listening"),
         (Page::Sending, icon::BROADCAST, "Sending"),
         (Page::Contacts, icon::CHATS, "Contacts"),
+        (Page::Special, icon::TROPHY, "Contest, expedition"),
         (Page::Radio, icon::RADIO, "Radio"),
         (Page::Frequencies, icon::WAVE_SINE, "Frequencies"),
         (Page::Log, icon::NOTEBOOK, "Log"),
@@ -77,7 +79,7 @@ const fn g(page: Page, title: &'static str, words: &'static str, show: Show) -> 
     Group { page, title, words, show }
 }
 
-const GROUPS: [Group; 43] = [
+const GROUPS: [Group; 49] = [
     g(Page::Station, "Your station", "my call sign grid locator iaru region", Window::your_station),
     g(Page::Station, "Somebody else at the radio", "operator op call guest", operator),
     g(Page::Station, "Several sets of settings", "configurations switch clone copy rename delete reset portable contest", sets),
@@ -91,9 +93,15 @@ const GROUPS: [Group; 43] = [
     g(Page::Sending, "Safety", "watchdog timer disable tx after 73 double-click call sets tx enable", safety),
     g(Page::Sending, "Your call sign in Morse", "cw id after 73 interval", morse),
     g(Page::Contacts, "How a contact goes", "auto seq sequence call 1st cq max dist none rr73 rrr tx1 even odd tries", contacts),
-    g(Page::Contacts, "Contests", "special operating activity vhf ww digi arrl digital contest cq test directed", contest),
+    g(Page::Contacts, "Whom you call", "cq dx test directed", cq_for),
     g(Page::Contacts, "Your own texts", "macros free text tx5", macros),
     g(Page::Contacts, "F1 to F6", "alternate f1-f6 bindings keys function", function_keys),
+    g(Page::Special, "What you do", "special operating activity hound fox superfox na vhf eu vhf arrl field day rtty roundup ww digi arrl digi contest expedition pileup", special::activity),
+    g(Page::Special, "In a contest", "field day exchange fd exch rtty roundup exchange ru exch tx serial number reset cabrillo log contest", special::in_a_contest),
+    g(Page::Special, "The form for the makers of the contest", "export cabrillo log location category operator transmitter power assisted band claimed score operators club name address", special::paper),
+    g(Page::Special, "When you call an expedition", "hound rx all freqs show otp messages url verify superfox", special::calling),
+    g(Page::Special, "When you are the expedition", "fox nslots nlist more cqs allow dupes free text msg", special::being),
+    g(Page::Special, "Show that you are the real one", "otp seed interval verify code superfox key", special::proving),
     g(Page::Radio, "Your radio", "rig cat control hamlib com port serial baud speed test cat flrig rigctld", Window::radio),
     g(Page::Radio, "The cable", "data bits stop bits handshake force control lines dtr rts high low", cable),
     g(Page::Radio, "What makes the radio transmit", "ptt method vox cat dtr rts test ptt transmit audio source rear front", Window::keying),
@@ -156,14 +164,14 @@ fn title(ui: &mut Ui, text: &str) {
     ui.label(rich(text).font(strong(17.0)));
 }
 
-fn muted(ui: &mut Ui, text: impl AsRef<str>) {
+pub fn muted(ui: &mut Ui, text: impl AsRef<str>) {
     let c = pal(ui.ctx());
     small(ui, text, c.muted);
 }
 
 /// A field that changes the setting when somebody is done typing, and only if it is right.
 /// Returns whether what is in it now is right.
-fn typed(ui: &mut Ui, name: &str, value: &mut String, width: f32, hint: &str, right: impl Fn(&str) -> bool) -> bool {
+pub fn typed(ui: &mut Ui, name: &str, value: &mut String, width: f32, hint: &str, right: impl Fn(&str) -> bool) -> bool {
     let id = Id::unique(("typed", name));
     let kept = ui.data(|d| d.get_temp::<String>(id));
     let mut text = kept.clone().unwrap_or_else(|| value.clone());
@@ -189,7 +197,7 @@ fn anything(_: &str) -> bool {
     true
 }
 
-fn named<R>(ui: &mut Ui, name: &str, show: impl FnOnce(&mut Ui) -> R) -> R {
+pub fn named<R>(ui: &mut Ui, name: &str, show: impl FnOnce(&mut Ui) -> R) -> R {
     field_line(ui, |ui| {
         let start = ui.cursor().left();
         ui.label(tr(name));
@@ -199,7 +207,7 @@ fn named<R>(ui: &mut Ui, name: &str, show: impl FnOnce(&mut Ui) -> R) -> R {
 }
 
 /// A few choices next to each other.
-fn choose<T: PartialEq + Copy>(ui: &mut Ui, now: &mut T, all: &[(T, &str)]) {
+pub fn choose<T: PartialEq + Copy>(ui: &mut Ui, now: &mut T, all: &[(T, &str)]) {
     ticks(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             for (v, text) in all {
@@ -217,7 +225,7 @@ fn below<T: PartialEq + Copy>(ui: &mut Ui, now: &mut T, all: &[(T, &str)]) {
     });
 }
 
-fn tick(ui: &mut Ui, now: &mut bool, text: &str) {
+pub fn tick(ui: &mut Ui, now: &mut bool, text: &str) {
     ticks(ui, |ui| ui.checkbox(now, tr(text)));
 }
 
@@ -679,7 +687,7 @@ impl Window {
                 (Pick::MorePlaces, "Add from a file...", "Only what is not in this list yet"),
             ] {
                 if ui.button(tr(text)).on_hover_text(tr(hint)).clicked() {
-                    self.pick_places(what);
+                    self.pick_file(what);
                 }
             }
         });
@@ -920,9 +928,7 @@ fn contacts(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     tick(ui, &mut r.skip_locator, "Answer a CQ with the report at once, without your locator");
 }
 
-fn contest(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
-    tick(ui, &mut c.rules.contest, "A contest where stations exchange locators");
-    muted(ui, "For the NA VHF, WW Digi and ARRL Digital contests. Field Day, RTTY Roundup, EU VHF, and Fox and Hound are not in this version, because its decoder cannot read their messages.");
+fn cq_for(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     named(ui, "CQ is for", |ui| {
         typed(ui, "wanted", &mut c.rules.wanted, 90.0, "everybody", |t| is_wanted(&t.to_uppercase()));
         c.rules.wanted.make_ascii_uppercase();

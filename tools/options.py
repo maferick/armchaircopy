@@ -20,9 +20,8 @@ OUT = ROOT / "OPTIONS.md"
 B, P, N, L = "built", "planned", "not applicable", "left out"
 
 # The steps after this version.
-S1 = "step 1: contest messages"
-S2 = "step 2: Fox and Hound"
-S3 = "step 3: other modes"
+S1 = "step 1: a better decoder"
+S3 = "step 2: other modes"
 
 # One line each: the names in the source | the name on the screen | what it does | state | where it is, when, or why.
 # A window begins with "#". A name after "+" is not a control in a .ui file, so it is not checked.
@@ -151,18 +150,18 @@ rbLowSidelobes rbMaxSensitivity | Waterfall spectra | Fewer false lines, or weak
 sbNtrials | Random erasure patterns | How hard the JT65 decoder tries | {P} | {S3}
 sbAggressive | Aggressive decoding level | How far the JT65 decoder may guess | {P} | {S3}
 cbTwoPass | Two-pass decoding | Looks for JT65 signals below others | {P} | {S3}. For FT8 the program does this already
-rbNA_VHF_Contest | NA VHF Contest | Contest with locators instead of reports | {B} | Settings, Contacts, Contests
-rbWW_DIGI | WW Digi Contest | The same | {B} | Settings, Contacts, Contests
-rbARRL_Digi | ARRL Digi Contest | The same | {B} | Settings, Contacts, Contests
+rbNA_VHF_Contest | NA VHF Contest | Contest with locators instead of reports | {B} | Settings, Contest, expedition
+rbWW_DIGI | WW Digi Contest | The same | {B} | Settings, Contest, expedition
+rbARRL_Digi | ARRL Digi Contest | The same | {B} | Settings, Contest, expedition
 cbContestName Contest_Name | CQ with individual contest name | Another word in your CQ than TEST | {B} | Next to "Call CQ"
-rbEU_VHF_Contest | EU VHF Contest | Contest with a report, a number and a long locator | {P} | {S1}
-rbField_Day Field_Day_Exchange | ARRL Field Day | Contest with the class and the section of a station | {P} | {S1}
-rbRTTY_Roundup RTTY_Exchange | FT Roundup | Contest with a state or a number | {P} | {S1}
-rbFox | Fox | You are the rare station that answers many at once | {P} | {S2}
-rbHound | Hound | You call such a station | {P} | {S2}
-cbSuperFox | SuperFox mode | The newer signal for the same | {P} | {S2}
-cbOTP OTPSeed sbOTPinterval | OTP | A code that shows that a Fox is real | {P} | {S2}
-cbShowOTP OTPUrl | Show OTP messages | Checks that code, over the internet | {P} | {S2}
+rbEU_VHF_Contest | EU VHF Contest | Contest with a report, a number and a long locator | {B} | Settings, Contest, expedition
+rbField_Day Field_Day_Exchange | ARRL Field Day | Contest with the class and the section of a station | {B} | Settings, Contest, expedition
+rbRTTY_Roundup RTTY_Exchange | FT Roundup | Contest with a state or a number | {B} | Settings, Contest, expedition
+rbFox | Fox | You are the rare station that answers many at once | {B} | The menu, and Settings, Contest, expedition
+rbHound | Hound | You call such a station | {B} | The menu, and Settings, Contest, expedition
+cbSuperFox | SuperFox mode | The newer signal for the same | {L} | How it corrects errors is only written down in the source of WSJT-X, and its licence does not let us use that here. To send it as an expedition also takes a key from its makers. **Use WSJT-X for an expedition with SuperFox**
+cbOTP OTPSeed sbOTPinterval | OTP | A code that shows that a Fox is real | {B} | Settings, Contest, expedition
+cbShowOTP OTPUrl | Show OTP messages | Checks that code, over the internet | {B} | Settings, Contest, expedition. Off until you turn it on. The codes themselves are always in the list
 rbQ65pileup | Q65 Pileup | A short contact in Q65 | {P} | {S3}
 configuration_dialog_button_box | OK, Cancel | Keeps or forgets what you changed | {L} | Not needed: every change works at once, and wrong text is not taken
 
@@ -208,11 +207,11 @@ txFirstCheckBox | Tx even/1st | Which half of the periods is yours | {B} | Setti
 cbAutoSeq | Auto Seq | Goes on by itself when the other station answers | {B} | Settings, Contacts
 respondComboBox | CQ: None, First, Max Dist | Who gets an answer after your CQ | {B} | Next to "Call CQ". The strongest instead of the first
 pbBestSP | Best S+P | Answers a new country or call sign by itself | {L} | On purpose: you choose whom you answer. New ones do get a colour
-sbSerialNumber | Tx serial number | The number of your contact in a contest | {P} | {S1}
+sbSerialNumber | Tx serial number | The number of your contact in a contest | {B} | Settings, Contest, expedition. It goes up by itself
 sbCQTxFreq cbCQTx | Tx CQ | Calls CQ on one frequency and works on another | {P} | {S3}. It is for MSK144
 ft8Button | FT8 | Goes to FT8 | {B} | Main screen
 ft4Button | FT4 | Goes to FT4 | {B} | Main screen
-houndButton | H | Goes to Hound | {P} | {S2}
+houndButton | H | Goes to Hound | {B} | The menu, under Contest or expedition
 msk144Button | MSK | Goes to MSK144 | {P} | {S3}
 q65Button | Q65 | Goes to Q65 | {P} | {S3}
 jt65Button | JT65 | Goes to JT65 | {P} | {S3}
@@ -227,14 +226,14 @@ tx5 | Tx 5 | A text of your own, at most 13 characters | {B} | Main screen, Send
 +tx1 | Double-click on Tx 1 | Answers with a report, without your locator | {B} | Settings, Contacts
 
 # Main window, for Fox | mainwindow.ui
-houndQueueTextBrowser comboBoxHoundSort sbNlist | List of callers | Who calls you, and in what order | {P} | {S2}
-foxTxListTextBrowser sbNslots | List of contacts | How many you answer at once | {P} | {S2}
-comboBoxCQ | CQ choice | Which CQ a Fox sends | {P} | {S2}
-cbMoreCQs | More CQs | A CQ between the other messages | {P} | {S2}
-pbFreeText cbSendMsg | Free Text, Send msg | A text from a Fox | {P} | {S2}
-cbWorkDupes | Allow Dupes | Works a station twice | {P} | {S2}
-pbFoxReset | Reset | Empties those lists | {P} | {S2}
-cbRxAll | Rx All Freqs | A Hound hears the other Hounds too | {P} | {S2}
+houndQueueTextBrowser comboBoxHoundSort sbNlist | List of callers | Who calls you, and in what order | {B} | The main screen of the Fox. It can be in seven orders
+foxTxListTextBrowser sbNslots | List of contacts | How many you answer at once | {B} | On the right, as the Fox. One to five at once
+comboBoxCQ | CQ choice | Which CQ a Fox sends | {B} | On the right, as the Fox: everybody, a continent or a digit. "Come to this frequency" is not there: use a text of your own
+cbMoreCQs | More CQs | A CQ between the other messages | {B} | Settings, Contest, expedition
+pbFreeText cbSendMsg | Free Text, Send msg | A text from a Fox | {B} | Settings, Contest, expedition, and "Send a text"
+cbWorkDupes | Allow Dupes | Works a station twice | {B} | Settings, Contest, expedition
+pbFoxReset | Reset | Empties those lists | {B} | The button "Stop, and forget who was next"
+cbRxAll | Rx All Freqs | A Hound hears the other Hounds too | {B} | Settings, Contest, expedition
 
 # Main window, for other modes | mainwindow.ui
 sbSubmode | Submode | A wider or narrower kind of the same mode | {P} | {S3}
@@ -265,8 +264,8 @@ actionErase_ALL_TXT | Erase ALL.TXT | Deletes the text file with all messages | 
 actionErase_wsjtx_log_adi | Erase wsjtx_log.adi | Begins a new log | {B} | In the menu, Clean up. The old one is kept
 actionErase_WSPR_hashtable | Erase WSPR hashtable | Forgets call signs in WSPR | {P} | {S3}
 actionErase_list_of_Q65_callers | Erase list of Q65 callers | Forgets callers in Q65 | {P} | {S3}
-reset_cabrillo_log_action | Reset Cabrillo log | Begins a new contest log | {P} | {S1}
-actionExport_Cabrillo_log | Export Cabrillo log | Makes the file to send in after a contest | {P} | {S1}
+reset_cabrillo_log_action | Reset Cabrillo log | Begins a new contest log | {B} | Settings, Contest, expedition: "Begin a new contest". Nothing goes out of the log
+actionExport_Cabrillo_log | Export Cabrillo log | Makes the file to send in after a contest | {B} | Log, during a contest
 actionOpen_log_directory | Open log directory | Opens the folder with your files | {B} | In the menu
 actionSettings | Settings | Opens the settings | {B} | In the menu, with a field to search in all of them
 actionExit | Exit | Closes the program | {B} | The cross of the window
@@ -284,8 +283,8 @@ actionWide_Waterfall | Waterfall | Shows the waterfall | {B} | Always on the mai
 actionActiveStations | Active Stations | A list of stations that you can call now | {B} | Main screen, "Calling now"
 actionColors | Color highlighting scheme | Shows what the colours mean | {B} | Settings, What is new. The message itself tells it too
 actionSWL_Mode | SWL Mode | Hides everything but the messages | {L} | The buttons take little room here
-contest_log_action | Contest log | The log of a contest | {P} | {S1}
-fox_log_action | Fox log | The log of a Fox | {P} | {S2}
+contest_log_action | Contest log | The log of a contest | {B} | Log: the count of the contest is above it
+fox_log_action | Fox log | The log of a Fox | {B} | Log. Contacts as Fox are marked in the file
 actionAstronomical_data | Astronomical data | Where the moon and the sun are | {P} | {S3}
 actionMessage_averaging | Message averaging | Which periods were added up | {P} | {S3}
 actionEcho_Graph | Echo Graph | A picture of your echoes from the moon | {P} | {S3}
@@ -373,11 +372,11 @@ RecentStationsPlainTextEdit | The list | Stations, with distance. A click answer
 cbReadyOnly | Ready only | Only stations that you can call now | {B} | That is what "Calling now" shows
 cbWantedOnly | Wanted only | Only stations that are new for you | {B} | The tick "Only new" above the list
 sbMaxAge sbMaxRecent | Max age, Max number | How long a station stays in the list | {L} | A station goes when it stops calling
-score rate bandChanges | Score, Rate, Band changes | How you do in a contest | {P} | {S1}
+score rate bandChanges | Score, Rate, Band changes | How you do in a contest | {B} | Log, during a contest. NA VHF is not counted
 
 # Contest windows | CabrilloLogWindow.ui and ExportCabrillo.ui
-nQSO_lineEdit | Number of contacts | How many contacts in the contest | {P} | {S1}
-location_line_edit contest_line_edit call_line_edit category_op_line_edit category_xmtr_line_edit category_pwr_line_edit category_assisted_line_edit category_band_line_edit claimed_line_edit operators_line_edit club_line_edit name_line_edit addr_1_line_edit addr_2_line_edit | Export Cabrillo, 14 fields | What the makers of a contest want to know of you | {P} | {S1}
+nQSO_lineEdit | Number of contacts | How many contacts in the contest | {B} | Log, during a contest
+location_line_edit contest_line_edit call_line_edit category_op_line_edit category_xmtr_line_edit category_pwr_line_edit category_assisted_line_edit category_band_line_edit claimed_line_edit operators_line_edit club_line_edit name_line_edit addr_1_line_edit addr_2_line_edit | Export Cabrillo, 14 fields | What the makers of a contest want to know of you | {B} | Settings, Contest, expedition
 
 # Windows for other modes | astro.ui, messageaveraging.ui, fastgraph.ui, echograph.ui
 rbFullTrack rbOwnEcho rbConstFreqOnMoon rbOnDxEcho rbCallDx rbNoDoppler cbDopplerTracking | Doppler tracking | Follows a signal that came by the moon | {P} | {S3}
@@ -450,10 +449,8 @@ def text():
         "",
         "The steps that come next:",
         "",
-        "1. **Contest messages.** The decoder in this version cannot read the messages of Field Day, FT Roundup and EU VHF. "
-        "A better decoder also reads weaker answers by using what it knows of your contact (AP).",
-        "2. **Fox and Hound**, for expeditions. It needs the same decoder.",
-        "3. **Other modes**: FST4, FST4W, JT4, JT9, JT65, Q65, MSK144, WSPR and Echo. Each needs its own decoder. "
+        "1. **A better decoder**, that reads weaker answers by using what it knows of your contact (AP). It is being made apart from this program.",
+        "2. **Other modes**: FST4, FST4W, JT4, JT9, JT65, Q65, MSK144, WSPR and Echo. Each needs its own decoder. "
         "The program has one place where a mode is added, but no part of these is there yet.",
         "",
         "One line is one option. Buttons that together choose one thing are one line. The list was made from the source of WSJT-X and its user guide, "

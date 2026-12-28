@@ -128,7 +128,7 @@ pub struct Status {
     pub dx_grid: String,
     /// Sending went off because nobody was there.
     pub left_alone: bool,
-    /// 0 for a normal contact, 1 for a contest with locators.
+    /// 0 for normal contacts, and otherwise the number of what goes on, such as a contest.
     pub special: u8,
     pub configuration: String,
     pub message: String,

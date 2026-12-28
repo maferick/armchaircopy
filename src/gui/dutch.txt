@@ -595,8 +595,6 @@ Your call sign in Morse
 Je roepnaam in morse
 How a contact goes
 Hoe een verbinding gaat
-Contests
-Contesten
 Your own texts
 Je eigen teksten
 F1 to F6
@@ -981,8 +979,6 @@ Answer a CQ with the report at once, without your locator
 Antwoord een CQ meteen met het rapport, zonder je locator
 A contest where stations exchange locators
 Een contest waarin stations locators uitwisselen
-For the NA VHF, WW Digi and ARRL Digital contests. Field Day, RTTY Roundup, EU VHF, and Fox and Hound are not in this version, because its decoder cannot read their messages.
-Voor de contesten NA VHF, WW Digi en ARRL Digital. Field Day, RTTY Roundup, EU VHF en Fox and Hound zitten niet in deze versie, want de decoder kan die berichten niet lezen.
 CQ is for
 CQ is voor
 Up to four letters, such as DX or POTA, or three digits.
@@ -1571,3 +1567,275 @@ the clock of this PC is wrong
 de klok van deze pc loopt niet gelijk
 Sending stays off: {}.
 Zenden blijft uit: {}.
+
+# Contests and expeditions
+Call {}
+Roep {}
+You call an expedition
+Je roept een expeditie
+Click it in the list as soon as it calls CQ, or type its call sign below. You only see what is said below 1000 Hz.
+Klik erop in de lijst zodra ze CQ roept, of typ hieronder haar roepnaam. Je ziet alleen wat er onder 1000 Hz gezegd wordt.
+Nothing there? It may use SuperFox. This program cannot read that.
+Niets te zien? Misschien gebruikt ze SuperFox. Dat kan dit programma niet lezen.
+They gave you
+Zij gaven jou
+The contact is complete when RR73 comes.
+De verbinding is compleet als RR73 komt.
+The contest file is {}. Look at it before you send it to the makers.
+Het contestbestand is {}. Kijk het na voor je het naar de makers stuurt.
+Contest, expedition
+Contest, expeditie
+Whom you call
+Wie je roept
+What you do
+Wat je doet
+In a contest
+In een contest
+The form for the makers of the contest
+Het formulier voor de makers van de contest
+When you call an expedition
+Als je een expeditie roept
+When you are the expedition
+Als je zelf de expeditie bent
+Show that you are the real one
+Laten zien dat jij de echte bent
+Normal contacts
+Gewone verbindingen
+Reports and locators, as on every day.
+Rapporten en locators, zoals elke dag.
+You call an expedition that answers several stations at once.
+Je roept een expeditie die meer stations tegelijk antwoordt.
+You are that expedition.
+Je bent zelf die expeditie.
+Stations give their locator. CQ WW.
+Stations geven hun locator. CQ WW.
+Stations give their locator. CQ TEST.
+Stations geven hun locator. CQ TEST.
+A report, a number and the whole locator. CQ TEST.
+Een rapport, een nummer en de hele locator. CQ TEST.
+Your class and section, such as 1D DX. CQ FD.
+Je klasse en sectie, zoals 1D DX. CQ FD.
+A report with your state, or with a number. CQ RU. Before, it was called RTTY Roundup.
+Een rapport met je staat, of met een nummer. CQ RU. Vroeger heette dit RTTY Roundup.
+Field Day
+Field Day
+Such as 2A EMA
+Zoals 2A EMA
+Transmitters, class and section. Outside America: 1D DX.
+Zenders, klasse en sectie. Buiten Amerika: 1D DX.
+FT Roundup
+FT Roundup
+Your state or province. DX sends a number instead.
+Je staat of provincie. Met DX gaat er een nummer uit.
+Next number
+Volgend nummer
+It goes up with each contact in the log.
+Het gaat omhoog met elke verbinding in het log.
+The count has no beginning yet: every contact of this contest is in it.
+De telling heeft nog geen begin: elke verbinding van deze contest telt mee.
+Counting since {} UTC.
+Telt sinds {} UTC.
+Click once more. Nothing goes out of your log.
+Klik nog een keer. Er gaat niets uit je log.
+Begin a new contest
+Begin een nieuwe contest
+All bands
+Alle banden
+The makers of a contest want your contacts in a file of the kind Cabrillo. This goes on top of it. It stays on this PC until you send the file yourself.
+De makers van een contest willen je verbindingen in een bestand van de soort Cabrillo. Dit komt erboven te staan. Het blijft op deze pc tot je het bestand zelf verstuurt.
+Name of the contest
+Naam van de contest
+As the makers write it
+Zoals de makers hem schrijven
+Section or state
+Sectie of staat
+Operators
+Operators
+One
+Een
+More than one
+Meer dan een
+Not for a place in the list
+Niet voor een plaats in de lijst
+Transmitters
+Zenders
+Two
+Twee
+Limited
+Beperkt
+Any number
+Zoveel je wilt
+Only listening
+Alleen luisteren
+Power
+Vermogen
+High
+Hoog
+Low
+Laag
+Very low (QRP)
+Heel laag (QRP)
+Help from others
+Hulp van anderen
+Yes, such as PSK Reporter
+Ja, zoals PSK Reporter
+Bands
+Banden
+Claimed score
+Eigen score
+what this program counts
+wat dit programma telt
+Call signs
+Roepnamen
+Club
+Club
+Your name
+Je naam
+Street
+Straat
+Town and country
+Plaats en land
+Save the file for the makers...
+Bewaar het bestand voor de makers...
+Contacts in this contest: {}.
+Verbindingen in deze contest: {}.
+An expedition answers below 1000 Hz, and you call above that. Your report goes out by itself where the expedition answered you.
+Een expeditie antwoordt onder 1000 Hz, en jij roept daarboven. Je rapport gaat vanzelf uit op de plek waar de expeditie je antwoordde.
+Also show who else is calling, above 1000 Hz
+Laat ook zien wie er nog meer roept, boven 1000 Hz
+Check on the internet whether the expedition is the real one
+Kijk op internet of de expeditie de echte is
+Address
+Adres
+Some expeditions send a code now and then. The program asks this address whether it is right, with only their call sign, the time and the code.
+Sommige expedities sturen af en toe een code. Het programma vraagt dit adres of die klopt, met alleen hun roepnaam, de tijd en de code.
+Many expeditions use SuperFox now. This program cannot read that: you see nothing of it. Use WSJT-X for those.
+Veel expedities gebruiken nu SuperFox. Dat kan dit programma niet lezen: je ziet er niets van. Gebruik daarvoor WSJT-X.
+Answer at once
+Tegelijk antwoorden
+They share your power: with two at once each is four times weaker, and with five 25 times.
+Ze delen je vermogen: met twee tegelijk is elk vier keer zwakker, en met vijf 25 keer.
+Callers in the list
+Roepers in de lijst
+Call CQ more often, about every fourth time
+Roep vaker CQ, ongeveer elke vierde keer
+Also answer stations that are in the log on this band
+Antwoord ook stations die op deze band al in het log staan
+A text of your own
+Een eigen tekst
+Send it every time, as one of the messages
+Stuur hem elke keer mee, als een van de berichten
+A pirate can use the call sign of an expedition, but does not know its key. With a key, a code goes out now and then that callers can check.
+Een piraat kan de roepnaam van een expeditie gebruiken, maar kent haar sleutel niet. Met een sleutel gaat er af en toe een code uit die roepers kunnen nakijken.
+Your key
+Je sleutel
+letters A to Z and digits 2 to 7
+letters A tot Z en cijfers 2 tot 7
+Kept, in a form that only this PC can read
+Bewaard, in een vorm die alleen deze pc kan lezen
+Remove
+Weghalen
+Send the code
+Stuur de code
+Once in every
+Eens in de
+This only works in FT8. In FT4 you make normal contacts now.
+Dit werkt alleen in FT8. In FT4 maak je nu gewone verbindingen.
+You do not make normal contacts now. Click to change that.
+Je maakt nu geen gewone verbindingen. Klik om dat te veranderen.
+Contest or expedition
+Contest of expeditie
+More about this...
+Meer hierover...
+{} is the real one: its code is right.
+{} is de echte: de code klopt.
+Careful: the code of {} is wrong. This may be somebody else.
+Pas op: de code van {} klopt niet. Dit kan iemand anders zijn.
+Nobody could say whether the code of {} is right.
+Niemand kon zeggen of de code van {} klopt.
+The expedition is on
+De expeditie is bezig
+You are the expedition
+Jij bent de expeditie
+This is the normal frequency of FT8. An expedition may not be here. Choose another one at the top.
+Dit is de gewone frequentie van FT8. Een expeditie mag hier niet zitten. Kies bovenaan een andere.
+This is the normal frequency of FT8. An expedition may not be here.
+Dit is de gewone frequentie van FT8. Een expeditie mag hier niet zitten.
+You call CQ, pick who is answered, and the rest goes by itself. You send in even periods, between 300 and 900 Hz.
+Je roept CQ, kiest wie antwoord krijgt, en de rest gaat vanzelf. Je zendt in even periodes, tussen 300 en 900 Hz.
+Contacts as Fox: {}. In the last hour: {}.
+Verbindingen als Fox: {}. In het laatste uur: {}.
+Begin with CQ
+Begin met CQ
+Answer the next {}
+Antwoord de volgende {}
+Stop, and forget who was next
+Stop, en vergeet wie er wachtte
+In contact
+In verbinding
+in the log
+in het log
+says {}. RR73 is next
+zegt {}. Nu komt RR73
+report sent {} of 3 times
+rapport {} van 3 keer gestuurd
+Next in line
+Nu aan de beurt
+A continent, or the digit in the call sign. Others that call are not listed.
+Een werelddeel, of het cijfer in de roepnaam. Anderen die roepen komen niet in de lijst.
+At once
+Tegelijk
+Not stronger than
+Niet sterker dan
+Calling now: {}
+Roepen nu: {}
+Whoever calls you above 1000 Hz appears here.
+Wie je boven 1000 Hz roept, komt hier te staan.
+Click to put this station in the line. With the right button it goes first.
+Klik om dit station in de rij te zetten. Met de rechterknop gaat het voor.
+since {}
+sinds {}
+New contest, and the form...
+Nieuwe contest, en het formulier...
+contacts
+verbindingen
+in the last hour
+in het laatste uur
+band changes in that hour
+bandwissels in dat uur
+points
+punten
+states and countries
+staten en landen
+fields
+velden
+score
+score
+The points of this contest are not counted here. The makers count them from your file.
+De punten van deze contest worden hier niet geteld. De makers tellen ze uit je bestand.
+Our own count, to see how it goes. The makers of the contest count again from your file.
+Onze eigen telling, om te zien hoe het gaat. De makers van de contest tellen opnieuw uit je bestand.
+Twice on the same band: {}. Those count once.
+Twee keer op dezelfde band: {}. Die tellen een keer.
+Do not answer this station
+Antwoord dit station niet
+A Hound does not call CQ. Click on the expedition to call it.
+Een Hound roept geen CQ. Klik op de expeditie om die te roepen.
+{} is in the contest {}. To answer that, choose it under Contest or expedition in the menu.
+{} zit in de contest {}. Kies die in het menu onder Contest of expeditie om te kunnen antwoorden.
+The strongest first
+De sterkste eerst
+The farthest first
+De verste eerst
+Whoever waits longest first
+Wie het langst wacht eerst
+By call sign
+Op roepnaam
+By locator
+Op locator
+By continent
+Op werelddeel
+In no order
+Zonder volgorde
+For this contest your locator needs six characters. Fill that in under Your station.
+Voor deze contest heeft je locator zes tekens nodig. Vul die in onder Je station.

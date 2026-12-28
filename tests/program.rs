@@ -263,3 +263,50 @@ fn a_second_copy_has_its_own_settings_and_the_same_log() {
     }
     one.end();
 }
+
+/// A Hound asks a server whether the code of an expedition is right. Here the server is a pretend one.
+#[test]
+fn the_code_of_an_expedition_is_checked() {
+    use armchaircopy::contact::Heard;
+    use armchaircopy::contest::Activity;
+    use armchaircopy::decoder::Decode;
+    use std::io::{Read, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", server.local_addr().unwrap());
+    let asked = Arc::new(std::sync::Mutex::new(vec![]));
+    let seen = asked.clone();
+    std::thread::spawn(move || {
+        for mut s in server.incoming().flatten() {
+            let mut b = [0; 2000];
+            let n = s.read(&mut b).unwrap_or(0);
+            let line = String::from_utf8_lossy(&b[..n]).lines().next().unwrap_or_default().to_string();
+            let says = if line.contains("/314159.text") { "K8R VERIFIED" } else { "K8R INVALID" };
+            seen.lock().unwrap().push(line);
+            let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{says}", says.len()).as_bytes());
+        }
+    });
+    let r = Run::new("proof", |c| {
+        c.rules.activity = Activity::Hound;
+        c.proof_url = url;
+    });
+    let hear = |at: Ms, text: &str| {
+        let h = Heard::new(Decode { text: text.into(), dt: 0.1, hz: 450.0, snr: -5.0 });
+        r.engine.lock().heard(at, vec![h], at + 14_000);
+    };
+    let at = armchaircopy::time::parse("20261229", "120030").unwrap();
+    // Nobody is asked before the user wants it.
+    hear(at, "K8R.314159");
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(asked.lock().unwrap().is_empty());
+    r.engine.change(|c| c.proof_ask = true);
+    for (i, (code, right)) in [("314159", true), ("271828", false)].into_iter().enumerate() {
+        let at = at + (i as Ms + 1) * 30_000;
+        hear(at, &format!("K8R.{code}"));
+        r.until("the answer", || r.engine.lock().proof.as_ref().is_some_and(|p| p.0 == at));
+        assert_eq!(r.engine.lock().proof, Some((at, "K8R".into(), Some(right))));
+    }
+    let asked = asked.lock().unwrap().clone();
+    assert!(asked[0].starts_with("GET /check/K8R/2026-12-29T12:01:00Z/314159.text"), "{asked:?}");
+    assert!(!asked.iter().any(|a| a.contains("PA0BWL")), "the server hears nothing about this station");
+    r.end();
+}

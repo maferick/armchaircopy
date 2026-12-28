@@ -11,6 +11,7 @@ pub mod measure;
 mod painter;
 pub mod pictures;
 mod settings;
+mod special;
 mod theme;
 mod waterfall;
 mod welcome;
@@ -29,6 +30,7 @@ use egui_phosphor::regular as icon;
 use armchaircopy::callers::{Caller, callers};
 use armchaircopy::config::{Config, SourceKind};
 use armchaircopy::contact::Heard;
+use armchaircopy::contest::Activity;
 use armchaircopy::engine::{Engine, Options, SILENT_DB};
 use armchaircopy::mode::Mode;
 use armchaircopy::places::{self, is_unusual, read_short};
@@ -307,7 +309,7 @@ impl Window {
         let now = self.now();
         ui.horizontal_centered(|ui| {
             ui.label(rich(if config.call.is_empty() { "No call sign yet" } else { &config.call }).font(strong(24.0)));
-            if !config.here().is_empty() {
+            if !self.special(ui, config) && !config.here().is_empty() {
                 ui.label(rich(config.here()).font(body(16.0)).color(c.muted));
             }
             let copy = self.engine.copy_name();
@@ -378,7 +380,9 @@ impl Window {
         if let Some(hz) = chosen {
             self.work(move |e, _| e.choose_frequency(hz));
         }
-        if is_unusual(&config.places, config.mode, config.dial) {
+        // An expedition is always somewhere else.
+        let away = matches!(config.rules.activity, Activity::Hound | Activity::Fox);
+        if !away && is_unusual(&config.places, config.mode, config.dial) {
             ui.label(RichText::new(icon::WARNING).font(body(18.0)).color(c.warn_text)).on_hover_text(tr(format!("Nearly nobody uses {} on this frequency.", config.mode.name())));
         }
     }
@@ -507,7 +511,7 @@ impl Window {
             if self.list == List::All {
                 ticks(ui, |ui| ui.checkbox(&mut self.only_cq, tr("Only CQ")));
             }
-            if self.list == List::Callers {
+            if self.list == List::Callers && !s.is_fox() {
                 let hint = "Only stations with something new for you, by the list in Settings, What is new. Whoever calls you is always there.";
                 ticks(ui, |ui| ui.checkbox(&mut self.only_new, tr("Only new")).on_hover_text(tr(hint)));
             }
@@ -517,7 +521,7 @@ impl Window {
                 if ui.button(tr(lock)).on_hover_text(tr(hint)).clicked() {
                     self.change(|c| c.hold = !c.hold);
                 }
-                let mut hz = config.send_hz;
+                let mut hz = s.send_hz();
                 let r = ui.add(egui::DragValue::new(&mut hz).range(armchaircopy::config::LOWEST_SEND_HZ..=armchaircopy::config::HIGHEST_SEND_HZ).max_decimals(0).suffix(tr(" Hz")));
                 if r.on_hover_text(tr("Drag it, or click and type")).changed() {
                     self.change(move |c| c.send_hz = hz);
@@ -526,6 +530,7 @@ impl Window {
             });
         });
         match self.list {
+            List::Callers if s.is_fox() => self.fox_list(ui, s, config),
             List::Callers => self.callers(ui, s, callers),
             _ => self.heard(ui, s, config),
         }
@@ -542,7 +547,7 @@ impl Window {
                 self.selected = now.map(|c| (c.at, c.heard.clone()));
             }
         }
-        if self.selected.is_none() && s.sequence.step().is_none() && !s.recording {
+        if self.selected.is_none() && !s.is_fox() && s.sequence.step().is_none() && !s.recording {
             self.selected = callers.iter().find(|c| c.calls_me).map(|c| (c.at, c.heard.clone()));
         }
     }
@@ -556,7 +561,7 @@ impl Window {
         }
         let key = |k| ui.input(|i| i.key_pressed(k) && i.modifiers.is_none());
         if key(Key::Escape) {
-            if s.sequence.step().is_some() || s.on_air.is_some() {
+            if s.sequence.step().is_some() || s.on_air.is_some() || s.fox.on {
                 self.todo.push(Do::Stop);
             } else if self.view != View::Main {
                 self.view = View::Main;
@@ -572,6 +577,16 @@ impl Window {
         }
         if key(Key::M) {
             self.list = if self.list == List::Callers { List::All } else { List::Callers };
+        }
+        if s.is_fox() {
+            if key(Key::Enter) && s.fox.on {
+                let next = s.set.fox.at_once as usize;
+                self.work(move |e, now| e.lock().fox_pick(next, now));
+            }
+            if key(Key::C) && !s.recording {
+                self.todo.push(Do::CallCq);
+            }
+            return;
         }
         if self.list == List::Callers && !callers.is_empty() {
             let i = callers.iter().position(|c| self.selected.as_ref().is_some_and(|(_, h)| h.message.from() == Some(&c.call)));
@@ -808,6 +823,39 @@ mod tests {
         h.window.engine.lock().compare_again();
         h.frame(vec![]);
         assert_eq!(h.window.left_out, 0);
+    }
+
+    #[test]
+    fn being_an_expedition_with_the_keys() {
+        use armchaircopy::decoder::Decode;
+        let mut h = Hands::new();
+        h.window.engine.change(|c| {
+            c.mode = Mode::Ft4;
+            special::begin(c, Activity::Fox);
+            c.fox.at_once = 2;
+        });
+        assert_eq!(h.config().mode, Mode::Ft8);
+        h.key(Modifiers::NONE, Key::C);
+        assert!(!h.window.engine.lock().fox.on, "not on the normal frequency");
+        h.window.engine.change(|c| c.set_dial(14_095_000));
+        h.key(Modifiers::NONE, Key::C);
+        let at = Mode::Ft8.period_of(time::now()) / 30_000 * 30_000 + 15_000;
+        let all = ["PA0BWL G4ABC IO91", "PA0BWL K1ABC FN42", "PA0BWL W9XYZ EN37"];
+        let heard: Vec<Heard> = all.map(|t| Heard::new(Decode { text: t.into(), dt: 0.0, hz: 1500.0, snr: -5.0 })).into();
+        h.window.engine.lock().heard(at, heard, at + 14_000);
+        h.frame(vec![]);
+        h.key(Modifiers::NONE, Key::Enter);
+        {
+            let s = h.window.engine.lock();
+            assert!(s.fox.on && !s.switch.is_on());
+            assert_eq!((s.fox.line.len(), s.fox.calling()), (2, 1));
+        }
+        // A click in the list picks somebody too.
+        let texts = |h: &Hands| h.window.engine.lock().fox.line.iter().map(|l| l.call.clone()).collect::<Vec<_>>();
+        (34..48).for_each(|y| h.click(300.0, y as f32 * 10.0));
+        assert_eq!(texts(&h), ["G4ABC", "K1ABC", "W9XYZ"]);
+        h.key(Modifiers::NONE, Key::Escape);
+        assert!(!h.window.engine.lock().fox.on && texts(&h).is_empty());
     }
 
     #[test]
