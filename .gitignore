@@ -1,0 +1,5 @@
+/target
+# What the program writes next to itself: the settings hold the station key.
+own-ft8*.json
+own-ft8-log.adi
+/sent
