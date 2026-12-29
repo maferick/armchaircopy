@@ -18,11 +18,6 @@ pub enum For {
     Country(String),
     /// A state or a province in North America. The same letters can be a country too.
     State(Option<String>),
-    /// It says what the station does itself, and mostly everybody may answer.
-    Park,
-    Summit,
-    Island,
-    LowPower,
     Contest,
     /// It listens at so many kHz of the band.
     Elsewhere,
@@ -33,6 +28,8 @@ pub const CONTINENTS: [(&str, &str); 7] =
     [("EU", "Europe"), ("NA", "North America"), ("SA", "South America"), ("AS", "Asia"), ("AF", "Africa"), ("OC", "Oceania"), ("AN", "Antarctica")];
 /// Words that people use for a country, and are not the start of its call signs.
 const HABITS: [(&str, &str); 6] = [("USA", "K"), ("US", "K"), ("UK", "G"), ("JP", "JA"), ("NL", "PA"), ("AUS", "VK")];
+/// These say what the station does itself, such as sending from a park or from a mountain. Everybody may answer.
+const FOR_ALL: [&str; 5] = ["POTA", "WWFF", "SOTA", "IOTA", "QRP"];
 /// The states and provinces of the United States and Canada. After these come the Dutch ones, that nobody calls in FT8.
 const IN_AMERICA: usize = 65;
 
@@ -45,7 +42,7 @@ fn country(word: &str, all: &Countries) -> Option<Arc<Country>> {
 pub fn not_for(me: &str, wanted: &str, from: &str, all: &Countries, activity: Activity) -> Option<For> {
     let (mine, theirs) = (all.of(me, false), all.of(from, false));
     let continent = |c: Option<&Arc<Country>>| c.map(|c| c.continent.clone());
-    if !activity.cq().is_empty() && activity.cq() == wanted {
+    if FOR_ALL.contains(&wanted) || !activity.cq().is_empty() && activity.cq() == wanted {
         return None;
     }
     if wanted == "DX" {
@@ -57,10 +54,6 @@ pub fn not_for(me: &str, wanted: &str, from: &str, all: &Countries, activity: Ac
         return (continent(mine).as_deref() != Some(wanted)).then(|| For::Continent(wanted.into()));
     }
     Some(match wanted {
-        "POTA" | "WWFF" => For::Park,
-        "SOTA" => For::Summit,
-        "IOTA" => For::Island,
-        "QRP" => For::LowPower,
         "TEST" | "WW" | "FD" | "RU" => For::Contest,
         w if w.bytes().all(|b| b.is_ascii_digit()) => For::Elsewhere,
         w => {
@@ -90,7 +83,7 @@ mod tests {
         let land = |name: &str| Some(For::Country(name.into()));
         assert_eq!(STATES[IN_AMERICA - 1], "DC");
         // Nobody is asked about these.
-        for (wanted, from) in [("EU", "K1ABC"), ("DX", "K1ABC"), ("DX", "JA1XYZ"), ("PA", "K1ABC"), ("NL", "K1ABC")] {
+        for (wanted, from) in [("EU", "K1ABC"), ("DX", "K1ABC"), ("DX", "JA1XYZ"), ("PA", "K1ABC"), ("NL", "K1ABC"), ("POTA", "GM4ABC"), ("SOTA", "K1ABC"), ("IOTA", "GM4ABC")] {
             assert_eq!(ask(wanted, from), None, "{wanted}");
         }
         assert_eq!(ask("DX", "GM4ABC"), Some(For::Dx { same_country: false }));
@@ -104,7 +97,6 @@ mod tests {
         assert_eq!(not_for("GM4ABC", "UK", "K1ABC", &all, Activity::Normal), None);
         assert_eq!((ask("GA", "K1ABC"), ask("TX", "K1ABC")), (Some(For::State(None)), Some(For::State(Some("France".into())))));
         assert_eq!(ask("CA", "K1ABC"), Some(For::State(Some("Chile".into()))));
-        assert_eq!((ask("POTA", "K1ABC"), ask("SOTA", "GM4ABC")), (Some(For::Park), Some(For::Summit)));
         assert_eq!((ask("290", "K1ABC"), ask("ZZZZ", "K1ABC")), (Some(For::Elsewhere), Some(For::Unclear)));
         // In the same contest it is.
         assert_eq!(ask("TEST", "K1ABC"), Some(For::Contest));

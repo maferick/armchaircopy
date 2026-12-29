@@ -56,14 +56,6 @@ Probably that is for one state or province in North America.
 Waarschijnlijk is dat voor één staat of provincie in Noord-Amerika.
 Probably that is for one state or province in North America, or for {}.
 Waarschijnlijk is dat voor één staat of provincie in Noord-Amerika, of voor {}.
-The station is in a park or in nature, for a program that counts those. Mostly everybody may answer.
-Het station zit in een park of in de natuur, voor een programma dat die telt. Meestal mag iedereen antwoorden.
-The station is on a mountain, for a program that counts those. Mostly everybody may answer.
-Het station zit op een berg, voor een programma dat die telt. Meestal mag iedereen antwoorden.
-The station is on an island, for a program that counts those. Mostly everybody may answer.
-Het station zit op een eiland, voor een programma dat die telt. Meestal mag iedereen antwoorden.
-The station has little power. Mostly everybody may answer.
-Het station heeft weinig vermogen. Meestal mag iedereen antwoorden.
 The station is in a contest that you did not choose. The messages are other ones there. You choose it in Settings, Contest, expedition.
 Het station doet mee aan een contest die je niet gekozen hebt. De berichten zijn daar anders. Je kiest die in Instellingen, Contest, expeditie.
 Mostly that says where it listens: at {} kHz of this band, and not here.

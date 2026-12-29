@@ -39,7 +39,7 @@ No radio at hand? Choose **Listen to an example** in the menu. You then see a bu
 
 The rest goes by itself: your report, their report, and the greeting. The list on the right shows how far you are. Click a line there to send that message next. **Stop after this contact** turns sending off when it is finished, only this time.
 
-**Is the CQ not for you?** Some stations ask for a part of the world, such as CQ DX or CQ NA. If that is probably not you, the program asks before it answers. You can answer anyway. In Settings, Contacts you can turn this question off.
+**Is the CQ not for you?** Some stations ask for a part of the world, such as CQ DX or CQ NA. If that is probably not you, the program asks before it answers. You can answer anyway. For CQ POTA or CQ SOTA it does not ask: everybody may answer those. In Settings, Contacts you can turn this question off.
 
 **Who is it?** Next to the call sign it says whether you worked this station before. **Page** opens its page on a website for radio amateurs in your browser, and only when you click it. In Settings, Other programs you choose which website.
 

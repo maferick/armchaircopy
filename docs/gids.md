@@ -39,7 +39,7 @@ Geen radio bij de hand? Kies **Luister naar een voorbeeld** in het menu. Dan zie
 
 De rest gaat vanzelf: jouw rapport, hun rapport en de groet. De lijst rechts laat zien hoe ver je bent. Klik daar op een regel om dat bericht als volgende te zenden. **Stop na deze verbinding** zet het zenden uit als het klaar is, alleen deze keer.
 
-**Is de CQ niet voor jou?** Sommige stations vragen om een deel van de wereld, zoals CQ DX of CQ NA. Ben jij dat waarschijnlijk niet, dan vraagt het programma het eerst. Je kunt toch antwoorden. In Instellingen, Verbindingen kun je deze vraag uitzetten.
+**Is de CQ niet voor jou?** Sommige stations vragen om een deel van de wereld, zoals CQ DX of CQ NA. Ben jij dat waarschijnlijk niet, dan vraagt het programma het eerst. Je kunt toch antwoorden. Bij CQ POTA of CQ SOTA vraagt het niets: daar mag iedereen op antwoorden. In Instellingen, Verbindingen kun je deze vraag uitzetten.
 
 **Wie is het?** Naast de roepnaam staat of je dit station al eens gewerkt hebt. **Pagina** opent de pagina van dat station op een website voor radioamateurs in je browser, en alleen als je erop klikt. In Instellingen, Andere programma's kies je welke website.
 
