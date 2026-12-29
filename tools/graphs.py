@@ -16,7 +16,7 @@ THEIRS, OURS, DEEP, SUM = "#8a9199", "#0072b2", "#003f63", "#d55e00"
 
 # Half of the messages are read at this strength, in dB. Measured, or only calculated.
 STRENGTH = [
-    ("WSJT-X 3.3 beta, normal", -21.2, THEIRS, True),
+    ("Reference program, normal", -21.2, THEIRS, True),
     ("Our trial, ordinary way", -21.3, OURS, True),
     ("Our trial, deep way", -22.6, DEEP, True),
     ("Limit, sent once", -23.8, SUM, False),
@@ -24,8 +24,8 @@ STRENGTH = [
     ("Limit, sent three times", -28.5, SUM, False),
 ]
 READ = [
-    ("WSJT-X 3.0.2, normal", 1093, THEIRS),
-    ("WSJT-X 3.0.2, newer mode", 1188, THEIRS),
+    ("Reference program, normal", 1093, THEIRS),
+    ("Reference program, newer mode", 1188, THEIRS),
     ("Armchair Copy 0.1.0", 1234, OURS),
     ("Armchair Copy 0.3", 1302, OURS),
     ("0.3 with the deep decode", 1370, DEEP),
@@ -82,15 +82,15 @@ def strength():
                 f'<circle cx="{at(db):.1f}" cy="{y}" r="9" fill="{fill}" stroke="{color}" stroke-width="3"/>',
                 text(at(db) + 18, y + 7, f"−{-db}", bold=True)]
     return picture("How far under the noise", "Half of the messages are read at this strength. Further to the right is weaker.",
-                   "Full dots: measured in our own trial with made-up, steady signals. Open dots: calculated.", out, low + 56)
+                   "Full dots: our own trial, made-up steady signals. Open dots: calculated. Reference program: WSJT-X 3.3 beta.", out, low + 56)
 
 
 GRAPHS = {
     "graph-strength.svg": strength(),
     "graph-messages.svg": bars("Messages read in the same 38 busy periods", "One after the other, everything at its deepest setting.",
-                               "Our own trial, 38 periods of a busy 20 m band.", READ, 320),
-    "graph-missed.svg": bars("Why version 0.1.0 missed 110 messages that WSJT-X read", "The cause of each, as far as it could be found.",
-                             "Our own trial, 41 periods of live 40 m.", MISSED, 420),
+                               "Our own trial, 38 periods of a busy 20 m band. Reference program: WSJT-X 3.0.2.", READ, 350),
+    "graph-missed.svg": bars("Why 110 messages were missed", "Read by the reference program and not by ours, before the better eye for the place.",
+                             "Our own trial, 41 periods of live 40 m. Reference program: WSJT-X 3.0.2 and 3.3 beta.", MISSED, 420),
 }
 
 

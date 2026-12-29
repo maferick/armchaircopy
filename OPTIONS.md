@@ -1,4 +1,6 @@
-# Every option of WSJT-X, and what Armchair Copy does with it
+# Which options are here, and which are not
+
+This is every option of WSJT-X 2.7.0, and what Armchair Copy does with it. *There* is always that program, and *here* is Armchair Copy. Its version 3 has many more buttons and settings. Those are not in this list, and not counted.
 
 **246 of the 307 options are in.** Another 5 have no meaning here.
 
@@ -11,13 +13,13 @@
 
 Built means that it is in the program. The tests use recordings, a pretend radio, and pretend programs and websites on the same PC. Nothing was tried yet with a real radio, with GridTracker, JTAlert or Log4OM, or with PSK Reporter itself.
 
-The modes FT8, FT4, JT65, JT9, JT4 and WSPR are here. FST4, FST4W, Q65 and MSK144 are not. To speak with others in them, a program needs long tables of numbers that are only published inside WSJT-X, and its licence does not fit ours.
+The modes FT8, FT4, JT65, JT9, JT4 and WSPR are here. FST4, FST4W, Q65 and MSK144 are not. To speak with others in them, a program needs long tables of numbers that are only published in the source there, and its licence does not fit ours.
 
-One line is one option. Buttons that together choose one thing are one line. The list was made from the source of WSJT-X and its user guide, and `tools/options.py` checks that no button, field or menu item is forgotten.
+One line is one option. Buttons that together choose one thing are one line. The list was made from the source there (of 4 February 2025) and the user guide, and `tools/options.py` checks that no button, field or menu item is forgotten.
 
 ## Settings, General
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | My Call | Your call sign | Built | Settings, Your station |
 | My Grid | Your locator | Built | Settings, Your station |
@@ -50,7 +52,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Settings, Radio
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Rig | The model of your radio | Built | Settings, Radio, with a field to search in some 300 models |
 | Poll Interval | How often to ask the radio for its frequency | Built | Settings, Radio |
@@ -74,7 +76,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Settings, Audio
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Input | The device that the sound of the radio comes from | Built | Settings, Listening. Or ShackPatch |
 | Input channel | Left, right, or both | Built | Settings, Listening |
@@ -87,7 +89,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Settings, Tx Macros
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Add | Keeps a text of your own | Built | Settings, Contacts |
 | Delete | Takes it out again | Built | Settings, Contacts |
@@ -95,7 +97,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Settings, Reporting
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Prompt me to log QSO | Shows a form after each contact | Built | Settings, Log |
 | Log automatically | Each contact goes in the log by itself | Built | Settings, Log. Not only in contests |
@@ -118,7 +120,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Settings, Frequencies
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Frequency Calibration, Slope | How far the dial of the radio is off, in parts per million | Built | Settings, Frequencies |
 | Frequency Calibration, Intercept | How far it is off, in Hz | Built | Settings, Frequencies |
@@ -135,9 +137,9 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Settings, Colors
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
-| Decode Highlighting | Which messages get a colour, which colour, and what goes first | Built | Settings, What is new: all 16 kinds of WSJT-X |
+| Decode Highlighting | Which messages get a colour, which colour, and what goes first | Built | Settings, What is new: the same 16 kinds |
 | Foreground color | A colour for the letters too | Left out | On purpose: letters stay black or white, so they can always be read |
 | Reset Highlighting | Back to the usual colours | Built | Settings, What is new |
 | Highlight by Mode | Counts FT8 and FT4 apart | Built | Settings, What is new |
@@ -152,7 +154,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Settings, Advanced
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Tx Delay | The time between switching the radio and the sound | Built | Settings, Radio |
 | Degrade S/N of .wav file | Adds noise to a recording, to test the decoder | Left out | Only for makers of decoders |
@@ -172,15 +174,15 @@ One line is one option. Buttons that together choose one thing are one line. The
 | FT Roundup | Contest with a state or a number | Built | Settings, Contest, expedition |
 | Fox | You are the rare station that answers many at once | Built | The menu, and Settings, Contest, expedition |
 | Hound | You call such a station | Built | The menu, and Settings, Contest, expedition |
-| SuperFox mode | The newer signal for the same | Left out | How it corrects errors is only written down in the source of WSJT-X, and its licence does not let us use that here. To send it as an expedition also takes a key from its makers. **Use WSJT-X for an expedition with SuperFox** |
+| SuperFox mode | The newer signal for the same | Left out | How it corrects errors is only written down in the source there, and its licence does not let us use that here. To send it as an expedition also takes a key from its makers. **Use another program for an expedition with SuperFox** |
 | OTP | A code that shows that a Fox is real | Built | Settings, Contest, expedition |
 | Show OTP messages | Checks that code, over the internet | Built | Settings, Contest, expedition. Off until you turn it on. The codes themselves are always in the list |
-| Q65 Pileup | A short contact in Q65 | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X |
+| Q65 Pileup | A short contact in Q65 | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there |
 | OK, Cancel | Keeps or forgets what you changed | Left out | Not needed: every change works at once, and wrong text is not taken |
 
 ## Main window, messages
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Band Activity | All messages | Built | Main screen, All messages |
 | Rx Frequency | Messages at the place where you listen, and those of your contact | Built | Main screen, "Near you" |
@@ -202,7 +204,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Main window, frequency and level
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Band list | Another band or frequency. You can also type one | Built | Main screen |
 | The round light | Shows if the link with the radio works | Built | Bottom of the main screen |
@@ -217,7 +219,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Main window, how you work
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Tx Hz | Your place in the waterfall | Built | Main screen |
 | Rx Hz | Where you listen | Built | Click in the waterfall, or Settings, Sending |
@@ -230,17 +232,17 @@ One line is one option. Buttons that together choose one thing are one line. The
 | CQ: None, First, Max Dist | Who gets an answer after your CQ | Built | Next to "Call CQ". The strongest instead of the first |
 | Best S+P | Answers a new country or call sign by itself | Left out | On purpose: you choose whom you answer. New ones do get a colour |
 | Tx serial number | The number of your contact in a contest | Built | Settings, Contest, expedition. It goes up by itself |
-| Tx CQ | Calls CQ on one frequency and works on another | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X. It is for MSK144 |
+| Tx CQ | Calls CQ on one frequency and works on another | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there. It is for MSK144 |
 | FT8 | Goes to FT8 | Built | Main screen |
 | FT4 | Goes to FT4 | Built | Main screen |
 | H | Goes to Hound | Built | The menu, under Contest or expedition |
-| MSK | Goes to MSK144 | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X |
-| Q65 | Goes to Q65 | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X |
+| MSK | Goes to MSK144 | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there |
+| Q65 | Goes to Q65 | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there |
 | JT65 | Goes to JT65 | Built | Main screen, the button for the slow modes |
 
 ## Main window, your messages
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Generate Std Msgs | Makes the usual messages for a contact | Built | By itself |
 | Next | Which message goes out in the next period | Built | Main screen: click on a message |
@@ -252,7 +254,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Main window, for Fox
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | List of callers | Who calls you, and in what order | Built | The main screen of the Fox. It can be in seven orders |
 | List of contacts | How many you answer at once | Built | On the right, as the Fox. One to five at once |
@@ -265,18 +267,18 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Main window, for other modes
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Submode | A wider or narrower kind of the same mode | Built | Main screen, the button for the slow modes |
-| T/R | How long a period is | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X. The other modes have one length |
+| T/R | How long a period is | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there. The other modes have one length |
 | F Tol | How far around your place to look | Built | Settings, Listening, Slow modes |
 | Sync | How sure the decoder has to be | Left out | Fixed: a message has to be far more likely than chance |
-| Max Drift | For signals that move | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X |
-| NB | Takes out clicks from the noise | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X |
-| F Low, F High | Which part to look in | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X |
+| Max Drift | For signals that move | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there |
+| NB | Takes out clicks from the noise | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there |
+| F Low, F High | Which part to look in | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there |
 | Sh, Tx6 | Very short messages | Left out | Two-tone messages, only used for the moon, and this program does not know where the moon is. The report OOO is read, and can be sent as a text of your own |
 | Fast | The fast kinds of JT9 | Left out | The slow kinds of JT9 are here. The fast ones need another decoder, and few people use them |
-| SWL | Shows the short messages of others | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X |
+| SWL | Shows the short messages of others | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there |
 | Clear Avg | Begins again with adding up periods | Built | The menu, Clean up, and Settings, Listening, Slow modes |
 | Echo Avg | How many echoes to add up | Left out | It is for the moon, and this program does not know where the moon is |
 | Measure | Keeps numbers for calibration | Built | Settings, Frequencies |
@@ -288,7 +290,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Menu File
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Open | Decodes a recording | Built | In the menu, or drop the file on the window |
 | Open next in directory | The next recording in the folder | Built | In the menu |
@@ -297,7 +299,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Erase ALL.TXT | Deletes the text file with all messages | Built | In the menu, Clean up |
 | Erase wsjtx_log.adi | Begins a new log | Built | In the menu, Clean up. The old one is kept |
 | Erase WSPR hashtable | Forgets call signs in WSPR | Built | The menu, Clean up: forget what was heard before |
-| Erase list of Q65 callers | Forgets callers in Q65 | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X |
+| Erase list of Q65 callers | Forgets callers in Q65 | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there |
 | Reset Cabrillo log | Begins a new contest log | Built | Settings, Contest, expedition: "Begin a new contest". Nothing goes out of the log |
 | Export Cabrillo log | Makes the file to send in after a contest | Built | Log, during a contest |
 | Open log directory | Opens the folder with your files | Built | In the menu |
@@ -306,7 +308,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Menu Configurations
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Switch To | Another set of settings, for example for portable | Built | In the menu, and Settings, Your station |
 | Clone | Makes a copy of a set | Built | Settings, Your station |
@@ -317,7 +319,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Menu View
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Waterfall | Shows the waterfall | Built | Always on the main screen |
 | Active Stations | A list of stations that you can call now | Built | Main screen, "Calling now" |
@@ -328,31 +330,31 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Astronomical data | Where the moon and the sun are | Left out | It is for the moon, and this program does not know where the moon is |
 | Message averaging | Which periods were added up | Left out | Periods are added up by themselves. There is nothing to choose, so there is no window for it |
 | Echo Graph | A picture of your echoes from the moon | Left out | It is for the moon, and this program does not know where the moon is |
-| Fast Graph | A picture of very short signals | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X |
+| Fast Graph | A picture of very short signals | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there |
 | Message Creator | Makes short codes, such as "call me on 40 m" | Left out | Only some programs understand those codes. "Send a text" works for everybody |
 | QSY Monitor | Shows such codes | Left out | The same |
 | Enable Message Popups | Shows such a code in a window | Left out | The same |
 
 ## Menu Mode
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | FT8 | The mode that nearly everybody uses | Built | Main screen |
 | FT4 | Twice as fast, for contests | Built | Main screen |
-| FST4 | For long wave | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X |
-| FST4W | For long wave, without contacts | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X |
+| FST4 | For long wave | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there |
+| FST4W | For long wave, without contacts | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there |
 | JT4 | For very high bands | Built | Main screen, the button for the slow modes |
 | JT9 | Slow and narrow | Built | Main screen, the button for the slow modes |
 | JT65 | For contacts by the moon | Built | Main screen, the button for the slow modes |
-| Q65 | For difficult paths on VHF | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X |
-| MSK144 | For contacts by falling stars | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X |
+| Q65 | For difficult paths on VHF | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there |
+| MSK144 | For contacts by falling stars | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there |
 | WSPR | Shows how far a very weak signal goes | Built | Main screen, the button for the slow modes |
 | Echo | Hears your own echo from the moon | Left out | It is for the moon, and this program does not know where the moon is |
 | FreqCal | Measures how far the dial of the radio is off | Built | Settings, Frequencies: one station at a time |
 
 ## Menu Decode
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Fast, Normal, Deep | How hard to look for messages | Built | Settings, Listening |
 | Enable AP | Uses what is known of your contact to read weaker answers | Built | Always so in FT8 and FT4, without a switch |
@@ -363,35 +365,35 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Menu Save
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | None, Save decoded, Save all | Which periods to keep as a recording | Built | Settings, Listening |
 | ALL.TXT | A text file with all messages, one for each year or month | Built | Settings, Log |
 
 ## Menu Tools
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Reference spectrum | Measures your receiver, for an even waterfall | Left out | "Make the noise even" does that without measuring |
-| Phase response, Equalization tools | Makes up for the filter of a radio, for MSK144 | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X |
+| Phase response, Equalization tools | Makes up for the filter of a radio, for MSK144 | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there |
 | Frequency calibration | Finds the numbers for calibration | Built | Settings, Frequencies |
 
 ## Menu Help
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
-| Keyboard shortcuts | A list of the keys | Built | Settings, This program, or F1. The keys are those of WSJT-X |
+| Keyboard shortcuts | A list of the keys | Built | Settings, This program, or F1. The keys are the same as there |
 | Special mouse commands | What the mouse can do | Built | The same list |
 | About, Copyright notice | The version and the licence | Built | Settings, This program |
 | User Guide | How everything works | Built | The menu, Guide. It is in the program itself, in two languages |
 | Release Notes | What is new | Not applicable | There is only one version yet |
 | Download Samples | Gets recordings to try the program with | Built | The menu, Listen to an example: one of FT8 and one of FT4 |
 | Type 1 prefixes and suffixes | For call signs in JT65 and older | Built | Not a list to look at: type the call sign as it is, and the program sends it in the right way |
-| Other guides | Papers about WSJT-X itself | Not applicable | They are about another program |
+| Other guides | Papers about that program itself | Not applicable | They are about another program |
 
 ## Waterfall window
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Waterfall | What is on the band. A click sets your place | Built | Main screen |
 | Bins/Pixel | Zooms in or out | Built | Settings, Look: from and to |
@@ -412,7 +414,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Log QSO window
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Call | The other station | Built | The form for the log |
 | Start, End | When the contact was | Built | The form for the log |
@@ -430,7 +432,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Active Stations window
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | The list | Stations, with distance. A click answers | Built | Main screen, "Calling now" |
 | Ready only | Only stations that you can call now | Built | That is what "Calling now" shows |
@@ -440,24 +442,24 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Contest windows
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Number of contacts | How many contacts in the contest | Built | Log, during a contest |
 | Export Cabrillo, 14 fields | What the makers of a contest want to know of you | Built | Settings, Contest, expedition |
 
 ## Windows for other modes
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Doppler tracking | Follows a signal that came by the moon | Left out | It is for the moon, and this program does not know where the moon is |
 | RIT, Dither | Details of the same | Left out | It is for the moon, and this program does not know where the moon is |
 | Message averaging | Which periods were added up | Left out | Periods are added up by themselves |
-| Fast Graph | A picture of very short signals, with its sliders | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X |
+| Fast Graph | A picture of very short signals, with its sliders | Not yet | Not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there |
 | Echo Graph | A picture of echoes, with its sliders | Left out | It is for the moon, and this program does not know where the moon is |
 
 ## Message windows
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Reply Yes or No | Answers a short code | Left out | Only some programs understand those codes |
 | Message Creator, 82 buttons | Makes a code for a band, a mode or a remark | Left out | The same |
@@ -465,9 +467,9 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 ## Keys and more
 
-| In WSJT-X | What it does | State | Where, when or why |
+| There | What it does | State | Here: where, when or why |
 |---|---|---|---|
 | Keys | 35 keys, for people who like them | Built | Settings, This program, Keys |
-| Network messages of WSJT-X | So that GridTracker, JTAlert and Log4OM understand this program | Built | Settings, Other programs |
-| Other languages | WSJT-X is there in nine languages besides English | Built | Settings, Look, and at the first start: English and Dutch. Dutch is not in WSJT-X, and its nine are not here |
+| Network messages | So that GridTracker, JTAlert and Log4OM understand this program | Built | Settings, Other programs |
+| Other languages | The texts of the screens, in nine languages besides English | Built | Settings, Look, and at the first start: English and Dutch. Dutch is not there, and those nine are not here |
 | --rig-name | Two copies of the program at once, for two radios | Built | Settings, This program, or start it with the same --rig-name. Both use one log |

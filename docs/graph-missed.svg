@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 530" width="960" height="530" role="img" font-family="Segoe UI, Helvetica, Arial, sans-serif">
-<title>Why version 0.1.0 missed 110 messages that WSJT-X read</title>
+<title>Why 110 messages were missed</title>
 <rect width="960" height="530" rx="8" fill="#ffffff"/>
-<text x="28" y="46" font-size="27" fill="#1f2428" text-anchor="start" font-weight="600">Why version 0.1.0 missed 110 messages that WSJT-X read</text>
-<text x="28" y="78" font-size="20" fill="#57606a" text-anchor="start">The cause of each, as far as it could be found.</text>
+<text x="28" y="46" font-size="27" fill="#1f2428" text-anchor="start" font-weight="600">Why 110 messages were missed</text>
+<text x="28" y="78" font-size="20" fill="#57606a" text-anchor="start">Read by the reference program and not by ours, before the better eye for the place.</text>
 <text x="404" y="129" font-size="21" fill="#1f2428" text-anchor="end">Its place was not on the list to try</text>
 <rect x="420" y="104" width="430.0" height="34" fill="#0072b2"/>
 <text x="862" y="129" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">30</text>
@@ -27,5 +27,5 @@
 <text x="404" y="451" font-size="21" fill="#1f2428" text-anchor="end">Cannot tell</text>
 <rect x="420" y="426" width="43.0" height="34" fill="#0072b2"/>
 <text x="475" y="451" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">3</text>
-<text x="28" y="508" font-size="18" fill="#57606a" text-anchor="start">Our own trial, 41 periods of live 40 m.</text>
+<text x="28" y="508" font-size="18" fill="#57606a" text-anchor="start">Our own trial, 41 periods of live 40 m. Reference program: WSJT-X 3.0.2 and 3.3 beta.</text>
 </svg>

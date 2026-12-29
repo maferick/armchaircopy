@@ -4,7 +4,7 @@
 version, with the sums of the zip file and of what is in it. To try another version, change those. The test of that is
 `ARMCHAIR_HAMLIB_ZIP=real cargo test --release --test program hamlib -- --ignored`. Without Hamlib they fail, unless `ARMCHAIR_NO_HAMLIB=1` is set to leave them out.
 
-**Five tests need recordings of the WSJT-X project.** `python tools/samples.py` gets them. Without them those tests fail, unless `ARMCHAIR_NO_SAMPLES=1` is set.
+**Five tests need [recordings that are not here](../test-material/wsjtx-samples/WHERE-FROM.md).** `python tools/samples.py` gets them. Without them those tests fail, unless `ARMCHAIR_NO_SAMPLES=1` is set.
 The other tests make their own recordings.
 
 `cargo build --release --locked`, `cargo test`, and `cargo test -p with-shackpatch both_ways` for
@@ -24,7 +24,7 @@ the sound of one period and gives lines of text.
 **The slow modes** have their own decoders in `src/decoder/slow`, and their bits are in `src/packing72.rs`. They look for the
 known tones, listen in more than one way, and only believe a message that is far more likely than chance. `cargo run
 --release --example weak -- JT65A -26 -24` measures how weak a signal may be. **FST4, Q65 and MSK144** are missing for a reason:
-their code tables are only published inside WSJT-X, under the GPL.
+their code tables are only published in the source of WSJT-X, under the GPL.
 
 **The decoder of FT8 and FT4** is in `src/decoder/own`. What differs between the two is in `shape.rs` there.
 `cargo run --release --example decode -- *.wav` shows what is in recordings, with `--mode=FT4` for FT4, and with
@@ -53,8 +53,8 @@ nobody sees it. Hamlib is not on GitHub's PC, so the tests with radios are left 
 
 ## Speed
 
-Measured on a fast PC (Ryzen 7 9800X3D) without opening the window, so without the graphics card. WSJT-X
-was not measured.
+Measured on a fast PC (Ryzen 7 9800X3D) without opening the window, so without the graphics card. No other
+program was measured.
 
 | | |
 |---|---|
@@ -78,35 +78,36 @@ nothing changes. With `--measure <WAV file> --drawing-costs 115`, which acts as 
 ## Where things come from
 
 The code is our own. It was written from the articles, and after reading the source of WSJT-X, without taking over its code.
-A program that wants to understand the others has to use the same numbers and the same lists. Those are here:
+A program that wants to understand the others has to use the same numbers and the same lists. Those are here. The files with
+names that end in `.f90`, `.cpp`, `.hpp` or `.c` are all from that source:
 
 | What | Where it is from |
 |---|---|
-| The messages of FT8 and FT4 | the article in QEX (Franke, Somerville and Taylor, 2020), and `packjt77.f90` of WSJT-X |
+| The messages of FT8 and FT4 | the article in QEX (Franke, Somerville and Taylor, 2020), and `packjt77.f90` |
 | The two code tables of FT8 and FT4, `own/tables.rs` | files that the makers published with that article. They come with ft8_lib |
-| The sections of Field Day and the states of FT Roundup, `packing.rs` | the lists `csec` and `cmult` in `packjt77.f90` of WSJT-X |
-| The messages of JT65, JT9 and JT4, `packing72.rs` | the article about JT65 (Taylor, QEX 2005). What came later: `packjt.f90` of WSJT-X |
-| The prefixes of JT65 | the list in that article. HK0, KC4 and E5: `pfx.f90` of WSJT-X |
+| The sections of Field Day and the states of FT Roundup, `packing.rs` | the lists `csec` and `cmult` in `packjt77.f90` |
+| The messages of JT65, JT9 and JT4, `packing72.rs` | the article about JT65 (Taylor, QEX 2005). What came later: `packjt.f90` |
+| The prefixes of JT65 | the list in that article. HK0, KC4 and E5: `pfx.f90` |
 | The error correction of JT65 | the same article, and Franke and Taylor, QEX 2016, for the idea of how to read it |
-| WSPR and JT4 | the descriptions by Andy Talbot, G4JNT. Long call signs in WSPR: `wsprd_utils.c` and `nhash.c` of WSJT-X |
-| The known tones of JT9 | the user guide of WSJT-X |
-| The usual frequencies, `places.rs` | `FrequencyList.cpp` of WSJT-X |
-| Talking to other programs, and to WSPRnet | `NetworkMessage.hpp` and `wsprnet.cpp` of WSJT-X |
-| Expeditions: how the turns go, and the code that proves who it is | the guides, and `foxgen.f90`, `otpgenerator.cpp` and `FoxVerifier.cpp` of WSJT-X |
-| Expected messages from stations that were heard before, `own/memory.rs` | the idea is from `ft8_a7.f90` of WSJT-X. The code and the way of judging are our own |
-| The report in a contest, `contest.rs` | the strength in dB and 36, divided by 6, between 2 and 9: as in `mainwindow.cpp` of WSJT-X. FT8 does not ask for it |
-| The deep decode | our own study of how weak an FT8 signal can be. The way to follow the phase is known as expectation propagation (Minka, 2001). Nothing of it is from WSJT-X |
+| WSPR and JT4 | the descriptions by Andy Talbot, G4JNT. Long call signs in WSPR: `wsprd_utils.c` and `nhash.c` |
+| The known tones of JT9 | the user guide of that program |
+| The usual frequencies, `places.rs` | `FrequencyList.cpp` |
+| Talking to other programs, and to WSPRnet | `NetworkMessage.hpp` and `wsprnet.cpp` |
+| Expeditions: how the turns go, and the code that proves who it is | the guides, and `foxgen.f90`, `otpgenerator.cpp` and `FoxVerifier.cpp` |
+| Expected messages from stations that were heard before, `own/memory.rs` | the idea is from `ft8_a7.f90`. The code and the way of judging are our own |
+| The report in a contest, `contest.rs` | the strength in dB and 36, divided by 6, between 2 and 9: as in `mainwindow.cpp`. FT8 does not ask for it |
+| The deep decode | our own study of how weak an FT8 signal can be. The way to follow the phase is known as expectation propagation (Minka, 2001). Nothing of it is from that source |
 | The quick tanh in `own/repair.rs` | the longer formula that stands in `fast_tanh` of ft8_lib as a comment. ft8_lib itself uses a shorter one |
 
-**Numbers that are the same as in WSJT-X, though the protocol does not ask for them.** They are choices, in the decoder of FT8 and FT4.
+**Numbers that are the same in that source, though the protocol does not ask for them.** They are choices, in the decoder of FT8 and FT4.
 We learned them by reading, and they work well:
 
 | | |
 |---|---|
-| Rounds of the error correction | at most 30. It also stops after 5 without getting better. WSJT-X has such a rule too, but only from round 10 on and while more than 15 checks are wrong. Ours has no such conditions |
+| Rounds of the error correction | at most 30. It also stops after 5 without getting better. That source has such a rule too, but only from round 10 on and while more than 15 checks are wrong. Ours has no such conditions |
 | The second way of repairing | starts from the sums of the first 3 rounds, and turns over one or two of the surest bits (order 2) |
 | Looking for signals | 4 steps in time for each symbol, 2 in frequency for each tone |
-| How good a place is, `find.rs` | the known tone against the other six, and the largest of "all groups" and "all but the first". Of the whole decoder this is the nearest to WSJT-X (`sync8.f90`): the same quantity, in different code. "All but the last" and "one alone" are our own |
+| How good a place is, `find.rs` | the known tone against the other six, and the largest of "all groups" and "all but the first". Of the whole decoder this is the nearest to that source (`sync8.f90`): the same quantity, in different code. "All but the last" and "one alone" are our own |
 | The exact time | FT4: a whole group of known tones added up in phase. FT8: each tone by itself |
 | Too few known tones right: do not go on | the idea. The limits are our own |
 | Listening to more than one tone at a time | blocks of 1, 2 and 3 tones in FT8, and 1, 2 and 4 in FT4 |
@@ -121,5 +122,5 @@ We learned them by reading, and they work well:
 Used directly: ft8_lib for making messages (MIT), shackpatch (MIT), eframe/egui (MIT or Apache 2.0), cpal
 (Apache 2.0), rustfft (MIT or Apache 2.0), the list of countries by AD1C (MIT), and the letters Barlow (OFL 1.1). [All others](../THIRD-PARTY-NOTICES.md); none
 asks more than to be named, except audio_thread_priority (MPL 2.0), which is unchanged. Hamlib is not part of the
-program: its rigctld (GPL) runs as a program of its own. Some tests use recordings of the WSJT-X project
-(GPL 3). Those are not in this repository.
+program: its rigctld (GPL) runs as a program of its own. Some tests use recordings
+under the GPL 3. Those are not in this repository.

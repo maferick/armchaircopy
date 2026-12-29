@@ -15,7 +15,7 @@
 <text x="784" y="126" font-size="18" fill="#57606a" text-anchor="middle">−28 dB</text>
 <line x1="900" y1="136" x2="900" y2="422" stroke="#c9ced4"/>
 <text x="900" y="126" font-size="18" fill="#57606a" text-anchor="middle">−30 dB</text>
-<text x="296" y="175" font-size="21" fill="#1f2428" text-anchor="end">WSJT-X 3.3 beta, normal</text>
+<text x="296" y="175" font-size="21" fill="#1f2428" text-anchor="end">Reference program, normal</text>
 <line x1="320" y1="168" x2="389.6" y2="168" stroke="#8a9199" stroke-width="3"/>
 <circle cx="389.6" cy="168" r="9" fill="#8a9199" stroke="#8a9199" stroke-width="3"/>
 <text x="407.6" y="175" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">−21.2</text>
@@ -39,5 +39,5 @@
 <line x1="320" y1="398" x2="813.0" y2="398" stroke="#d55e00" stroke-width="3" stroke-dasharray="7 6"/>
 <circle cx="813.0" cy="398" r="9" fill="#ffffff" stroke="#d55e00" stroke-width="3"/>
 <text x="831" y="405" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">−28.5</text>
-<text x="28" y="456" font-size="18" fill="#57606a" text-anchor="start">Full dots: measured in our own trial with made-up, steady signals. Open dots: calculated.</text>
+<text x="28" y="456" font-size="18" fill="#57606a" text-anchor="start">Full dots: our own trial, made-up steady signals. Open dots: calculated. Reference program: WSJT-X 3.3 beta.</text>
 </svg>

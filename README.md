@@ -41,11 +41,11 @@ transmitter, and arm it there. This program cannot arm it. **To let it set the f
 needs Hamlib, a free library. Is that missing or damaged? Then the first start and Settings, Radio have
 [a button](screenshots/settings-hamlib.png) that gets it and checks it. [More about the radio](docs/radio-control.md).
 
-## Coming from WSJT-X?
+## Coming from another FT8 program?
 
-**246 of the 307 options are in.** [The whole list](OPTIONS.md) says where each one is. The
-daily ones are on the main screen; the others are in Settings, with a field that also knows the words of WSJT-X, such as
-"watchdog". Nearly all its keys work here too.
+**246 of the 307 options of WSJT-X 2.7 are in.** What its version 3 added was not counted. [The whole list](OPTIONS.md) says where each one is. The
+daily ones are on the main screen; the others are in Settings, with a field that also knows the words used there, such as
+"watchdog". Nearly all the keys from there work here too.
 
 - **Your log:** take it over from the menu at the top right. The old file stays as it is.
 - **GridTracker, JTAlert and Log4OM** should find this program without a change. That was only tried with a pretend one.
@@ -54,13 +54,13 @@ daily ones are on the main screen; the others are in Settings, with a field that
 
 **Contests and expeditions** are in: [a contest with its score](screenshots/contest.png),
 [calling an expedition](screenshots/expedition-call.png) (Hound) and [being one](screenshots/expedition-be.png) (Fox).
-**But not SuperFox**, which many expeditions use now: you would see nothing of them. Keep WSJT-X for those.
+**But not SuperFox**, which many expeditions use now: you would see nothing of them. Keep your other program for those.
 
 **The slow modes** are behind [one button](screenshots/slow-modes.png): [JT65](screenshots/jt65.png), JT9 and JT4, in all their widths, and
 [WSPR](screenshots/wspr.png) with its reports, power and band hopping.
 
 **Not here:** FST4, FST4W, Q65, MSK144, the fast kinds of JT9, and everything that follows the moon (Echo, Doppler). For those you
-still need WSJT-X too.
+still need your other program too.
 
 ## What it is like to use
 

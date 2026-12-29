@@ -83,7 +83,7 @@ Choose them in the menu, under **Contest or expedition**. An orange name at the 
 2. Click the expedition when it calls CQ, or type its call sign under **Call a station**. You call above 1000 Hz.
 3. When it answers, your report goes out in its place. With its RR73 the contact is in your log.
 
-After five calls the program stops, and you click again. **Do you see nothing at all?** Many expeditions use SuperFox. This program cannot read that; WSJT-X can.
+After five calls the program stops, and you click again. **Do you see nothing at all?** Many expeditions use SuperFox. This program cannot read that. Use another program for those.
 
 **Fox** is for being that expedition. Choose another frequency than the normal one, click **Begin with CQ**, and pick who is answered. With more answers at once each one is weaker.
 
@@ -120,4 +120,4 @@ GridTracker, JTAlert and Log4OM can listen along. Switch that on in Settings, Ot
 - **The clock is wrong:** these modes need a clock that is right within a second. Let Windows set it: Settings, Time and language, Date and time, Sync now.
 - **Nobody answers you:** look for an empty place in the waterfall, and try again there. Look at PSK Reporter on the internet to see who hears you.
 - **"Look at the radio" at the top:** the radio does not say that it receives, or does not answer. Go to the radio now, and make it receive by hand or switch it off.
-- **You cannot find something:** use the search at the top of the settings. It also knows the words of WSJT-X.
+- **You cannot find something:** use the search at the top of the settings. It also knows the English words that you may know from another program, such as "watchdog".

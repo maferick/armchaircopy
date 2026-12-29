@@ -1,9 +1,9 @@
-"""Makes OPTIONS.md: every option of WSJT-X, and what this program does with it.
+"""Makes OPTIONS.md: every option of WSJT-X 2.7.0, and what this program does with it.
 
     python tools/options.py                       write the file
     python tools/options.py --check [SOURCE]      fail if the file is not up to date
 
-With SOURCE, the folder with the source of WSJT-X, it also fails if one of the buttons, boxes, fields or menu
+With SOURCE, the folder with its source, it also fails if one of the buttons, boxes, fields or menu
 items in its windows (*.ui) is not in the table below, or is in it twice.
 
 One line is one option. Four round buttons that choose one thing are one line, and so is a label with its field.
@@ -20,7 +20,7 @@ OUT = ROOT / "OPTIONS.md"
 B, P, N, L = "built", "not yet", "not applicable", "left out"
 
 # The steps after this version.
-S3 = "not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X"
+S3 = "not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published there"
 MOON = "for the moon, and this program does not know where the moon is"
 
 # One line each: the names in the source | the name on the screen | what it does | state | where it is, when, or why.
@@ -127,7 +127,7 @@ calibration_intercept_spin_box | Frequency Calibration, Intercept | How far it i
 +antenna | Station Information: Antenna Description | Your antenna on each band | {B} | Settings, Frequencies
 
 # Settings, Colors | Configuration.ui
-highlighting_list_view | Decode Highlighting | Which messages get a colour, which colour, and what goes first | {B} | Settings, What is new: all 16 kinds of WSJT-X
+highlighting_list_view | Decode Highlighting | Which messages get a colour, which colour, and what goes first | {B} | Settings, What is new: the same 16 kinds
 +foreground | Foreground color | A colour for the letters too | {L} | On purpose: letters stay black or white, so they can always be read
 reset_highlighting_to_defaults_push_button | Reset Highlighting | Back to the usual colours | {B} | Settings, What is new
 highlight_by_mode_check_box | Highlight by Mode | Counts FT8 and FT4 apart | {B} | Settings, What is new
@@ -159,7 +159,7 @@ rbField_Day Field_Day_Exchange | ARRL Field Day | Contest with the class and the
 rbRTTY_Roundup RTTY_Exchange | FT Roundup | Contest with a state or a number | {B} | Settings, Contest, expedition
 rbFox | Fox | You are the rare station that answers many at once | {B} | The menu, and Settings, Contest, expedition
 rbHound | Hound | You call such a station | {B} | The menu, and Settings, Contest, expedition
-cbSuperFox | SuperFox mode | The newer signal for the same | {L} | How it corrects errors is only written down in the source of WSJT-X, and its licence does not let us use that here. To send it as an expedition also takes a key from its makers. **Use WSJT-X for an expedition with SuperFox**
+cbSuperFox | SuperFox mode | The newer signal for the same | {L} | How it corrects errors is only written down in the source there, and its licence does not let us use that here. To send it as an expedition also takes a key from its makers. **Use another program for an expedition with SuperFox**
 cbOTP OTPSeed sbOTPinterval | OTP | A code that shows that a Fox is real | {B} | Settings, Contest, expedition
 cbShowOTP OTPUrl | Show OTP messages | Checks that code, over the internet | {B} | Settings, Contest, expedition. Off until you turn it on. The codes themselves are always in the list
 rbQ65pileup | Q65 Pileup | A short contact in Q65 | {P} | {S3}
@@ -325,14 +325,14 @@ actionMeasure_phase_response view_phase_response_action | Phase response, Equali
 actionFrequency_calibration actionSolve_FreqCal | Frequency calibration | Finds the numbers for calibration | {B} | Settings, Frequencies
 
 # Menu Help | mainwindow.ui
-actionKeyboard_shortcuts | Keyboard shortcuts | A list of the keys | {B} | Settings, This program, or F1. The keys are those of WSJT-X
+actionKeyboard_shortcuts | Keyboard shortcuts | A list of the keys | {B} | Settings, This program, or F1. The keys are the same as there
 actionSpecial_mouse_commands | Special mouse commands | What the mouse can do | {B} | The same list
 actionAbout actionCopyright_Notice okButton | About, Copyright notice | The version and the licence | {B} | Settings, This program
 actionOnline_User_Guide actionLocal_User_Guide | User Guide | How everything works | {B} | The menu, Guide. It is in the program itself, in two languages
 actionRelease_Notes | Release Notes | What is new | {N} | There is only one version yet
 download_samples_action | Download Samples | Gets recordings to try the program with | {B} | The menu, Listen to an example: one of FT8 and one of FT4
 actionShort_list_of_add_on_prefixes_and_suffixes | Type 1 prefixes and suffixes | For call signs in JT65 and older | {B} | Not a list to look at: type the call sign as it is, and the program sends it in the right way
-actionFT8_DXpedition_Mode_User_Guide actionSuperFox_User_Guide actionQSG_FST4 actionQSG_Q65 actionQSG_X250_M3 actionQuick_Start_Guide_to_WSJT_X_2_7_and_QMAP | Other guides | Papers about WSJT-X itself | {N} | They are about another program
+actionFT8_DXpedition_Mode_User_Guide actionSuperFox_User_Guide actionQSG_FST4 actionQSG_Q65 actionQSG_X250_M3 actionQuick_Start_Guide_to_WSJT_X_2_7_and_QMAP | Other guides | Papers about that program itself | {N} | They are about another program
 
 # Waterfall window | widegraph.ui
 widePlot | Waterfall | What is on the band. A click sets your place | {B} | Main screen
@@ -392,8 +392,8 @@ QSYMonitorTextBrowser clearButton | QSY Monitor | Shows those codes | {L} | The 
 
 # Keys and more | no .ui file
 +keys | Keys | 35 keys, for people who like them | {B} | Settings, This program, Keys
-+udp | Network messages of WSJT-X | So that GridTracker, JTAlert and Log4OM understand this program | {B} | Settings, Other programs
-+languages | Other languages | WSJT-X is there in nine languages besides English | {B} | Settings, Look, and at the first start: English and Dutch. Dutch is not in WSJT-X, and its nine are not here
++udp | Network messages | So that GridTracker, JTAlert and Log4OM understand this program | {B} | Settings, Other programs
++languages | Other languages | The texts of the screens, in nine languages besides English | {B} | Settings, Look, and at the first start: English and Dutch. Dutch is not there, and those nine are not here
 +rigname | --rig-name | Two copies of the program at once, for two radios | {B} | Settings, This program, or start it with the same --rig-name. Both use one log
 """
 
@@ -428,7 +428,10 @@ def counts():
 def text():
     n, total = counts()
     out = [
-        "# Every option of WSJT-X, and what Armchair Copy does with it",
+        "# Which options are here, and which are not",
+        "",
+        "This is every option of WSJT-X 2.7.0, and what Armchair Copy does with it. *There* is always that program, and *here* is Armchair Copy. "
+        "Its version 3 has many more buttons and settings. Those are not in this list, and not counted.",
         "",
         f"**{n[B]} of the {total - n[N]} options are in.** Another {n[N]} have no meaning here.",
         "",
@@ -442,13 +445,13 @@ def text():
         "Nothing was tried yet with a real radio, with GridTracker, JTAlert or Log4OM, or with PSK Reporter itself.",
         "",
         "The modes FT8, FT4, JT65, JT9, JT4 and WSPR are here. FST4, FST4W, Q65 and MSK144 are not. To speak with others in them, a program needs long "
-        "tables of numbers that are only published inside WSJT-X, and its licence does not fit ours.",
+        "tables of numbers that are only published in the source there, and its licence does not fit ours.",
         "",
-        "One line is one option. Buttons that together choose one thing are one line. The list was made from the source of WSJT-X and its user guide, "
+        "One line is one option. Buttons that together choose one thing are one line. The list was made from the source there (of 4 February 2025) and the user guide, "
         "and `tools/options.py` checks that no button, field or menu item is forgotten.",
     ]
     for title, _, options in table():
-        out += ["", f"## {title}", "", "| In WSJT-X | What it does | State | Where, when or why |", "|---|---|---|---|"]
+        out += ["", f"## {title}", "", "| There | What it does | State | Here: where, when or why |", "|---|---|---|---|"]
         out += [f"| {o[1]} | {o[2]} | {o[3].capitalize()} | {o[4][0].upper() + o[4][1:]} |" for o in options]
     return "\n".join(out) + "\n"
 
@@ -459,7 +462,7 @@ TABLES = {"QTableView", "QListView"}
 
 
 def check_with(source):
-    """Every control in the windows of WSJT-X has to be in the table once."""
+    """Every control in the windows there has to be in the table once."""
     ours = Counter(w for _, _, all in table() for o in all for w in o[0].split() if not w.startswith("+"))
     theirs = Counter()
     files = [source / "Configuration.ui", *sorted((source / "widgets").glob("*.ui"))]

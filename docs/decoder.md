@@ -6,6 +6,9 @@ it better, and what did not.
 Some numbers come from the program itself, others from **a trial**: a separate program in which we tried ideas first. It says which.
 Everything was counted on recordings, and not on the air.
 
+We compare with **WSJT-X**, by the makers of FT8: version 3.0.2, or its 3.3 beta where that is said, always at the deepest setting. Below it is called the *reference program*.
+There are other FT8 programs, such as JTDX and MSHV. Those were not compared.
+
 ## How a message is read
 
 An FT8 message is a row of 79 tones, each one of eight pitches. 21 of them are always the same, so that a receiver can find the message.
@@ -19,13 +22,13 @@ An FT8 message is a row of 79 tones, each one of eight pitches. 21 of them are a
 
 ## How far under the noise
 
-![Half of the messages are read at: WSJT-X 3.3 beta -21.2 dB, our trial -21.3, our trial with the deep way -22.6. Calculated limit: -23.8 sent once, -26.8 twice, -28.5 three times](graph-strength.svg)
+![Half of the messages are read at: reference program (3.3 beta) -21.2 dB, our trial -21.3, our trial with the deep way -22.6. Calculated limit: -23.8 sent once, -26.8 twice, -28.5 three times](graph-strength.svg)
 
 **No receiver can read half of the messages of a steady signal below about -23.8 dB**, however clever it is. That is calculated from
 how FT8 is made, for one sending, and good to about 0.5 dB. The dB are the ones that FT8 programs show: the signal against the noise in 2500 Hz.
 One dB weaker is as if the other station sent with a fifth less power.
 
-- WSJT-X (3.3 beta, normal way, deepest setting) reads half of them at -21.2 dB, and our trial at -21.3. That is equal.
+- The reference program (3.3 beta, normal way) reads half of them at -21.2 dB, and our trial at -21.3. That is equal.
 - With the deep way our trial comes to **-22.6 dB**. This is the *deep decode* in the program, an experiment that is off until you turn it on.
 - **The last 1.2 dB is not reached.** Part of it is lost because each tone is cut into separate yes-or-no bits, which the error repair needs. We do not
   know how much of it can be won back.
@@ -35,15 +38,14 @@ On a real band a signal fades, and all of this is about 2 dB worse.
 
 ## What helped
 
-![Messages read in the same 38 busy periods: WSJT-X 3.0.2 normal 1093, its newer mode 1188, Armchair Copy 0.1.0 1234, 0.3 1302, 0.3 with the deep decode 1370](graph-messages.svg)
+![Messages read in the same 38 busy periods: reference program (3.0.2) normal 1093, its newer mode 1188, Armchair Copy 0.1.0 1234, 0.3 1302, 0.3 with the deep decode 1370](graph-messages.svg)
 
-*Newer mode* is a setting of WSJT-X that uses more of the processor. Its 3.3 beta read 1093 and 1181. There are other FT8 programs, such as JTDX and MSHV.
-Those were not compared.
+*Newer mode* is a setting of the reference program that uses more of the processor. Its 3.3 beta read 1093 and 1181.
 
 **The first decoder.** The first three are from the trial, which read 1480 messages in 54 recordings:
-- Listening for stations whose clock is 2.5 seconds or more off: 42 messages that WSJT-X does not look for.
+- Listening for stations whose clock is 2.5 seconds or more off: 42 messages that the reference program does not look for.
 - Several guesses of the exact time and pitch: 62 messages. Three ideas of how the signal fades: 33.
-- Judging a message by its evidence, and not by a list of rules: no wrong messages in sound played backwards. WSJT-X had 3 there, and its newer mode none.
+- Judging a message by its evidence, and not by a list of rules: no wrong messages in sound played backwards. The reference program had 3 there, and its newer mode none.
 - Some operators change their message while it is being sent. Reading those too, in the 38 periods above: 1215 became 1234.
 
 **A fairer eye for time and pitch** (in the program). A short loud crackle used to count as much as all the rest. Now each piece is weighed by how
@@ -75,16 +77,16 @@ In the program it takes 0.3 to 0.5 second extra on a fast PC. The likeliest plac
 
 ## Why messages are still missed
 
-![Why version 0.1.0 missed 110 messages that WSJT-X read: place not on the list 30, time and pitch wrong 28, error repair failed 19, hardly any trace 11, changed or partly heard 8, under another missed station 7, not tried again 4, cannot tell 3](graph-missed.svg)
+![110 messages that the reference program read and ours missed, before the better eye for the place: place not on the list 30, time and pitch wrong 28, error repair failed 19, hardly any trace 11, changed or partly heard 8, under another missed station 7, not tried again 4, cannot tell 3](graph-missed.svg)
 
-More than half were looked for in the wrong place. The fairer eye came out of this, and the deep decode tries more places.
-We did not count the causes again after that. "Hardly any trace" is not always a miss: in one of them, at +13 dB, WSJT-X showed a CQ from its memory while
+This was counted with version 0.2.0 and the deep decode off. More than half were looked for in the wrong place. The fairer eye came out of this, and the deep decode tries more places.
+We did not count the causes again after that. "Hardly any trace" is not always a miss: in one of them, at +13 dB, the reference program showed a CQ from its memory while
 the station was answering somebody.
 
-## Where WSJT-X is better, or we do not know
+## Where the reference program is better, or we do not know
 
-- **One very weak, steady signal in FT4:** WSJT-X read 82.8% and ours 78.2%, at -17 dB.
-- **Speed on many threads:** the newer mode of the 3.3 beta took 0.21 second for a busy period, and our version 0.1.0 0.31. It read 1181 messages, and ours 1234.
+- **One very weak, steady signal in FT4:** the reference program read 82.8% and ours 78.2%, at -17 dB.
+- **Speed on many threads:** the newer mode of the 3.3 beta took 0.21 second for a busy period, and ours 0.31, before the fairer eye. It read 1181 messages, and ours 1234.
   The two were not put side by side again since.
 - **During your own contact** both use what they know of it. Which one does that better was not compared.
 - **Wrong messages:** the deep decode gave 4 in 392 periods played backwards, where every message is wrong. The ordinary decode gave none. So look twice at a strange call sign with a small clock in front.
@@ -93,7 +95,7 @@ the station was answering somebody.
 
 - Nothing was ever sent on the air, and no radio of our own was connected. The program has listened once to live sound, from a web receiver. How well it read there was not counted.
 - The recordings are from a few places and bands, and the times are from one fast PC.
-- Many settings were chosen on the same recordings that we count here. That helps our numbers, and not those of WSJT-X. The 45 kept apart were not used for that.
+- Many settings were chosen on the same recordings that we count here. That helps our numbers, and not those of the reference program. The 45 kept apart were not used for that.
 - Of the extra messages, some could not be confirmed. A few of them may be wrong.
 
 [All tests, with more numbers](tested.md).

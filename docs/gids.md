@@ -83,7 +83,7 @@ Kies ze in het menu, onder **Contest of expeditie**. Een oranje naam bovenaan ze
 2. Klik op de expeditie als ze CQ roept, of typ haar roepnaam onder **Roep een station**. Je roept boven 1000 Hz.
 3. Als ze antwoordt, gaat je rapport uit op haar plek. Met haar RR73 staat de verbinding in je log.
 
-Na vijf keer roepen stopt het programma, en dan klik je opnieuw. **Zie je helemaal niets?** Veel expedities gebruiken SuperFox. Dat kan dit programma niet lezen; WSJT-X wel.
+Na vijf keer roepen stopt het programma, en dan klik je opnieuw. **Zie je helemaal niets?** Veel expedities gebruiken SuperFox. Dat kan dit programma niet lezen. Gebruik daarvoor een ander programma.
 
 **Fox** is om zelf die expeditie te zijn. Kies een andere frequentie dan de gewone, klik op **Begin met CQ**, en kies wie antwoord krijgt. Met meer antwoorden tegelijk is elk antwoord zwakker.
 
@@ -120,4 +120,4 @@ GridTracker, JTAlert en Log4OM kunnen meeluisteren. Zet dat aan in Instellingen,
 - **De klok loopt niet gelijk:** deze modes hebben een klok nodig die op een seconde na gelijk loopt. Laat Windows dat doen: Instellingen, Tijd en taal, Datum en tijd, Nu synchroniseren.
 - **Niemand antwoordt:** zoek een lege plek in de waterval en probeer het daar. Op PSK Reporter op internet zie je wie jou hoort.
 - **"Kijk naar de radio" bovenaan:** de radio zegt niet dat hij ontvangt, of antwoordt niet. Ga nu naar de radio, en zet hem met de hand op ontvangen of schakel hem uit.
-- **Je kunt iets niet vinden:** gebruik het zoekveld boven de instellingen. Dat kent ook de woorden van WSJT-X.
+- **Je kunt iets niet vinden:** gebruik het zoekveld boven de instellingen. Dat kent ook de Engelse woorden die je misschien van een ander programma kent, zoals "watchdog".

@@ -9,5 +9,5 @@ armchaircopy-log.adi
 /samples
 /recordings*
 armchaircopy*.lock
-# Recordings of the WSJT-X project: python tools/samples.py gets them.
+# Recordings that some tests need: python tools/samples.py gets them.
 /test-material/wsjtx-samples/*.wav
