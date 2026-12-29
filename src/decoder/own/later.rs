@@ -74,6 +74,49 @@ impl Deeper {
     }
 }
 
+/// An answer of [`in_turn`], and where it read a message.
+trait Read {
+    fn place(&self) -> Option<Place>;
+}
+
+impl<S> Read for (S, Option<Found>) {
+    fn place(&self) -> Option<Place> {
+        self.1.as_ref().map(|f| f.place)
+    }
+}
+
+/// Looks at all these places, with an answer for each that was looked at. A place next to one before it where a message was
+/// read is left alone: that is mostly the same station. It comes out as if one thread had done them one after the other, or
+/// it would depend on who is first where a station is taken out, and so what can be read under it.
+fn in_turn<T: Sync, R: Read + Send>(team: Team, items: &[T], stop: &(dyn Fn() -> bool + Sync), at: impl Fn(&T) -> Place + Sync, look: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next_to = |a: &Place, b: &Place| (a.hz - b.hz).abs() < 4.0 && (a.start - b.start).abs() < 20;
+    let read: Mutex<Vec<(usize, Place)>> = Mutex::new(vec![]);
+    let numbered: Vec<(usize, &T)> = items.iter().enumerate().collect();
+    let all = team.all(&numbered, stop, |(i, item)| {
+        let place = at(item);
+        if read.lock().unwrap().iter().any(|(r, p)| r < i && next_to(p, &place)) {
+            return Some((*i, None));
+        }
+        let answer = look(item);
+        if let Some(p) = answer.place() {
+            read.lock().unwrap().push((*i, p));
+        }
+        Some((*i, Some(answer)))
+    });
+    let (mut before, mut out): (Vec<Place>, _) = (vec![], vec![]);
+    for (i, answer) in all {
+        let place = at(&items[i]);
+        if before.iter().any(|p| next_to(p, &place)) {
+            continue;
+        }
+        // It was left alone for one that was itself next to another.
+        let Some(answer) = answer.or_else(|| (!stop()).then(|| look(&items[i]))) else { continue };
+        before.extend(answer.place());
+        out.push(answer);
+    }
+    out
+}
+
 impl LookAgain for Deeper {
     fn forget(&mut self) {
         (self.memory, self.left) = (Memory::default(), vec![]);
@@ -95,7 +138,7 @@ impl LookAgain for Deeper {
 
         // Always the first of these steps that has something to do. What it finds is taken out of the sound at once, and then it
         // begins again with the places that changed. So the likeliest messages come first, whenever it has to stop.
-        let mut spots: Vec<Mutex<Spot>> = vec![];
+        let mut spots: Vec<Spot> = vec![];
         // The places that were tried, and those of which all exact places were tried too. The same in the sums of periods.
         let mut tried: BTreeMap<(i32, u32), (Place, bool)> = BTreeMap::new();
         let mut tried_together: BTreeSet<(usize, i64, (i32, u32))> = BTreeSet::new();
@@ -103,28 +146,25 @@ impl LookAgain for Deeper {
         let (mut new_sound, mut together, mut recalled) = (true, !self.left.is_empty(), 0);
         let mut picture: Vec<f32> = vec![];
         while !stop() {
-            let step = spots.iter().map(|s| s.lock().unwrap().step).min().unwrap_or(STEPS);
+            let step = spots.iter().map(|s| s.step).min().unwrap_or(STEPS);
             let memory = &self.memory;
-            // What was read in this step. Its neighbours are only worth a look when it is out of the sound.
-            let read: Mutex<Vec<Place>> = Mutex::new(vec![]);
-            let is_read = |p: &Place| read.lock().unwrap().iter().any(|r| (r.hz - p.hz).abs() < 4.0 && (r.start - p.start).abs() < 20);
-            let keep = |f: Found| {
-                (!have.contains(&f.word)).then(|| {
-                    read.lock().unwrap().push(f.place);
-                    f
-                })
+            let unread = |f: &Found| !have.contains(&f.word);
+            let go_on = |s: &mut Spot| tools.go_on(&spectrum, s, memory, ask.special, spreads).filter(unread);
+            let begin = |spot: Option<Spot>| {
+                let Some(mut spot) = spot else { return (None, None) };
+                let found = go_on(&mut spot);
+                (Some(spot), found)
             };
-            let go_on = |s: &mut Spot| tools.go_on(&spectrum, s, memory, ask.special, spreads).and_then(keep);
             let mut new: Vec<Found> = vec![];
-            let mut add = |results: Vec<(Spot, Option<Found>)>, spots: &mut Vec<Mutex<Spot>>| {
+            let mut add = |results: Vec<(Option<Spot>, Option<Found>)>, spots: &mut Vec<Spot>| {
                 for (spot, f) in results {
                     match f {
                         Some(f) => new.push(f),
-                        None => spots.push(Mutex::new(spot)),
+                        None => spots.extend(spot),
                     }
                 }
                 // The clearest first.
-                spots.sort_by(|a, b| b.lock().unwrap().signal().total_cmp(&a.lock().unwrap().signal()));
+                spots.sort_by(|a, b| b.signal().total_cmp(&a.signal()));
             };
             let more_exact = step == STEPS && !together && tried.values().any(|t| !t.1);
             if new_sound || more_exact {
@@ -135,7 +175,7 @@ impl LookAgain for Deeper {
                     let is_new = |hz: f32| changed.at::<Ft8>(hz) >= HAS_CHANGED;
                     tried.retain(|_, (p, _)| !is_new(p.hz));
                     tried_together.retain(|(_, _, (_, hz))| !is_new(f32::from_bits(*hz)));
-                    spots.retain(|s| !is_new(s.lock().unwrap().rough.hz));
+                    spots.retain(|s| !is_new(s.rough.hz));
                     together = !self.left.is_empty();
                     picture = tools.level_picture(&spectrum);
                     let mut places = tools.finder.places_in(&picture, band.0, band.1, PLACES);
@@ -153,39 +193,32 @@ impl LookAgain for Deeper {
                     tried.values_mut().for_each(|t| t.1 = true);
                     (rest, EXACT..MORE_EXACT)
                 };
-                let look = |p: &Place| {
-                    if is_read(p) {
-                        return None;
-                    }
-                    let mut spot = tools.first_look(&spectrum, p, exacts.clone(), spreads)?;
-                    let found = go_on(&mut spot);
-                    Some((spot, found))
-                };
-                add(team.all(&places, stop, look), &mut spots);
+                let look = |p: &Place| begin(tools.first_look(&spectrum, p, exacts.clone(), spreads));
+                add(in_turn(team, &places, stop, |p| *p, look), &mut spots);
             } else if (recalled == 0 && step >= 2) || (recalled == 1 && step == STEPS && !together) {
                 recalled += 1;
-                new = team.all(&memory.expected(found.iter()), stop, |e| tools.recall(&spectrum, e, memory).and_then(keep));
+                new = team.all(&memory.expected(found.iter()), stop, |e| tools.recall(&spectrum, e, memory).filter(unread));
             } else if together && step >= 3 {
                 together = false;
                 let period = period.unwrap_or(0);
                 let mut jobs = tools.repeat_places(&picture, &self.left, period, band, PLACES_TOGETHER, team);
                 jobs.retain(|(set, p)| tried_together.insert((set.len(), period - set[0].period, key(p))));
                 let look = |(set, p): &(Vec<&Left>, Place)| {
-                    if is_read(p) {
-                        return None;
-                    }
                     let spectra: Vec<&[Complex32]> = std::iter::once(&spectrum[..]).chain(set.iter().map(|l| &l.spectrum[..])).collect();
-                    let mut spot = tools.first_look_together(&spectra, p, spreads)?;
-                    let found = go_on(&mut spot);
-                    Some((spot, found))
+                    begin(tools.first_look_together(&spectra, p, spreads))
                 };
-                add(team.all(&jobs, stop, look), &mut spots);
+                add(in_turn(team, &jobs, stop, |j| j.1, look), &mut spots);
             } else if step < STEPS {
-                let next: Vec<&Mutex<Spot>> = spots.iter().filter(|s| s.lock().unwrap().step == step).collect();
-                new = team.all(&next, stop, |s| {
-                    let mut s = s.lock().unwrap();
-                    if is_read(&s.exact[0]) { None } else { go_on(&mut s) }
-                });
+                let next: Vec<usize> = (0..spots.len()).filter(|i| spots[*i].step == step).collect();
+                let look = |i: &usize| {
+                    let mut spot = spots[*i].clone();
+                    let found = go_on(&mut spot);
+                    ((*i, spot), found)
+                };
+                for ((i, spot), f) in in_turn(team, &next, stop, |i| spots[*i].exact[0], look) {
+                    spots[i] = spot;
+                    new.extend(f);
+                }
             } else {
                 break;
             }
@@ -252,6 +285,7 @@ fn key(p: &Place) -> (i32, u32) {
 }
 
 /// A place with a signal that could not be read yet.
+#[derive(Clone)]
 pub struct Spot {
     rough: Place,
     exact: Vec<Place>,
@@ -337,5 +371,38 @@ impl Tools<Ft8> {
             _ if *together => None,
             _ => self.read(spectrum, rough, memory, in_contest, SURE_ENOUGH).ok(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    impl Read for (usize, Place) {
+        fn place(&self) -> Option<Place> {
+            (!self.0.is_multiple_of(7)).then_some(self.1)
+        }
+    }
+
+    #[test]
+    fn it_does_not_matter_who_is_first() {
+        // Each place is next to the one after it, and not to the one after that.
+        let places: Vec<usize> = (0..60).collect();
+        let at = |i: &usize| Place { start: 0, hz: 500.0 + 2.5 * *i as f32 };
+        let with = |threads: usize, slow: usize| -> Vec<usize> {
+            let look = |i: &usize| {
+                std::thread::sleep(Duration::from_micros(if threads > 1 { (i * slow % 11 * 300) as u64 } else { 0 }));
+                (*i, at(i))
+            };
+            in_turn(Team { threads, calm: false }, &places, &|| false, at, look).iter().map(|r| r.0).collect()
+        };
+        let alone = with(1, 0);
+        // At 0 and 7 nothing is read, so the ones after those are looked at as well.
+        assert_eq!(alone[..9], [0, 1, 3, 5, 7, 8, 10, 12, 14]);
+        for slow in 1..30 {
+            assert_eq!(with(8, slow), alone, "{slow}");
+        }
+        assert!(in_turn(Team { threads: 8, calm: false }, &places, &|| true, at, |i| (*i, at(i))).is_empty());
     }
 }

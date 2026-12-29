@@ -122,7 +122,7 @@ struct Team {
 }
 
 impl Team {
-    /// Does this for all items. As soon as `stop` says so it does not start with new ones.
+    /// Does this for all items, and gives the answers in their order. As soon as `stop` says so it does not start with new ones.
     fn all<T: Sync, R: Send>(self, items: &[T], stop: impl Fn() -> bool + Sync, f: impl Fn(&T) -> Option<R> + Sync) -> Vec<R> {
         let next = AtomicUsize::new(0);
         let out = Mutex::new(vec![]);
@@ -132,17 +132,19 @@ impl Team {
                     if self.calm {
                         calm_down();
                     }
-                    while !stop()
-                        && let Some(item) = items.get(next.fetch_add(1, Relaxed))
-                    {
+                    while !stop() {
+                        let i = next.fetch_add(1, Relaxed);
+                        let Some(item) = items.get(i) else { break };
                         if let Some(r) = f(item) {
-                            out.lock().unwrap().push(r);
+                            out.lock().unwrap().push((i, r));
                         }
                     }
                 });
             }
         });
-        out.into_inner().unwrap()
+        let mut out = out.into_inner().unwrap();
+        out.sort_by_key(|(i, _)| *i);
+        out.into_iter().map(|(_, r)| r).collect()
     }
 }
 

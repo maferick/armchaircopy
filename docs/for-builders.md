@@ -36,8 +36,7 @@ through the whole message, and adds up periods of a station that repeats itself.
 the ordinary messages stay the same. It tries 1200 places in the band, the likeliest first, in rounds until nothing new is found, and
 looks again where it took a station out. It stops after 8 seconds or when the next period has to be decoded (`LOOKS_FOR` in
 `src/engine.rs`). Its messages need a score of 10, the others 6. `--deeper` after the `decode` example shows them, and `--limit=0.5`
-stops it after half a second. In up to three messages of a set the score can differ from run to run, because the threads do not
-always finish in the same order.
+stops it after half a second. With the same recordings and no limit, every run gives the same, on any number of threads (`in_turn` in `later.rs`).
 Another decoder can take its place: provide `LookAgain` in `src/decoder/mod.rs` and name it in `best_again`. It gets the sound, the
 ordinary messages and a question that says when to stop, and hands over messages as soon as it has them. What it handed over stays when it
 is stopped. The path of the phase is worked out with a few shapes in place of a table of 79 by 79 numbers, which is some three times as

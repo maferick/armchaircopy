@@ -429,6 +429,7 @@ fn opinion(repair: &Repair, bits: &Sure) -> Sure {
 
 /// One way to follow the phase at one place, and how far that came. With several periods that say the same, each has a
 /// path of its own, and they share what is known about the message.
+#[derive(Clone)]
 pub struct Look {
     spread: usize,
     periods: Vec<Followed>,
@@ -442,6 +443,7 @@ pub struct Look {
     open: Vec<Sure>,
 }
 
+#[derive(Clone)]
 struct Followed {
     cells: Cells,
     hints: Hints,
