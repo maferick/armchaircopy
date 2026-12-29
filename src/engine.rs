@@ -14,6 +14,7 @@ use anyhow::{Context, Result};
 use crate::clock::{TIME_SERVER, ask_server, search};
 use crate::config::{Config, Keep, SendTo, SourceKind, Telling, Texts};
 use crate::contact::Heard;
+use crate::contest::Activity;
 use crate::country::{self, Countries};
 use crate::decoder::{Ask, Decoder, Depth, RATE, best};
 use crate::log::Log;
@@ -698,12 +699,12 @@ impl Engine {
         }
     }
 
-    fn ask(&self, mode: Mode, depth: Depth) -> Ask {
+    fn ask(&self, when: Option<Ms>, mode: Mode, depth: Depth) -> Ask {
         // One after the other: the window holds the station while it asks for the settings.
         let c = self.config();
         let them = self.lock().sequence.with().map(|w| w.call.clone());
         let usual = Ask::default();
-        Ask { mode, depth, to_hz: usual.to_hz.max(c.fall.to_hz), me: c.call.clone(), them, ..usual }
+        Ask { mode, depth, to_hz: usual.to_hz.max(c.fall.to_hz), me: c.call.clone(), them, when, special: c.rules.activity != Activity::Normal, ..usual }
     }
 
     fn decode(self: Arc<Self>, jobs: Receiver<Job>) {
@@ -716,7 +717,7 @@ impl Engine {
             match job {
                 Job::Decode { turn, period, mode, sound } if self.is_now(turn) => {
                     let depth = self.config.lock().unwrap().depth;
-                    let heard: Vec<Heard> = decoder.decode(&sound, &self.ask(mode, depth)).into_iter().map(Heard::new).collect();
+                    let heard: Vec<Heard> = decoder.decode(&sound, &self.ask(Some(period), mode, depth)).into_iter().map(Heard::new).collect();
                     let loudest = sound.iter().fold(0f32, |m, s| m.max(s.abs()));
                     let sound_but_nothing = heard.is_empty() && 20.0 * loudest.max(1e-6).log10() > SILENT_DB;
                     let mut s = self.lock();
@@ -749,7 +750,7 @@ impl Engine {
                     let (text, period) = match last {
                         None => ("There is no period to decode again yet.".to_string(), None),
                         Some((period, mode, sound)) => {
-                            let heard: Vec<Heard> = decoder.decode(&sound, &self.ask(mode, Depth::Deep)).into_iter().map(Heard::new).collect();
+                            let heard: Vec<Heard> = decoder.decode(&sound, &self.ask(Some(period), mode, Depth::Deep)).into_iter().map(Heard::new).collect();
                             let n = self.lock().heard_again(period, heard);
                             (format!("Decoded once more: {n} new."), Some(period))
                         }
@@ -759,7 +760,7 @@ impl Engine {
                 }
                 Job::Search { turn, recorder } if self.is_now(turn) => {
                     let mode = self.config.lock().unwrap().mode;
-                    let found = search(&recorder, decoder.as_mut(), &self.ask(mode, Depth::Normal));
+                    let found = search(&recorder, decoder.as_mut(), &self.ask(None, mode, Depth::Normal));
                     self.lock().clock.search_says(found);
                 }
                 _ => {}

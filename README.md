@@ -30,7 +30,7 @@ unzip [Hamlib](https://github.com/Hamlib/Hamlib/releases) next to the program. [
 
 ## Coming from WSJT-X?
 
-**217 of the 248 options that matter for FT8 and FT4 are in.** [The whole list](OPTIONS.md) says where each one is. The
+**219 of the 248 options that matter for FT8 and FT4 are in.** [The whole list](OPTIONS.md) says where each one is. The
 daily ones are on the main screen; the others are in Settings, with a field that also knows the words of WSJT-X, such as
 "watchdog". Nearly all its keys work here too.
 
@@ -43,8 +43,8 @@ daily ones are on the main screen; the others are in Settings, with a field that
 [calling an expedition](screenshots/expedition-call.png) (Hound) and [being one](screenshots/expedition-be.png) (Fox).
 **But not SuperFox**, which many expeditions use now: you would see nothing of them. Keep WSJT-X for those.
 
-**Not in yet:** reading weak answers by guessing along (AP). **No other modes:** JT65, JT9, JT4, Q65, MSK144, FST4, WSPR and Echo each need a decoder of their own.
-For those you still need WSJT-X.
+**No other modes:** JT65, JT9, JT4, Q65, MSK144, FST4, WSPR and Echo each need a decoder of their own.
+For those you still need WSJT-X too.
 
 ## What we do differently, and why
 
@@ -68,6 +68,7 @@ Only ideas so far: a sound when somebody calls you, larger steps for the waterfa
 | **Proven inside one PC**, with ShackPatch's own code (0.6.2) on the other side | Joining with a code, encryption, and a recording that comes in as a line: every message that the decoder finds in the file. Our own message comes out at ShackPatch's transmitter: silent while that is safe, readable when armed, silent at once when stopped. In that test the recording and the output are pretend sound devices. |
 | **Proven with Hamlib's pretend radio** | Setting and following the frequency, transmitting only during a message, and moving the radio for a clean signal (split). If the program crashes, a guard makes the radio receive again (within 0.05 s in the test). Nothing transmits longer than 13.5 s. |
 | **Proven with pretend programs** on the same PC | The network messages of WSJT-X, written from its description. A click in another program picks a station and leaves sending off. Reports for PSK Reporter: none from a recording, none of sound from before a change of band, and none before you turn it on. |
+| **Measured with recordings** | FT8 has a decoder of its own. In 38 periods of a busy band, one after the other, it finds 1215 messages. ft8_lib, which this program used before and still uses for FT4, finds 731. In our own trial WSJT-X 3.0.2 found 1093, and 1181 in its newer way of decoding. Never with a radio, or on a slow PC. |
 | **Proven between copies of this program** | Whole contacts in each kind of contest, and an expedition with three callers until everybody is in every log. The messages come back from sound as they went in, also five at once. Never against WSJT-X itself. |
 | **Not tried** | The real GridTracker, JTAlert, Log4OM and PSK Reporter. The window on a real screen; keys, clicks and typing were only tried without one. The windows of Windows for opening and saving files. Starting a second copy with its button. Two PCs with a network between them. Any real sound device, radio, serial port or interface. |
 

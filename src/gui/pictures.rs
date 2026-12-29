@@ -111,7 +111,12 @@ impl Studio {
             let tones = sound_of(Mode::Ft8, text, *hz as f64, RATE).expect("a text that can be sent");
             sound[first..].iter_mut().zip(tones).for_each(|(s, t)| *s += t * volume);
         }
-        let ask = Ask { mode: Mode::Ft8, depth: Depth::Deep, from_hz: 100.0, to_hz: 3000.0, me: "PA0BWL".into(), them: None };
+        let ask = {
+            let s = self.window.engine.lock();
+            let special = s.set.rules.activity != Activity::Normal;
+            let them = s.sequence.with().map(|w| w.call.clone());
+            Ask { depth: Depth::Deep, to_hz: 3000.0, me: "PA0BWL".into(), them, special, ..Ask::default() }
+        };
         let heard: Vec<Heard> = self.decoder.decode(&sound, &ask).into_iter().map(Heard::new).collect();
         let mut s = self.window.engine.lock();
         for (i, piece) in sound.chunks(1200).enumerate() {

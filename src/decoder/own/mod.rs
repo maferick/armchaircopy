@@ -1,0 +1,413 @@
+//! Our own decoder. It works in rounds: find places where there could be a message, try to read each of them,
+//! take what was read out of the sound, and look again at what was hidden underneath.
+//!
+//! The method was learned from the papers about FT8 and from reading other decoders. The code is our own.
+
+mod find;
+mod listen;
+mod memory;
+mod repair;
+mod signal;
+mod tables;
+mod texts;
+
+use std::collections::BTreeSet;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::time::{Duration, Instant};
+
+use rustfft::num_complex::Complex32;
+
+use super::{Ask, Decode, Decoder, Depth, Ft8Lib, STARTS_AT};
+use crate::mode::Mode;
+use crate::packing::calls_in;
+use find::Finder;
+use listen::{Bessel, FADINGS, Heard, Noise};
+use memory::{Earlier, Memory};
+use repair::{Repair, Sure, Word, search, suppose_first_call};
+use signal::{CUT_RATE, Place, Received, Tones, Transforms, noise_near, seconds_of, symbols, tones_of};
+use texts::{CQ, Message};
+
+/// Places to try in one round.
+const PLACES: usize = 500;
+/// More threads than this hardly make it faster.
+const MOST_THREADS: usize = 8;
+/// Exact times and frequencies to try at one place.
+const EXACT: usize = 4;
+/// Of the 21 sync tones, at least this many have to be the strongest at their moment.
+const LEAST_RIGHT: usize = 6;
+/// The thorough way of repairing costs most of the time, so it is only for places that look like a message: this
+/// many right sync tones, and this many bits of information. Trying it everywhere finds nothing more.
+const THOROUGH_RIGHT: usize = 7;
+const THOROUGH_INFORMATION: f32 = 35.0;
+/// The same for supposing who the message is for.
+const SUPPOSE_RIGHT: usize = 8;
+/// Trying again where nothing could be read is of use when this part of the sound there has changed, or when a
+/// call sign that was not known before fits this well.
+const HAS_CHANGED: f32 = 0.01;
+const FITS: f32 = 0.45;
+/// A message counts when the evidence for it is this much more than how unlikely it is, as a natural
+/// logarithm. With what is known from earlier it takes more, because so many messages are compared.
+const SURE_ENOUGH: f32 = 6.0;
+const SURE_ENOUGH_FROM_MEMORY: f32 = 10.0;
+/// So much better than the next best guess.
+const CLEARLY_BETTER: f32 = 3.0;
+
+/// A message that was read, with everything needed to take it out of the sound.
+pub struct Found {
+    text: String,
+    to: u32,
+    from: u32,
+    special: bool,
+    word: Word,
+    tones: Tones,
+    place: Place,
+    snr: f32,
+    quality: f32,
+}
+
+/// What does not change while decoding.
+struct Tools {
+    transforms: Transforms,
+    finder: Finder,
+    bessel: Bessel,
+    repair: Repair,
+}
+
+pub struct Own {
+    tools: Tools,
+    memory: Memory,
+    threads: usize,
+    /// For FT4.
+    other: Ft8Lib,
+    patient: bool,
+}
+
+/// How far to go: the number of rounds, and how long it may take while an answer is waiting for it.
+fn effort(depth: Depth) -> (usize, Duration) {
+    match depth {
+        Depth::Fast => (1, Duration::from_millis(300)),
+        Depth::Normal => (3, Duration::from_millis(500)),
+        Depth::Deep => (5, Duration::from_millis(700)),
+    }
+}
+
+impl Own {
+    pub fn new() -> Own {
+        let tools = Tools { transforms: Transforms::new(), finder: Finder::new(), bessel: Bessel::new(), repair: Repair::new() };
+        // One is left for the rest of the program.
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get() - 1).clamp(1, MOST_THREADS);
+        Own { tools, memory: Memory::default(), threads, other: Ft8Lib::new(), patient: false }
+    }
+
+    /// One that takes all the time it needs, to compare recordings.
+    pub fn patient() -> Own {
+        Own { patient: true, ..Own::new() }
+    }
+}
+
+impl Default for Own {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Does this for all items, on several threads. After `until` it does not start with new ones.
+fn all<T: Sync, R: Send>(items: &[T], threads: usize, until: Option<Instant>, f: impl Fn(&T) -> Option<R> + Sync) -> Vec<R> {
+    let next = AtomicUsize::new(0);
+    let out = Mutex::new(vec![]);
+    std::thread::scope(|s| {
+        for _ in 0..threads.min(items.len()) {
+            s.spawn(|| {
+                while until.is_none_or(|u| Instant::now() < u)
+                    && let Some(item) = items.get(next.fetch_add(1, Relaxed))
+                {
+                    if let Some(r) = f(item) {
+                        out.lock().unwrap().push(r);
+                    }
+                }
+            });
+        }
+    });
+    out.into_inner().unwrap()
+}
+
+/// How many bits of information there are in what was heard, if every bit is as sure as it says.
+fn information(sure: &Sure) -> f32 {
+    let doubt = |p: f32| if p > 1e-6 { -p * p.log2() } else { 0.0 };
+    sure.iter().map(|s| 1.0 / (1.0 + s.abs().exp())).map(|p| 1.0 - doubt(p) - doubt(1.0 - p)).sum()
+}
+
+/// How well a call sign fits what was heard, bit by bit.
+fn fit(heard: &[f32], call: u32) -> f32 {
+    heard.iter().enumerate().map(|(b, s)| if call >> (27 - b) & 1 == 1 { *s } else { -s }).sum()
+}
+
+/// A place where nothing could be read. Trying again is only of use when something has changed.
+struct Hopeless {
+    place: Place,
+    /// What the two call signs sounded like, in each attempt.
+    calls: Vec<[f32; 57]>,
+}
+
+impl Hopeless {
+    fn could_be(&self, call: u32) -> bool {
+        let fits = |heard: &[f32]| fit(heard, call) > FITS * heard.iter().map(|h| h.abs()).sum::<f32>();
+        self.calls.iter().any(|c| fits(&c[..28]) || fits(&c[29..]))
+    }
+}
+
+/// How much the sound has changed, for each piece of 100 steps of the spectrum: 6.25 Hz.
+struct Changed(Vec<(f32, f32)>);
+
+impl Changed {
+    fn between(before: &[Complex32], now: &[Complex32]) -> Changed {
+        let piece = |(a, b): (&[Complex32], &[Complex32])| {
+            (a.iter().zip(b).map(|(a, b)| (a - b).norm_sqr()).sum(), b.iter().map(|b| b.norm_sqr()).sum())
+        };
+        Changed(before.chunks(100).zip(now.chunks(100)).map(piece).collect())
+    }
+
+    /// The part of the sound that has changed for a message with this lowest tone.
+    fn at(&self, hz: f32) -> f32 {
+        let first = (hz / 6.25) as usize;
+        let near = &self.0[first.saturating_sub(1)..(first + 9).min(self.0.len())];
+        let (changed, all) = near.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0, s.1 + p.1));
+        changed / all
+    }
+}
+
+/// How unlikely a message is before anything was heard, as a natural logarithm. Known call signs are likely.
+/// In a contest its messages are as likely as normal ones: it only counts whether the call signs are known.
+fn cost(m: &Message, memory: &Memory, in_contest: bool) -> f32 {
+    if m.from == 0 && m.special && in_contest {
+        let call = |c: &str| match texts::number_of(c) {
+            Some(n) if memory.is_known(n) => 5.0,
+            None if c.starts_with('<') && c != "<...>" => 9.0,
+            _ => 19.0,
+        };
+        return 6.0 + calls_in(&m.text).map(call).sum::<f32>();
+    }
+    if m.from == 0 {
+        return if m.odd { 50.0 } else { 34.0 };
+    }
+    let call = |n: u32| match n {
+        n if memory.is_known(n) => 5.0,
+        n if n < texts::FIRST_SHORT => 2.0,
+        _ => 19.0,
+    };
+    call(m.to) + call(m.from) + 4.0 + if m.odd && !(m.special && in_contest) { 14.0 } else { 0.0 }
+}
+
+impl Tools {
+    /// Tries to read a message at this place.
+    fn read(&self, spectrum: &[Complex32], place: &Place, memory: &Memory, in_contest: bool) -> Result<Found, Hopeless> {
+        let cut = self.transforms.cut(spectrum, place.hz, false);
+        let mut hopeless = Hopeless { place: *place, calls: vec![] };
+        for (start, off) in self.finder.exactly(&cut, place.start, EXACT) {
+            let symbols = symbols(&cut, start, off);
+            let Some(noise) = Noise::new(&symbols).filter(|n| n.right >= LEAST_RIGHT) else { continue };
+            for fading in FADINGS {
+                let heard = Heard::new(&symbols, &noise, fading);
+                if let Some((word, m, quality)) = self.message(&heard, memory, in_contest, &mut hopeless.calls) {
+                    let place = Place { start, hz: place.hz + off };
+                    return Ok(Found::new(word, m, quality, place));
+                }
+            }
+        }
+        Err(hopeless)
+    }
+
+    fn message(&self, heard: &Heard, memory: &Memory, in_contest: bool, seen: &mut Vec<[f32; 57]>) -> Option<(Word, Message, f32)> {
+        let believe = |word: Word, extra: f32| {
+            let m = texts::read(word.0, &memory.calls)?;
+            let quality = heard.evidence(&tones_of(&word), &self.bessel) - cost(&m, memory, in_contest) - extra;
+            (quality >= SURE_ENOUGH).then_some((word, m, quality))
+        };
+        let mut heard_as: Vec<(Sure, Sure)> = vec![];
+        for n in 1..=3 {
+            let sure = heard.bits(n, &self.bessel);
+            let (word, first) = self.repair.talk(&sure, 30);
+            if let Some(m) = word.and_then(|w| believe(w, 0.0)) {
+                return Some(m);
+            }
+            heard_as.push((sure, first));
+            if n == 1 && (heard.right < THOROUGH_RIGHT || information(&sure) < THOROUGH_INFORMATION) {
+                return None;
+            }
+        }
+        for (sure, first) in &heard_as {
+            for s in [sure, first] {
+                if let Some(m) = search(s, false).and_then(|w| believe(w, 0.0)) {
+                    return Some(m);
+                }
+            }
+        }
+        // Suppose that it starts with CQ or with a call sign that was heard before.
+        let calls: [f32; 57] = std::array::from_fn(|b| heard_as[2].0[b].clamp(-4.0, 4.0));
+        seen.push(calls);
+        let fits = |call: u32| fit(&calls[..28], call);
+        let mut calls: Vec<(f32, u32)> = memory.known().map(|c| (fits(c), c)).chain([(fits(CQ) + 6.0, CQ)]).collect();
+        calls.sort_by(|a, b| b.0.total_cmp(&a.0));
+        if heard.right < SUPPOSE_RIGHT {
+            return None;
+        }
+        for (_, call) in calls.into_iter().take(3) {
+            for (sure, _) in [&heard_as[0], &heard_as[2]] {
+                if let Some(m) = search(&suppose_first_call(sure, call), true).and_then(|w| believe(w, 1.0)) {
+                    return Some(m);
+                }
+            }
+        }
+        None
+    }
+
+    /// Compares everything that a station from earlier may say now with what is heard at its place.
+    fn recall(&self, spectrum: &[Complex32], e: &Earlier, memory: &Memory) -> Option<Found> {
+        let guesses = memory.guesses(e);
+        let mut best = vec![f32::MIN; guesses.len()];
+        let mut top: Option<(f32, usize, Place)> = None;
+        let cut = self.transforms.cut(spectrum, e.place.hz, false);
+        for (start, off) in self.finder.exactly(&cut, e.place.start, 3).into_iter().filter(|(_, off)| off.abs() <= 3.2) {
+            let symbols = symbols(&cut, start, off);
+            let noise = Noise::new(&symbols)?;
+            for fading in &FADINGS[..2] {
+                let heard = Heard::new(&symbols, &noise, *fading);
+                for n in 1..=3 {
+                    let scores = heard.scores(n, &self.bessel);
+                    guesses.each(|i, groups, cost| {
+                        let score = scores.iter().map(|s| s.of(groups)).sum::<f32>() - cost;
+                        best[i] = best[i].max(score);
+                        if top.as_ref().is_none_or(|t| score > t.0) {
+                            top = Some((score, i, Place { start, hz: e.place.hz + off }));
+                        }
+                    });
+                }
+            }
+        }
+        let (quality, i, place) = top?;
+        let second = best.iter().enumerate().filter(|(j, _)| *j != i).fold(f32::MIN, |m, (_, b)| m.max(*b));
+        if quality < SURE_ENOUGH_FROM_MEMORY || quality - second < CLEARLY_BETTER {
+            return None;
+        }
+        let word = guesses.word(i);
+        Some(Found::new(word, texts::read(word.0, &memory.calls)?, quality, place))
+    }
+}
+
+impl Found {
+    fn new(word: Word, m: Message, quality: f32, place: Place) -> Found {
+        let tones = tones_of(&word);
+        Found { text: m.text, to: m.to, from: m.from, special: m.special, word, tones, place, snr: 0.0, quality }
+    }
+}
+
+impl Own {
+    /// Finds everything in the sound of one period. After `until` it only finishes what it is doing.
+    fn rounds(&mut self, sound: &[f32], ask: &Ask, until: Option<Instant>) -> Vec<Found> {
+        let mut spectrum = self.tools.transforms.spectrum(sound);
+        let mut found: Vec<Found> = vec![];
+        let mut taken: Vec<Received> = vec![];
+        let mut have: BTreeSet<Word> = BTreeSet::new();
+        let mut hopeless: Vec<Hopeless> = vec![];
+        // What has changed since the places in there were tried: the call signs and the sound.
+        let mut learned: Vec<u32> = vec![];
+        let mut changed = Changed(vec![]);
+        let rounds = effort(ask.depth).0;
+        for round in 0..rounds {
+            let rest;
+            let sound = if round == 0 {
+                sound
+            } else {
+                rest = self.tools.transforms.sound(&spectrum);
+                &rest
+            };
+            let mut places = self.tools.finder.places(sound, ask.from_hz, ask.to_hz, PLACES);
+            hopeless.retain(|h| changed.at(h.place.hz) < HAS_CHANGED && !learned.iter().any(|call| h.could_be(*call)));
+            learned.clear();
+            places.retain(|p| !hopeless.iter().any(|h| h.place.hz == p.hz && h.place.start == p.start));
+            let (tools, memory) = (&self.tools, &self.memory);
+            let mut new = vec![];
+            for r in all(&places, self.threads, until, |p| Some(tools.read(&spectrum, p, memory, ask.special))) {
+                match r {
+                    Ok(f) => new.push(f),
+                    Err(h) => hopeless.push(h),
+                }
+            }
+            new.retain(|f| !have.contains(&f.word));
+            if new.is_empty() || round + 1 == rounds {
+                let expected = memory.expected(found.iter().chain(&new));
+                new.extend(all(&expected, self.threads, until, |e| tools.recall(&spectrum, e, memory)));
+            }
+            new.sort_by(|a, b| b.quality.total_cmp(&a.quality));
+            let before = (found.len(), spectrum.clone());
+            for mut f in new {
+                if !have.insert(f.word) {
+                    continue;
+                }
+                learned.extend(self.memory.learn(&f));
+                let received = self.tools.transforms.received(&spectrum, &f.tones, &mut f.place, true);
+                received.take_out(&mut spectrum);
+                taken.push(received);
+                found.push(f);
+            }
+            if found.len() == before.0 || until.is_some_and(|u| Instant::now() >= u) {
+                break;
+            }
+            // Now that the others are gone, each can be taken out more exactly.
+            for (f, r) in found.iter_mut().zip(&mut taken) {
+                r.put_back(&mut spectrum);
+                *r = self.tools.transforms.received(&spectrum, &f.tones, &mut f.place, false);
+                r.take_out(&mut spectrum);
+            }
+            changed = Changed::between(&before.1, &spectrum);
+        }
+        // Only noise is left now. Each signal is measured against that, alone.
+        let seconds = seconds_of(sound);
+        for (f, r) in found.iter_mut().zip(&taken) {
+            let noise = noise_near(&spectrum, f.place.hz, seconds);
+            r.put_back(&mut spectrum);
+            f.snr = self.tools.transforms.strength(&spectrum, &f.tones, &f.place, noise);
+            r.take_out(&mut spectrum);
+        }
+        found
+    }
+}
+
+impl Decoder for Own {
+    fn modes(&self) -> &[Mode] {
+        &Mode::ALL
+    }
+
+    fn decode(&mut self, sound: &[f32], ask: &Ask) -> Vec<Decode> {
+        assert_eq!(sound.len(), ask.mode.samples());
+        if ask.mode != Mode::Ft8 {
+            return self.other.decode(sound, ask);
+        }
+        let start = Instant::now();
+        let sound: Vec<f32> = sound.iter().map(|s| s * 32768.0).collect();
+        let period = ask.when.map(|w| w.div_euclid(ask.mode.period_ms()));
+        // Sound from another time has nothing to do with what was heard before, and is not to be remembered.
+        let kept = period.is_none().then(|| std::mem::take(&mut self.memory));
+        // Nobody waits for that, nor for a second look at the same period.
+        let in_a_hurry = !self.patient && period.is_some() && period != self.memory.period();
+        self.memory.start(period.unwrap_or(0));
+        [Some(&ask.me), ask.them.as_ref()].into_iter().flatten().for_each(|call| self.memory.expect(call));
+        self.memory.calls.ours = [Some(&ask.me), ask.them.as_ref()].into_iter().flatten().filter(|c| !c.is_empty()).cloned().collect();
+        let mut found = self.rounds(&sound, ask, in_a_hurry.then(|| start + effort(ask.depth).1));
+        // A call sign that travels as a number may have come whole in another message of this period.
+        for f in found.iter_mut().filter(|f| f.text.contains("<...>")) {
+            if let Some(m) = texts::read(f.word.0, &self.memory.calls) {
+                f.text = m.text;
+            }
+        }
+        self.memory.remember(&found);
+        if let Some(memory) = kept {
+            self.memory = memory;
+        }
+        let decode = |f: Found| Decode { text: f.text, dt: f.place.start as f32 / CUT_RATE - STARTS_AT, hz: f.place.hz, snr: f.snr };
+        let mut out: Vec<Decode> = found.into_iter().map(decode).collect();
+        out.sort_by(|a, b| a.hz.total_cmp(&b.hz));
+        out
+    }
+}

@@ -1269,7 +1269,7 @@ fn about(w: &mut Window, ui: &mut Ui, _: &Station, _: &mut Config) {
         w.view = View::Guide;
     }
     muted(ui, "\"Armchair copy\" is what hams say of a signal so clear that you can lean back in your chair and listen.");
-    muted(ui, format!("Messages are decoded by {}.", armchaircopy::decoder::best().name()));
+    muted(ui, "FT8 is decoded by its own decoder, and FT4 by ft8_lib.");
     muted(ui, "The list of countries is by Jim Reisert, AD1C (country-files.com).");
 }
 

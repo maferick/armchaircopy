@@ -13,7 +13,7 @@
 //! Written from the description in QEX, "The FT4 and FT8 Communication Protocols". The order of the sections and
 //! the states is a part of the protocol.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// The 77 bits, from the highest bit of the first byte on.
 pub type Payload = [u8; 10];
@@ -24,7 +24,7 @@ const MAX_CALLS: usize = 20_000;
 /// Call signs that were heard. Some messages carry only a number that stands for one, of 22 bits or fewer.
 #[derive(Default)]
 pub struct Calls {
-    heard: HashMap<u32, String>,
+    heard: BTreeMap<u32, String>,
     /// This station and the one it is in contact with. On a busy band many call signs share a short number, and
     /// then it is one of these.
     pub ours: Vec<String>,
@@ -44,9 +44,28 @@ impl Calls {
         if let Some(call) = self.ours.iter().find(|c| fits(number_of(c))) {
             return Some(call);
         }
-        let mut fitting = self.heard.iter().filter(|(n, _)| fits(**n));
+        let shift = 22 - bits;
+        let mut fitting = self.heard.range(number << shift..(number + 1) << shift);
         fitting.next().filter(|_| fitting.next().is_none()).map(|(_, call)| call.as_str())
     }
+
+    /// The same, as it stands in a message.
+    pub fn show(&self, number: u32, bits: u32) -> String {
+        format!("<{}>", self.find(number, bits).unwrap_or("..."))
+    }
+
+    /// Learns the call signs that travel whole in the text of a contest or an expedition.
+    pub fn learn_from(&mut self, text: &str) {
+        calls_in(text).filter(|w| !w.starts_with('<')).for_each(|c| self.learn(c));
+    }
+}
+
+/// The call signs in the text of a contest or an expedition. Those between < and > travel as a number.
+pub fn calls_in(text: &str) -> impl Iterator<Item = &str> {
+    let text = text.strip_prefix("TU; ").unwrap_or(text);
+    // What a contest is about comes after the first two words, and those of an expedition stand around RR73.
+    let two = if text.contains(" RR73; ") { [0, 2, 3] } else { [0, 1, 1] };
+    text.split(' ').enumerate().filter(move |(i, _)| two.contains(i)).map(|(_, w)| w)
 }
 
 /// The sections of Field Day, from number 1.
@@ -162,20 +181,12 @@ fn whole_text(mut n: u32) -> Option<String> {
     })
 }
 
-fn bracketed(call: Option<&str>) -> String {
-    format!("<{}>", call.unwrap_or("..."))
-}
-
 /// None for what cannot be a call sign here, such as CQ.
-fn unpack_call(n: u32, calls: &mut Calls) -> Option<String> {
+fn unpack_call(n: u32, calls: &Calls) -> Option<String> {
     let n = n.checked_sub(TOKENS)?;
     match n.checked_sub(NUMBERS) {
-        None => Some(bracketed(calls.find(n, 22))),
-        Some(n) => {
-            let call = whole_text(n).filter(|c| crate::message::is_call(c))?;
-            calls.learn(&call);
-            Some(call)
-        }
+        None => Some(calls.show(n, 22)),
+        Some(n) => whole_text(n).filter(|c| crate::message::is_call(c)),
     }
 }
 
@@ -273,7 +284,7 @@ pub fn pack(text: &str) -> Option<Payload> {
 
 /// The text of a message of one of these kinds. None: it is of another kind, or it makes no sense. Keeps the call
 /// signs that it finds.
-pub fn unpack(p: &Payload, calls: &mut Calls) -> Option<String> {
+pub fn unpack(p: &Payload, calls: &Calls) -> Option<String> {
     let kind = p[9] >> 3 & 7;
     let sub = (p[8] & 1) << 2 | p[9] >> 6;
     let mut r = Reader::new(p);
@@ -281,7 +292,7 @@ pub fn unpack(p: &Payload, calls: &mut Calls) -> Option<String> {
     match (kind, sub) {
         (0, 1) => {
             let (done, next) = (unpack_call(r.get(28), calls)?, unpack_call(r.get(28), calls)?);
-            let from = bracketed(calls.find(r.get(10), 10));
+            let from = calls.show(r.get(10), 10);
             Some(format!("{done} RR73; {next} {from} {}", crate::message::report(r.get(5) as i32 * 2 - 30)))
         }
         (0, 3 | 4) => {
@@ -302,7 +313,7 @@ pub fn unpack(p: &Payload, calls: &mut Calls) -> Option<String> {
         }
         (5, _) => {
             let (to, from) = (r.get(12), r.get(22));
-            let (to, from) = (bracketed(calls.find(to, 12)), bracketed(calls.find(from, 22)));
+            let (to, from) = (calls.show(to, 12), calls.show(from, 22));
             let (roger, strength, number) = (roger(r.get(1)), r.get(3) + 52, r.get(11));
             Some(format!("{to} {from} {roger}{strength}{number:04} {}", unpack_grid(r.get(25))?))
         }
@@ -338,10 +349,10 @@ mod tests {
             for c in ["KH1/KH7Z", "PJ4/K1ABC", "PA3XYZ", "G4ABC/P", "PA9XYZ"] {
                 calls.learn(c);
             }
-            assert_eq!(unpack(&p, &mut calls).as_deref(), Some(text));
+            assert_eq!(unpack(&p, &calls).as_deref(), Some(text));
         }
         let p = pack("PA3XYZ RR73; G4ABC PJ4/K1ABC +12").unwrap();
-        assert_eq!(unpack(&p, &mut Calls::default()).unwrap(), "PA3XYZ RR73; G4ABC <...> +12");
+        assert_eq!(unpack(&p, &Calls::default()).unwrap(), "PA3XYZ RR73; G4ABC <...> +12");
     }
 
     #[test]
@@ -349,6 +360,11 @@ mod tests {
         let mut calls = Calls::default();
         for i in 0..3000u32 {
             calls.learn(&format!("K{}{}{}{}", i % 10, (b'A' + (i / 10 % 26) as u8) as char, (b'A' + (i / 260 % 26) as u8) as char, 'Q'));
+        }
+        calls.learn_from("TU; K1ABC <PJ4/K1ABC> R 579 MA");
+        calls.learn_from("K1ABC RR73; W9XYZ <...> -08");
+        for (call, known) in [("K1ABC", true), ("W9XYZ", true), ("PJ4/K1ABC", false), ("579", false), ("RR73;", false)] {
+            assert_eq!(calls.find(number_of(call), 22).is_some(), known, "{call}");
         }
         calls.learn("KH1/KH7Z");
         let number = number_of("KH1/KH7Z");
@@ -382,8 +398,8 @@ mod tests {
             assert_eq!(pack(text), None, "{text}");
         }
         // Bits that nobody sends.
-        assert_eq!(unpack(&[0xff; 10], &mut Calls::default()), None);
-        assert_eq!(unpack(&[0; 10], &mut Calls::default()), None);
+        assert_eq!(unpack(&[0xff; 10], &Calls::default()), None);
+        assert_eq!(unpack(&[0; 10], &Calls::default()), None);
     }
 
     #[test]

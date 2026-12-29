@@ -20,8 +20,7 @@ OUT = ROOT / "OPTIONS.md"
 B, P, N, L = "built", "planned", "not applicable", "left out"
 
 # The steps after this version.
-S1 = "step 1: a better decoder"
-S3 = "step 2: other modes"
+S3 = "the step after this one: other modes"
 
 # One line each: the names in the source | the name on the screen | what it does | state | where it is, when, or why.
 # A window begins with "#". A name after "+" is not a control in a .ui file, so it is not checked.
@@ -309,8 +308,8 @@ actionFreqCal | FreqCal | Measures how far the dial of the radio is off | {P} | 
 
 # Menu Decode | mainwindow.ui
 actionQuickDecode actionMediumDecode actionDeepestDecode | Fast, Normal, Deep | How hard to look for messages | {B} | Settings, Listening
-actionEnable_AP_FT8 | Enable AP | Uses what is known of your contact to read weaker answers | {P} | {S1}. The decoder has to be able to do it
-actionEnable_AP_DXcall | Enable AP for DX Call | The same, with the call sign of the other station | {P} | {S1}
+actionEnable_AP_FT8 | Enable AP | Uses what is known of your contact to read weaker answers | {B} | Always so in FT8, without a switch. Not in FT4
+actionEnable_AP_DXcall | Enable AP for DX Call | The same, with the call sign of the other station | {B} | Always so in FT8. Not in FT4
 actionEnable_AP_JT65 | Enable AP (JT65) | The same for JT65 | {P} | {S3}
 actionInclude_averaging actionAuto_Clear_Avg | Averaging | Adds up periods for a very weak signal | {P} | {S3}
 actionInclude_correlation | Enable deep search | Compares with call signs that are known | {P} | {S3}
@@ -447,10 +446,7 @@ def text():
         "Built means that it is in the program. The tests use recordings, a pretend radio, and pretend programs and websites on the same PC. "
         "Nothing was tried yet with a real radio, with GridTracker, JTAlert or Log4OM, or with PSK Reporter itself.",
         "",
-        "The steps that come next:",
-        "",
-        "1. **A better decoder**, that reads weaker answers by using what it knows of your contact (AP). It is being made apart from this program.",
-        "2. **Other modes**: FST4, FST4W, JT4, JT9, JT65, Q65, MSK144, WSPR and Echo. Each needs its own decoder. "
+        "The step that comes next: **other modes**, FST4, FST4W, JT4, JT9, JT65, Q65, MSK144, WSPR and Echo. Each needs its own decoder. "
         "The program has one place where a mode is added, but no part of these is there yet.",
         "",
         "One line is one option. Buttons that together choose one thing are one line. The list was made from the source of WSJT-X and its user guide, "

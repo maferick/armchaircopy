@@ -149,7 +149,8 @@ fn hashes() -> ffi::HashInterface {
 
 fn text_of(m: &ffi::Message) -> Option<String> {
     // Those of contests and expeditions, that ft8_lib does not know.
-    if let Some(text) = CALLS.with_borrow_mut(|c| packing::unpack(&m.payload, c)) {
+    if let Some(text) = CALLS.with_borrow(|c| packing::unpack(&m.payload, c)) {
+        CALLS.with_borrow_mut(|c| c.learn_from(&text));
         return Some(text);
     }
     let mut text = [0 as c_char; ffi::TEXT];
@@ -159,6 +160,12 @@ fn text_of(m: &ffi::Message) -> Option<String> {
     // SAFETY: it was all zeros, so it ends with one.
     let text = unsafe { CStr::from_ptr(text.as_ptr()) }.to_string_lossy().trim().to_string();
     (result == 0 && !text.is_empty()).then_some(text)
+}
+
+/// The text of a message given as its 77 bits. None if it is not a message that ft8_lib knows.
+/// Without a list of call signs, so only for what has none.
+pub(super) fn text_of_bits(payload: [u8; 10]) -> Option<String> {
+    text_of(&ffi::Message { payload, hash: 0 })
 }
 
 /// Packs a text of which ft8_lib's own way gives another kind of message than other programs send.
@@ -386,10 +393,6 @@ impl Shape {
 }
 
 impl Decoder for Ft8Lib {
-    fn name(&self) -> &str {
-        "ft8_lib"
-    }
-
     fn modes(&self) -> &[Mode] {
         &Mode::ALL
     }

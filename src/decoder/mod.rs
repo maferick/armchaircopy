@@ -5,12 +5,15 @@
 //! goes for another mode: see [`crate::mode`].
 
 mod ft8lib;
+mod own;
 
 pub use ft8lib::{Ft8Lib, tones_of};
+pub use own::Own;
 
 use serde::{Deserialize, Serialize};
 
 use crate::mode::Mode;
+use crate::time::Ms;
 
 /// Samples per second that a decoder gets.
 pub const RATE: u32 = 12_000;
@@ -48,21 +51,23 @@ pub struct Ask {
     pub from_hz: f32,
     pub to_hz: f32,
     /// The call sign of this station, and of the one it is in contact with. A decoder can use them to read
-    /// an answer that is too weak otherwise. ft8_lib does not.
+    /// an answer that is too weak otherwise. ft8_lib does not, our own does.
     pub me: String,
     pub them: Option<String>,
+    /// The start of the period. None if the sound is not that of one period, or not of now: then it has nothing
+    /// to do with the periods before it.
+    pub when: Option<Ms>,
+    /// The user is in a contest or with an expedition, so the messages of those are no surprise.
+    pub special: bool,
 }
 
 impl Default for Ask {
     fn default() -> Self {
-        Ask { mode: Mode::Ft8, depth: Depth::Normal, from_hz: 100.0, to_hz: 3100.0, me: String::new(), them: None }
+        Ask { mode: Mode::Ft8, depth: Depth::Normal, from_hz: 100.0, to_hz: 3100.0, me: String::new(), them: None, when: None, special: false }
     }
 }
 
 pub trait Decoder: Send {
-    /// What the settings screen calls it.
-    fn name(&self) -> &str;
-
     /// Which modes it can read.
     fn modes(&self) -> &[Mode];
 
@@ -70,12 +75,13 @@ pub trait Decoder: Send {
     /// start of the period by the clock of this PC. Sound that has not come yet, or got lost, is zero:
     /// normally the last second, because the answer has to go out at the start of the next period.
     ///
-    /// Called once for every period, in order, on a thread of its own. It may keep what it learns, such as
-    /// call signs, for later periods. The answer should be there within half a second.
+    /// Called for every period, in order, on a thread of its own, and once more for the last one if the user
+    /// asks for that. It may keep what it learns, such as call signs, for later periods. The answer should be
+    /// there before the period is over, which is within 0.8 seconds.
     fn decode(&mut self, sound: &[f32], ask: &Ask) -> Vec<Decode>;
 }
 
 /// The decoder that the program uses.
 pub fn best() -> Box<dyn Decoder> {
-    Box::new(Ft8Lib::new())
+    Box::new(Own::new())
 }

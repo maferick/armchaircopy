@@ -181,7 +181,7 @@ pub fn send(switch: &Switch, output: &mut dyn Output, now: Ms, begins: Ms, what:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::decoder::{Ask, Decoder, Ft8Lib};
+    use crate::decoder::{Ask, Decoder, Own};
     use crate::sound::ToRate;
 
     #[test]
@@ -232,7 +232,7 @@ mod tests {
         sound.extend(out.0);
         let mut sound = ToRate::new(SEND_RATE).convert(sound);
         sound.resize(Mode::Ft8.samples(), 0.0);
-        let found = Ft8Lib::new().decode(&sound, &Ask { them: Some("KH1/KH7Z".into()), ..Ask::default() });
+        let found = Own::patient().decode(&sound, &Ask { them: Some("KH1/KH7Z".into()), special: true, ..Ask::default() });
         let mut got: Vec<_> = found.iter().map(|d| (d.hz.round() as i32, d.text.as_str())).collect();
         got.sort();
         println!("{got:?}");
@@ -254,7 +254,7 @@ mod tests {
             assert_eq!((rate, sound.len()), (SEND_RATE, mode.period_ms() as usize * 48));
             let mut sound = ToRate::new(rate).convert(sound);
             sound.resize(mode.samples(), 0.0);
-            let found = Ft8Lib::new().decode(&sound, &Ask { mode, ..Ask::default() });
+            let found = Own::patient().decode(&sound, &Ask { mode, ..Ask::default() });
             println!("{found:?}");
             assert_eq!(found.len(), 1);
             assert_eq!(found[0].text, "K1ABC PA0BWL R-12");

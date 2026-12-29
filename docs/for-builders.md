@@ -14,6 +14,10 @@ for picking a file, stay English. A language is one more such file, and a guide.
 **Another mode** comes in at one place, `src/mode.rs` for its times and `src/decoder/mod.rs` for its decoder. A decoder gets
 the sound of one period and gives lines of text.
 
+**The decoder of FT8** is in `src/decoder/own`, and ft8_lib does FT4. `cargo run --release --example decode -- *.wav` shows
+what is in recordings, and with `--ft8lib` what the other one finds. Contests and expeditions: the bits are in
+`src/packing.rs`, the rules in `src/contest.rs` and `src/fox.rs`.
+
 ## Speed
 
 Measured on a fast PC (Ryzen 7 9800X3D) without opening the window, so without the graphics card. WSJT-X
@@ -22,13 +26,17 @@ was not measured.
 | | |
 |---|---|
 | Start of the program to its first screen | 0.04 s |
+| Decoding one busy period | 0.3 s, on eight threads |
 | Messages on the screen | 0.5 s *before* the period ends |
-| Processor, waiting / listening and decoding | 0.2 % / 3 % of one core |
-| Making one screen, normally / while decoding | 0.7 ms / 0.7 ms, at most 1.5 ms |
+| Processor, waiting / listening and decoding | 0.2 % / 5 % of one core |
+| Making one screen, normally / while decoding | 0.6 ms / 0.9 ms, at most 8 ms |
 
 ## Licences
 
-Used directly: ft8_lib for decoding (MIT), shackpatch (MIT), eframe/egui (MIT or Apache 2.0), cpal
+The decoder of FT8 is our own. It was written after reading how WSJT-X does it, without taking over its code. Its two
+code tables come from the files that the makers of FT8 published with their article.
+
+Used directly: ft8_lib for FT4 and for making messages (MIT), shackpatch (MIT), eframe/egui (MIT or Apache 2.0), cpal
 (Apache 2.0), rustfft (MIT or Apache 2.0), the list of countries by AD1C (MIT), and the letters Barlow (OFL 1.1). [All others](../THIRD-PARTY-NOTICES.md); none
 asks more than to be named, except audio_thread_priority (MPL 2.0), which is unchanged. Hamlib is not part of the
 program: its rigctld (GPL) runs as a program of its own. The samples in `test-material` are from the WSJT-X project

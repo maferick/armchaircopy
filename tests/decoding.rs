@@ -1,4 +1,4 @@
-use armchaircopy::decoder::{Ask, Decode, Decoder, Depth, Ft8Lib, RATE};
+use armchaircopy::decoder::{Ask, Decode, Decoder, Depth, Ft8Lib, Own, RATE};
 use armchaircopy::mode::Mode;
 use armchaircopy::tones::sound_of;
 
@@ -18,6 +18,10 @@ impl Noise {
 }
 
 const PERIOD: usize = Mode::Ft8.samples();
+
+fn both() -> [Box<dyn Decoder>; 2] {
+    [Box::new(Own::patient()), Box::new(Ft8Lib::new())]
+}
 
 fn ask(mode: Mode, depth: Depth) -> Ask {
     Ask { mode, depth, ..Ask::default() }
@@ -56,25 +60,30 @@ fn hears_what_the_program_sends() {
         ("PA0BWL K1ABC 73", 0.1, 2201.7, -5.0),
         ("CQ DX G4ABC/P IO91", 0.0, 2600.0, -5.0),
     ];
-    let mut total = 0.0;
-    let found = Ft8Lib::new().decode(&period(Mode::Ft8, &sent, 1234567), &ask(Mode::Ft8, Depth::Normal));
-    show(&found);
-    for (text, dt, hz, snr) in sent {
-        let d = found.iter().find(|d| d.text == text).unwrap_or_else(|| panic!("{text} not found"));
-        assert!((d.dt - dt).abs() < 0.03 && (d.hz - hz).abs() < 1.0 && (d.snr - snr).abs() < 2.0, "{d:?}");
-        total += d.snr - snr;
+    for mut decoder in both() {
+        let mut total = 0.0;
+        let found = decoder.decode(&period(Mode::Ft8, &sent, 1234567), &ask(Mode::Ft8, Depth::Normal));
+        show(&found);
+        for (text, dt, hz, snr) in sent {
+            let d = found.iter().find(|d| d.text == text).unwrap_or_else(|| panic!("{text} not found"));
+            assert!((d.dt - dt).abs() < 0.03 && (d.hz - hz).abs() < 1.0 && (d.snr - snr).abs() < 2.0, "{d:?}");
+            total += d.snr - snr;
+        }
+        assert_eq!(found.len(), sent.len());
+        assert!((total / sent.len() as f32).abs() < 1.0, "strength is off by {total} dB in all");
     }
-    assert_eq!(found.len(), sent.len());
-    assert!((total / sent.len() as f32).abs() < 1.0, "strength is off by {total} dB in all");
 }
 
 #[test]
 fn noise_and_silence_give_nothing() {
-    let mut d = Ft8Lib::new();
-    for (seed, mode) in (1..20).flat_map(|s| Mode::ALL.map(|m| (s, m))) {
-        assert_eq!(d.decode(&period(mode, &[], seed * 7919), &ask(mode, Depth::Deep)), []);
+    for mut d in both() {
+        for (seed, mode) in (1..20).flat_map(|s| Mode::ALL.map(|m| (s, m))) {
+            assert_eq!(d.decode(&period(mode, &[], seed * 7919), &ask(mode, Depth::Deep)), []);
+        }
+        for level in [0.0, 1.0] {
+            assert_eq!(d.decode(&vec![level; PERIOD], &ask(Mode::Ft8, Depth::Deep)), []);
+        }
     }
-    assert_eq!(d.decode(&vec![0.0; PERIOD], &ask(Mode::Ft8, Depth::Deep)), []);
 }
 
 #[test]
@@ -104,19 +113,67 @@ fn the_end_of_a_message_can_be_enough() {
         let none = period(mode, &[], 99);
         let missing = mode.latest_start() as usize * RATE as usize / 1000;
         let sound: Vec<f32> = none[..missing].iter().chain(&whole[missing..]).copied().collect();
-        let found = Ft8Lib::new().decode(&sound, &ask(mode, Depth::Deep));
-        assert!(found.iter().any(|d| d.text == "K1ABC PA0BWL RR73"), "{mode:?}: {found:?}");
+        for mut decoder in both() {
+            let found = decoder.decode(&sound, &ask(mode, Depth::Deep));
+            assert!(found.iter().any(|d| d.text == "K1ABC PA0BWL RR73"), "{mode:?}: {found:?}");
+        }
     }
 }
 
+/// A station that was heard two periods ago is found again when it is too weak to read otherwise. But not when
+/// the sound comes from another time, and what is not there is not made up.
+#[test]
+fn our_decoder_remembers_who_it_heard() {
+    let loud = period(Mode::Ft8, &[("K1ABC PA0BWL -12", 0.2, 900.0, -10.0)], 7);
+    let when = |n: i64| Ask { when: Some(n * Mode::Ft8.period_ms()), ..ask(Mode::Ft8, Depth::Deep) };
+    let mut again = 0;
+    for seed in 1..=10 {
+        let weak = period(Mode::Ft8, &[("K1ABC PA0BWL RR73", 0.2, 900.3, -23.0)], seed * 31337);
+        let mut d = Own::patient();
+        assert_eq!(d.decode(&loud, &when(100)).len(), 1);
+        assert_eq!(d.decode(&period(Mode::Ft8, &[], seed * 99), &when(102)), []);
+        assert_eq!(d.decode(&weak, &ask(Mode::Ft8, Depth::Deep)), [], "from another time");
+        let [first, second] = [(); 2].map(|_| d.decode(&weak, &when(102)));
+        assert_eq!(first, second, "the same period again");
+        assert!(first.iter().all(|f| f.text == "K1ABC PA0BWL RR73"), "{first:?}");
+        again += first.len();
+    }
+    println!("{again} of 10");
+    assert!(again >= 7);
+}
+
+/// It knows the call signs of the contact of now.
+#[test]
+fn our_decoder_uses_what_it_knows() {
+    let count = |me: &str| {
+        let ask = Ask { me: me.into(), them: Some("K1ABC".into()), ..ask(Mode::Ft8, Depth::Deep) };
+        let one = |seed: u64| Own::patient().decode(&period(Mode::Ft8, &[("PA0BWL K1ABC R-07", 0.1, 1234.0, -21.5)], seed * 4242), &ask);
+        (1..=24).flat_map(one).inspect(|d| assert_eq!(d.text, "PA0BWL K1ABC R-07")).count()
+    };
+    let (knowing, not) = (count("PA0BWL"), count(""));
+    println!("{knowing} and {not} of 24");
+    assert!(knowing > not);
+}
+
+/// What our own decoder finds in the recording of WSJT-X, against the 21 messages of WSJT-X itself.
+#[test]
+fn our_decoder_finds_as_much_as_wsjtx() {
+    let found = found_in("210703_133430", &mut Own::patient(), &ask(Mode::Ft8, Depth::Deep));
+    assert_eq!(found.len(), 21);
+}
+
 fn recording(name: &str, mode: Mode, depth: Depth) -> Vec<String> {
+    found_in(name, &mut Ft8Lib::new(), &ask(mode, depth))
+}
+
+fn found_in(name: &str, decoder: &mut dyn Decoder, ask: &Ask) -> Vec<String> {
     let mut wav = hound::WavReader::open(format!("test-material/wsjtx-samples/{name}.wav")).unwrap();
     assert_eq!((wav.spec().sample_rate, wav.spec().channels), (RATE, 1));
     let mut sound: Vec<f32> = wav.samples::<i16>().map(|s| s.unwrap() as f32 / 32768.0).collect();
-    sound.resize(mode.samples(), 0.0);
+    sound.resize(ask.mode.samples(), 0.0);
     let start = std::time::Instant::now();
-    let found = Ft8Lib::new().decode(&sound, &ask(mode, depth));
-    println!("{name} {depth:?}: {} messages in {:.0?}", found.len(), start.elapsed());
+    let found = decoder.decode(&sound, ask);
+    println!("{name} {:?}: {} messages in {:.0?}", ask.depth, found.len(), start.elapsed());
     show(&found);
     found.into_iter().map(|d| d.text).collect()
 }

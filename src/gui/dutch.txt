@@ -1219,8 +1219,8 @@ Read the guide
 Lees de gids
 "Armchair copy" is what hams say of a signal so clear that you can lean back in your chair and listen.
 "Armchair copy" zeggen zendamateurs van een signaal dat zo helder is dat je achterover kunt leunen in je stoel.
-Messages are decoded by {}.
-Berichten worden gedecodeerd door {}.
+FT8 is decoded by its own decoder, and FT4 by ft8_lib.
+FT8 wordt gedecodeerd door zijn eigen decoder, en FT4 door ft8_lib.
 The list of countries is by Jim Reisert, AD1C (country-files.com).
 De lijst met landen is van Jim Reisert, AD1C (country-files.com).
 
