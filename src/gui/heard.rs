@@ -258,7 +258,7 @@ mod tests {
             let back = |s: &&eframe::egui::text::LayoutSection| s.format.background != Color32::TRANSPARENT;
             job.sections.iter().filter(back).map(|s| job.text[s.byte_range.start.0..s.byte_range.end.0].to_string()).collect::<Vec<_>>()
         };
-        let c = Config::default();
+        let c = Config { call: "PA0BWL".into(), ..Config::default() };
         assert_eq!(marked("CQ K1ABC FN42", &c), ["K1ABC", "FN42"]);
         assert_eq!(marked("<K1ABC> G4ABC -05", &c), ["<K1ABC>"]);
         assert_eq!(marked("CQ K1ABC FN42", &Config { mark_call: false, ..c.clone() }), ["FN42"]);

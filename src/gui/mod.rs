@@ -8,6 +8,7 @@ mod heard;
 mod logbook;
 mod menu;
 pub mod measure;
+mod pace;
 mod painter;
 pub mod pictures;
 mod settings;
@@ -33,6 +34,7 @@ use armchaircopy::config::{Config, SourceKind};
 use armchaircopy::contact::Heard;
 use armchaircopy::contest::Activity;
 use armchaircopy::engine::{Engine, Options, SILENT_DB};
+use armchaircopy::message::is_call;
 use armchaircopy::mode::Mode;
 use armchaircopy::places::{self, is_unusual, read_short};
 use armchaircopy::station::Station;
@@ -112,6 +114,7 @@ pub struct Window {
     sure: Option<&'static str>,
     /// For pictures: the time stands still.
     stopped_at: Option<Ms>,
+    pace: pace::Pace,
 }
 
 /// A bar across the window.
@@ -177,6 +180,7 @@ impl Window {
             picking: None,
             sure: None,
             stopped_at: None,
+            pace: pace::Pace::default(),
         }
     }
 
@@ -445,7 +449,7 @@ impl Window {
             _ if config.source == SourceKind::None || config.source == SourceKind::Device && config.device.is_empty() => {
                 Some("Choose where the sound of the radio comes from.".to_string())
             }
-            _ if config.call.is_empty() || config.here().is_empty() => Some("Fill in your call sign and locator.".to_string()),
+            _ if !is_call(&config.call) || config.here().is_empty() => Some("Fill in your call sign and locator.".to_string()),
             _ => s.trouble.clone(),
         };
         if let Some(text) = missing {
@@ -624,9 +628,18 @@ impl Window {
     }
 }
 
+impl Window {
+    /// The screen, and when the next one comes: the clock and the bar of the period move by themselves.
+    fn paced(&mut self, ui: &mut Ui) {
+        let next = self.pace.next(self.now(), &self.engine.decoding);
+        self.draw(ui);
+        ui.ctx().request_repaint_after(next);
+    }
+}
+
 impl eframe::App for Window {
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
-        self.draw(ui);
+        self.paced(ui);
         // Another program asked for something.
         if self.engine.attention.swap(false, Relaxed) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
@@ -638,8 +651,6 @@ impl eframe::App for Window {
         if self.engine.close.swap(false, Relaxed) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        // The clock and the bar of the period move by themselves.
-        ui.ctx().request_repaint_after(Duration::from_millis(200));
     }
 }
 
@@ -664,12 +675,11 @@ pub fn run(o: Options, opengl: bool) -> Result<()> {
         options,
         Box::new(move |cc| {
             theme::apply(&cc.egui_ctx, look, size);
-            let ctx = cc.egui_ctx.clone();
-            // At most ten frames a second: on a PC without a graphics card drawing costs a lot.
-            let _ = e.on_change.set(Box::new(move || ctx.request_repaint_after(Duration::from_millis(100))));
+            let window = Window::new(e.clone());
+            window.pace.follow(&cc.egui_ctx, &e);
             // Only now, so that a failed start of the window leaves nothing running.
             e.run();
-            Ok(Box::new(Window::new(e)))
+            Ok(Box::new(window))
         }),
     );
     engine.shut_down();
@@ -697,7 +707,7 @@ mod tests {
             let engine = Engine::new(Options { config, test: true, test_port: 47_000, exe: None, spot_server: None, wspr_server: None });
             let ctx = Context::default();
             theme::apply(&ctx, armchaircopy::config::Look::Dark, 1.0);
-            engine.pretend(Config { locator: "AA00".into(), dial: 14_074_000, ..Config::default() });
+            engine.pretend(Config { call: "PA0BWL".into(), locator: "AA00".into(), dial: 14_074_000, ..Config::default() });
             engine.lock().follow(&engine.config());
             let mut window = Window::new(engine);
             window.welcome = false;

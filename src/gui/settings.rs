@@ -343,10 +343,13 @@ impl Window {
     pub fn your_station(&mut self, ui: &mut Ui, _: &Station, config: &mut Config) {
         let c = pal(ui.ctx());
         let right = |t: &str| is_call(&t.to_uppercase());
-        if !named(ui, "Call sign", |ui| typed(ui, "call", &mut config.call, 130.0, "PA0BWL", right)) {
+        if !named(ui, "Call sign", |ui| typed(ui, "call", &mut config.call, 130.0, "PA0BWL", right)) && !config.call.is_empty() {
             small(ui, "This is not a call sign yet.", c.warn_text);
         }
         config.call.make_ascii_uppercase();
+        if config.call.is_empty() {
+            muted(ui, "Without it nothing is sent, and nothing is reported.");
+        }
         if !named(ui, "Locator", |ui| typed(ui, "locator", &mut config.locator, 130.0, "AA00aa", |t| t.is_empty() || is_locator(t))) {
             small(ui, "A locator is two letters and two digits, and perhaps two more letters.", c.warn_text);
         } else if config.locator.is_empty() {
@@ -376,9 +379,23 @@ impl Window {
             SourceKind::None => muted(ui, "Choose one of these. With ShackPatch no virtual cable is needed."),
             SourceKind::ShackPatch => self.shackpatch(ui, config),
             SourceKind::Device => {
-                pick(ui, "device", &mut config.device, "Choose a device", self.draft.devices.iter().map(|d| (d.clone(), d.clone())));
+                if self.draft.devices.is_empty() {
+                    self.no_device(ui, "Windows finds no recording device on this PC.");
+                }
+                if !self.draft.devices.is_empty() || !config.device.is_empty() {
+                    pick(ui, "device", &mut config.device, "Choose a device", self.draft.devices.iter().map(|d| (d.clone(), d.clone())));
+                }
                 choose(ui, &mut config.side, &[(Side::Both, "Both sides"), (Side::Left, "Left"), (Side::Right, "Right")]);
             }
+        }
+    }
+
+    fn no_device(&mut self, ui: &mut Ui, text: &str) {
+        let c = pal(ui.ctx());
+        small(ui, text, c.warn_text);
+        muted(ui, "Plug in the cable of the radio or its interface, and look again. Still nothing? Then see in the sound settings of Windows whether the device is turned off.");
+        if ui.button(tr("Look again")).clicked() {
+            self.draft.loaded = false;
         }
     }
 
@@ -493,7 +510,12 @@ impl Window {
             SendTo::Files => muted(ui, "The recordings go in the folder \"sent\", next to the program."),
             SendTo::ShackPatch => self.send_through_shackpatch(ui, config),
             SendTo::Device => {
-                pick(ui, "play", &mut config.play_device, "Choose a device", self.draft.outputs.iter().map(|d| (d.clone(), d.clone())));
+                if self.draft.outputs.is_empty() {
+                    self.no_device(ui, "Windows finds no playback device on this PC.");
+                }
+                if !self.draft.outputs.is_empty() || !config.play_device.is_empty() {
+                    pick(ui, "play", &mut config.play_device, "Choose a device", self.draft.outputs.iter().map(|d| (d.clone(), d.clone())));
+                }
                 choose(ui, &mut config.play_side, &[(Side::Both, "Both sides"), (Side::Left, "Left"), (Side::Right, "Right")]);
                 muted(ui, "Choose the interface of the radio, not your speakers. The program never picks one by itself.");
             }

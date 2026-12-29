@@ -389,7 +389,8 @@ const COMMON: [&str; 7] = ["id", "station", "line", "look", "size", "language", 
 impl Default for Config {
     fn default() -> Self {
         Config {
-            call: "PA0BWL".into(),
+            // Empty, so that nobody sends or reports under the call sign of somebody else.
+            call: String::new(),
             locator: String::new(),
             visiting: String::new(),
             operator: String::new(),
@@ -713,7 +714,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("armchaircopy-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let (mut c, note) = Config::load(&path);
-        assert!(note.is_none() && c.call == "PA0BWL" && c.source == SourceKind::None);
+        assert!(note.is_none() && c.call.is_empty() && c.source == SourceKind::None);
         (c.locator, c.source) = ("AA00xx".into(), SourceKind::Device);
         c.save(&path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
@@ -732,7 +733,7 @@ mod tests {
 
     #[test]
     fn several_sets_of_settings() {
-        let mut c = Config { locator: "AA00".into(), look: Look::Dark, ..Config::default() };
+        let mut c = Config { call: "PA0BWL".into(), locator: "AA00".into(), look: Look::Dark, ..Config::default() };
         c.repair();
         c.copy_as("Portable");
         c.copy_as("Portable");

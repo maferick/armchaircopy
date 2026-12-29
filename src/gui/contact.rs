@@ -302,7 +302,7 @@ impl Window {
 
     fn progress(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
         let c = pal(ui.ctx());
-        let ready = !s.recording && !config.call.is_empty();
+        let ready = !s.recording && is_call(&config.call);
         let on = s.switch.is_on();
         let Some(now) = s.sequence.step() else {
             // What was just finished, for two minutes.

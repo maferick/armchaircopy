@@ -29,6 +29,9 @@ struct Cli {
     /// Measure how fast the program is, without opening a window: plays this WAV file for a minute.
     #[arg(long)]
     measure: Option<PathBuf>,
+    /// With --measure: act as if drawing one screen takes this many milliseconds, as without a graphics card.
+    #[arg(long, default_value_t = 0)]
+    drawing_costs: u64,
     /// The program starts itself with this, to have somebody watch the transmitter.
     #[arg(long, hide = true)]
     radio_guard: Option<String>,
@@ -71,7 +74,7 @@ fn main() -> anyhow::Result<()> {
         return armchaircopy::radio::guard::run(&work);
     }
     if let Some(wav) = cli.measure {
-        return gui::measure::run(wav);
+        return gui::measure::run(wav, cli.drawing_costs);
     }
     if let Some(folder) = cli.pictures {
         return gui::pictures::make(&folder);

@@ -121,7 +121,7 @@ pub struct Engine {
     stop: AtomicBool,
     /// The user listens. Off, the sound device is free.
     listening: AtomicBool,
-    decoding: AtomicBool,
+    pub decoding: AtomicBool,
     /// The frequency, and since when, with a few from before. What was heard belongs to the one of its period.
     dials: Mutex<Vec<(Ms, u64)>>,
     pub calibration: Mutex<Calibration>,

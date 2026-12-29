@@ -97,7 +97,7 @@ impl Studio {
         let mut window = Window::new(engine);
         window.stopped_at = Some(start);
         window.welcome = false;
-        let c = Config { locator: "AA00aa".into(), source: SourceKind::ShackPatch, look: Look::Dark, dial: 14_074_000, send_hz: 1560.0, language, ..Config::default() };
+        let c = Config { call: "PA0BWL".into(), locator: "AA00aa".into(), source: SourceKind::ShackPatch, look: Look::Dark, dial: 14_074_000, send_hz: 1560.0, language, ..Config::default() };
         window.engine.lock().follow(&c);
         window.engine.pretend(c);
         window.engine.lock().clock.server_says(start, 0.02);

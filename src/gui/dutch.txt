@@ -685,6 +685,16 @@ Choose one of these. With ShackPatch no virtual cable is needed.
 Kies een van deze. Met ShackPatch is er geen virtuele kabel nodig.
 Choose a device
 Kies een apparaat
+Windows finds no recording device on this PC.
+Windows vindt geen opnameapparaat op deze pc.
+Windows finds no playback device on this PC.
+Windows vindt geen afspeelapparaat op deze pc.
+Plug in the cable of the radio or its interface, and look again. Still nothing? Then see in the sound settings of Windows whether the device is turned off.
+Sluit de kabel van de radio of de interface aan, en kijk opnieuw. Nog steeds niets? Kijk dan bij de geluidsinstellingen van Windows of het apparaat uit staat.
+Look again
+Opnieuw kijken
+Without it nothing is sent, and nothing is reported.
+Zonder roepnaam wordt er niets gezonden en niets gemeld.
 Both sides
 Beide kanten
 Left
@@ -1593,6 +1603,8 @@ Not tried: {}.
 Niet geprobeerd: {}.
 the clock of this PC is wrong
 de klok van deze pc loopt niet gelijk
+your call sign is not filled in yet
+je roepnaam is nog niet ingevuld
 Sending stays off: {}.
 Zenden blijft uit: {}.
 

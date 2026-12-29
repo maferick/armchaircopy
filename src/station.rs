@@ -12,7 +12,7 @@ use crate::decoder::tones_of;
 use crate::contest::{self, Activity, Score};
 use crate::fox::{self, APART_HZ, Fox, Plan};
 use crate::log::{Entry, Log};
-use crate::message::{Message, Says, base, is_grid, report, text_is_for};
+use crate::message::{Message, Says, base, is_call, is_grid, report, text_is_for};
 use crate::mode::Mode;
 use crate::sending::{Output, Switch, What, send};
 use crate::time::Ms;
@@ -789,6 +789,9 @@ impl Station {
 
     /// Why nothing may go out now.
     fn why_not(&self, now: Ms) -> Option<String> {
+        if !is_call(&self.set.call) {
+            return Some("your call sign is not filled in yet".into());
+        }
         match self.clock.verdict(now) {
             Verdict::Off(_) => Some("the clock of this PC is wrong".into()),
             _ => self.output.trouble(),
@@ -901,6 +904,28 @@ mod tests {
         Heard::new(Decode { text: text.into(), dt: 0.1, hz: 900.0, snr: -9.0 })
     }
 
+    #[test]
+    fn without_a_call_sign_nothing_goes_out() {
+        let (mut s, ear) = station("");
+        s.clock.server_says(T, 0.0);
+        s.heard(T, vec![heard("CQ K1ABC FN42")], T);
+        assert!(s.periods.back().unwrap().heard.iter().all(|h| !h.message.is_for("") && !text_is_for(&h.text, "")));
+        s.set_sending(true, T);
+        s.call_cq(T);
+        s.tune(true, T);
+        (0..240).for_each(|i| s.tick(T + i * 250));
+        assert!(!s.switch.is_on() && s.on_air.is_none() && ear.0.lock().unwrap().is_empty());
+        // Nor when it goes away later.
+        let c = |call: &str| Config { call: call.into(), locator: "AA00".into(), ..Config::default() };
+        s.follow(&c("PA0BWL"));
+        s.set_sending(true, T + 60_000);
+        assert!(s.switch.is_on());
+        s.follow(&c(""));
+        s.call_cq(T + 60_000);
+        (0..240).for_each(|i| s.tick(T + 60_000 + i * 250));
+        assert!(!s.switch.is_on() && ear.0.lock().unwrap().is_empty());
+    }
+
     /// Two stations that hear each other's messages, except those that are lost.
     fn minutes(a: &mut (Station, Ear), b: &mut (Station, Ear), periods: i64, lost: &[usize]) -> Vec<String> {
         let mut all = vec![];
@@ -991,7 +1016,8 @@ mod tests {
 
     #[test]
     fn a_text_that_cannot_be_sent_stops_sending() {
-        let (mut s, ear) = station("NOTACALLSIGN99");
+        let (mut s, ear) = station("PA0BWL");
+        s.sequence = Sequence::new("NOTACALLSIGN99", "AA00");
         s.set_sending(true, T);
         s.call_cq(T);
         (0..200).for_each(|i| s.tick(T + i * 100));

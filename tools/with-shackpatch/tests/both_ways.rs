@@ -97,7 +97,7 @@ impl Both {
         radio.start_station("Test").unwrap();
 
         let path = folder.join("armchaircopy.json");
-        let mut c = Config { locator: "AA00aa".into(), ..Config::default() };
+        let mut c = Config { call: "PA0BWL".into(), locator: "AA00aa".into(), ..Config::default() };
         change(&mut c, radio_id.clone());
         c.save(&path).unwrap();
         let ft8 = Engine::new(Options { config: path, test: true, test_port: port, exe: None, spot_server: None, wspr_server: None });

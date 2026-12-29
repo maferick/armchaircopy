@@ -40,7 +40,7 @@ impl Run {
         let folder = std::env::temp_dir().join(format!("armchaircopy-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let (others, map) = (listener(), listener());
-        let mut c = Config { locator: "AA00".into(), dial: 14_074_000, ..Config::default() };
+        let mut c = Config { call: "PA0BWL".into(), locator: "AA00".into(), dial: 14_074_000, ..Config::default() };
         c.telling = Telling { port: others.local_addr().unwrap().port(), ..Telling::default() };
         change(&mut c);
         let config = folder.join("armchaircopy.json");
@@ -135,6 +135,12 @@ fn only_what_is_live_and_wanted_goes_on_the_map() {
     assert!(all_from(&r.map, 2500).is_empty(), "it is off until the user turns it on");
     r.end();
 
+    // On, but nobody filled in a call sign.
+    let r = Run::new("map-nobody", |c| (c.spots, c.call) = (true, String::new()));
+    r.live(Mode::Ft8.period_of(now()) - 15_000);
+    assert!(all_from(&r.map, 2500).is_empty(), "nothing goes out without a call sign");
+    r.end();
+
     let r = Run::new("map-on", |c| c.spots = true);
     let first = Mode::Ft8.period_of(now()) - 15_000;
     r.live(first);
@@ -165,12 +171,14 @@ fn wspr_reports_only_when_the_user_wants_it() {
     });
     let site = &site;
     assert!(!Config::default().beacon.report);
-    for wanted in [false, true] {
-        let r = Run::with(&format!("wspr-{wanted}"), Some(site.clone()), |c| {
+    // The last one turned it on, and filled in no call sign.
+    for (wanted, call) in [(false, "PA0BWL"), (true, "PA0BWL"), (true, "")] {
+        let r = Run::with(&format!("wspr-{wanted}{call}"), Some(site.clone()), |c| {
             c.set_mode(Mode::Wspr);
             // PSK Reporter is for another kind of message.
-            (c.spots, c.beacon.report) = (true, wanted);
+            (c.spots, c.beacon.report, c.call) = (true, wanted, call.into());
         });
+        let wanted = wanted && !call.is_empty();
         let period = Mode::Wspr.period_of(now()) - Mode::Wspr.period_ms();
         r.engine.listen_live(Box::new(Radio(period, WSPR)));
         r.until("the messages", || r.engine.lock().periods.iter().any(|p| p.at == period && !p.heard.is_empty()));

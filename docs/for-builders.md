@@ -37,6 +37,16 @@ was not measured.
 | Processor, waiting / listening and decoding | 0.2 % / 5 % of one core |
 | Making one screen, normally / while decoding | 0.6 ms / 0.9 ms, at most 8 ms |
 
+**How often the screen is drawn.** Five times a second when nothing comes in, ten times with sound. A PC without a graphics
+card draws with its processor, and there one screen can take 0.1 s of it. The program notices that and goes slower: once a
+second when nothing comes in, in step with the clock, and with sound never more than a quarter of one core. On other PCs
+nothing changes. With `--measure <WAV file> --drawing-costs 115`, which acts as such a PC:
+
+| | Before | Now |
+|---|---|---|
+| Waiting, no sound | 58 % of one core | 15 % |
+| Listening and decoding | 98 % | 37 % |
+
 ## Licences
 
 The slow modes were written from the articles about JT65 (Taylor, QEX 2005; Franke and Taylor, QEX 2016) and the

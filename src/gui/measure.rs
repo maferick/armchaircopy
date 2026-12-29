@@ -1,16 +1,16 @@
 //! How fast and how light the program is, without a window: `armchaircopy --measure <WAV file>`.
 //!
-//! A recording is played at its real speed, in step with the periods, as if it came from a radio. Ten times
-//! a second the screen is made, like the window does. What the graphics card does after that is not in it.
+//! A recording is played at its real speed, in step with the periods, as if it came from a radio. The screen is made
+//! as often as the window does it. What the graphics card does after that is not in it. With `--drawing-costs 115`
+//! every screen keeps the processor busy for 115 ms more, as on a PC that has no graphics card.
 
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use eframe::egui::{Context, Pos2, RawInput, Rect, vec2};
-use windows::Win32::Foundation::FILETIME;
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
-use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
 use armchaircopy::config::{Config, Look};
 use armchaircopy::engine::{Engine, Options};
@@ -18,6 +18,7 @@ use armchaircopy::sound::{Outlet, Said, Source, wav};
 use armchaircopy::mode::Mode;
 use armchaircopy::time::{Ms, now};
 
+use super::pace::{process, ticks};
 use super::{Window, theme};
 
 struct Radio(PathBuf);
@@ -39,29 +40,26 @@ impl Source for Radio {
     }
 }
 
-fn ticks(t: FILETIME) -> u64 {
-    (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64
-}
-
-/// Since when this process runs, and the processor time it used, both in units of 100 ns.
-fn process() -> (u64, u64) {
-    let [mut began, mut ended, mut kernel, mut user] = [FILETIME::default(); 4];
-    // SAFETY: four places to write to, and a handle that always means this process.
-    let _ = unsafe { GetProcessTimes(GetCurrentProcess(), &mut began, &mut ended, &mut kernel, &mut user) };
-    (ticks(began), ticks(kernel) + ticks(user))
-}
-
-pub fn run(wav: PathBuf) -> Result<()> {
+pub fn run(wav: PathBuf, drawing: u64) -> Result<()> {
     let folder = std::env::temp_dir().join(format!("armchaircopy-measure-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
     let path = folder.join("armchaircopy.json");
-    Config { locator: "AA00aa".into(), look: Look::Dark, ..Config::default() }.save(&path)?;
+    Config { call: "PA0BWL".into(), locator: "AA00aa".into(), look: Look::Dark, ..Config::default() }.save(&path)?;
     let engine = Engine::new(Options { config: path, test: true, test_port: 47_000, exe: None, spot_server: None, wspr_server: None });
     let ctx = Context::default();
     theme::apply(&ctx, Look::Dark, 1.0);
     engine.run();
     let mut window = Window::new(engine.clone());
     window.welcome = false;
+    window.pace.follow(&ctx, &engine);
+    // When the next screen is due, kept as the real window keeps it.
+    let due = Arc::new(Mutex::new(Instant::now()));
+    let ask = due.clone();
+    ctx.set_request_repaint_callback(move |i| {
+        let at = Instant::now() + i.delay.min(Duration::from_secs(60));
+        let mut due = ask.lock().unwrap();
+        *due = at.min(*due);
+    });
     let start = Instant::now();
     let mut frame = || {
         let input = RawInput {
@@ -69,12 +67,17 @@ pub fn run(wav: PathBuf) -> Result<()> {
             time: Some(start.elapsed().as_secs_f64()),
             ..RawInput::default()
         };
+        *due.lock().unwrap() = Instant::now() + Duration::from_secs(60);
         let began = Instant::now();
-        let mut out = ctx.run_ui(input, |ui| window.draw(ui));
+        let mut out = ctx.run_ui(input, |ui| window.paced(ui));
         let shapes = ctx.tessellate(std::mem::take(&mut out.shapes), out.pixels_per_point);
         std::hint::black_box(shapes);
         out.textures_delta.clear();
-        began.elapsed().as_secs_f64() * 1000.0
+        let took = began.elapsed().as_secs_f64() * 1000.0;
+        while began.elapsed() < Duration::from_millis(drawing) {
+            std::hint::spin_loop();
+        }
+        took
     };
     frame();
     // SAFETY: it only gives the time.
@@ -87,7 +90,10 @@ pub fn run(wav: PathBuf) -> Result<()> {
         let mut shown: Vec<Ms> = vec![];
         let mut last = engine.lock().periods.back().map(|p| p.at);
         while began.elapsed() < Duration::from_secs(seconds) {
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(Duration::from_millis(5));
+            if *due.lock().unwrap() > Instant::now() {
+                continue;
+            }
             let t = frame();
             all.push(t);
             // The decoder works somewhere in here.
@@ -105,6 +111,7 @@ pub fn run(wav: PathBuf) -> Result<()> {
         let most = |v: &[f64]| v.iter().copied().fold(0.0, f64::max);
         println!("{name}, {seconds} s:");
         println!("  processor: {used:.1} % of one core");
+        println!("  screens made: {:.1} a second", all.len() as f64 / began.elapsed().as_secs_f64());
         println!("  making one screen: {:.1} ms, at most {:.1} ms", middle(&all), most(&all));
         if !shown.is_empty() {
             println!("  the same while decoding: {:.1} ms, at most {:.1} ms", middle(&busy), most(&busy));
