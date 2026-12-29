@@ -106,8 +106,12 @@ impl Entry {
     pub fn adif(&self, me: &str, my_grid: &str) -> String {
         let ((day, on), (day_off, off)) = (day_and_time(self.began), day_and_time(self.ended));
         let mhz = if self.hz > 0 { format!("{:.6}", self.hz as f64 / 1e6) } else { String::new() };
-        // For ADIF, FT4 is a kind of MFSK.
-        let (mode, submode) = if self.mode == "FT4" { ("MFSK", "FT4") } else { (self.mode.as_str(), "") };
+        // For ADIF, FT4 is a kind of MFSK, and JT65B is a kind of JT65.
+        let (mode, submode) = match Mode::from_name(&self.mode) {
+            Some(Mode::Ft4) => ("MFSK", "FT4"),
+            Some(m) if m.family() != self.mode => (m.family(), self.mode.as_str()),
+            _ => (self.mode.as_str(), ""),
+        };
         let fields = [
             ("CALL", self.call.as_str()),
             ("GRIDSQUARE", self.grid.as_deref().unwrap_or("")),

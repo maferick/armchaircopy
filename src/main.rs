@@ -93,7 +93,7 @@ fn main() -> anyhow::Result<()> {
         show_error("Armchair Copy is open already. For a second radio, look in Settings, This program, A second radio.");
         return Ok(());
     }
-    let Err(e) = gui::run(Options { config, test: cli.test, test_port: 47_000, exe: None, spot_server: None }, cli.opengl) else { return Ok(()) };
+    let Err(e) = gui::run(Options { config, test: cli.test, test_port: 47_000, exe: None, spot_server: None, wspr_server: None }, cli.opengl) else { return Ok(()) };
     if cli.test {
         // Whoever runs the test reads this. A box would wait for somebody to click it.
         return Err(e);

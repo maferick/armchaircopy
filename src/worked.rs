@@ -137,9 +137,11 @@ impl Worked {
     }
 
     pub fn add(&mut self, e: &Entry, countries: &Countries) {
+        // JT65A and JT65B count as one mode.
+        let family = Mode::from_name(&e.mode).map_or(e.mode.as_str(), |m| m.family());
         for (kind, what) in self.what(&e.call, e.grid.as_deref(), countries) {
             for band in ["", &e.band] {
-                for mode in ["", &e.mode] {
+                for mode in ["", family] {
                     self.seen.insert((kind, what.clone(), band.into(), mode.into()));
                 }
             }
@@ -152,7 +154,7 @@ impl Worked {
         if self.seen.is_empty() {
             return vec![];
         }
-        let mode = if self.counting.by_mode { mode.name() } else { "" };
+        let mode = if self.counting.by_mode { mode.family() } else { "" };
         let mut out = vec![];
         for (kind, what) in self.what(call, grid, countries) {
             let on_band = match kind {

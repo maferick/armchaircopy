@@ -4,7 +4,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::mode::Mode;
+use crate::mode::{Mode, Wide};
 use crate::time::{Ms, moment, read_moment};
 
 /// Every band with its edges in kHz.
@@ -126,16 +126,73 @@ pub fn usual() -> Vec<Place> {
         (50318.0, Region::All),
         (144170.0, Region::All),
     ];
+    // The slow modes. On the higher bands they are used for contacts by the moon.
+    let jt65: [(f64, Region); 16] = [
+        (1838.0, Region::All),
+        (3570.0, Region::All),
+        (7076.0, Region::All),
+        (10138.0, Region::All),
+        (14076.0, Region::All),
+        (18102.0, Region::All),
+        (21076.0, Region::All),
+        (24917.0, Region::All),
+        (28076.0, Region::All),
+        (50276.0, Region::Two),
+        (50276.0, Region::Three),
+        (50310.0, Region::All),
+        (70102.0, Region::One),
+        (144120.0, Region::All),
+        (432065.0, Region::All),
+        (1296065.0, Region::All),
+    ];
+    let jt9: [(f64, Region); 13] = [
+        (136.0, Region::All),
+        (474.2, Region::All),
+        (1839.0, Region::All),
+        (3572.0, Region::All),
+        (7078.0, Region::All),
+        (10140.0, Region::All),
+        (14078.0, Region::All),
+        (18104.0, Region::All),
+        (21078.0, Region::All),
+        (24919.0, Region::All),
+        (28078.0, Region::All),
+        (50312.0, Region::All),
+        (70104.0, Region::One),
+    ];
+    // JT4 is for bands above these. What stands here is where JT65 is used for the same.
+    let jt4: [(f64, Region); 2] = [(432065.0, Region::All), (1296065.0, Region::All)];
+    let wspr: [(f64, Region); 17] = [
+        (136.0, Region::All),
+        (474.2, Region::All),
+        (1836.6, Region::All),
+        (3568.6, Region::All),
+        (7038.6, Region::All),
+        (10138.7, Region::All),
+        (14095.6, Region::All),
+        (18104.6, Region::All),
+        (21094.6, Region::All),
+        (24924.6, Region::All),
+        (28124.6, Region::All),
+        (50293.0, Region::Two),
+        (50293.0, Region::Three),
+        (70091.0, Region::One),
+        (144489.0, Region::All),
+        (432300.0, Region::All),
+        (1296500.0, Region::All),
+    ];
     let place = |mode, khz: f64, region| Place { region, main: khz == 50313.0, ..Place::new(mode, (khz * 1000.0).round() as u64) };
     let mut all: Vec<Place> = ft8.into_iter().map(|(k, r)| place(Mode::Ft8, k as f64, r)).collect();
     all.extend(ft4.into_iter().map(|(k, r)| place(Mode::Ft4, k, r)));
+    let slow: [(Mode, &[(f64, Region)]); 4] = [(Mode::Jt65(Wide::A), &jt65), (Mode::Jt9(Wide::A), &jt9), (Mode::Jt4(Wide::A), &jt4), (Mode::Wspr, &wspr)];
+    all.extend(slow.into_iter().flat_map(|(mode, all)| all.iter().map(move |(k, r)| place(mode, *k, *r))));
     sort(&mut all);
     all
 }
 
 /// First FT8 and then FT4, each from low to high.
 pub fn sort(all: &mut [Place]) {
-    all.sort_by_key(|p| (p.mode != Mode::Ft8, p.hz));
+    all.sort_by_key(|p| (Mode::ALL.iter().position(|m| m.family() == p.mode.family()), p.hz));
 }
 
 /// The list as a file. WSJT-X reads the same kind, `.qrg.json`, and writes it.
@@ -149,7 +206,7 @@ pub fn to_text(all: &[Place], now: Ms) -> String {
     };
     let one = |p: &Place| {
         json!({
-            "frequency": format!("{:.6}", p.hz as f64 / 1e6), "mode": p.mode.name(), "region": region(p.region), "description": p.note,
+            "frequency": format!("{:.6}", p.hz as f64 / 1e6), "mode": p.mode.family(), "region": region(p.region), "description": p.note,
             "source": "", "start_time": when(p.from), "end_time": when(p.until), "preferred": p.main,
         })
     };
@@ -167,7 +224,7 @@ pub fn from_text(text: &str) -> Result<(Vec<Place>, usize)> {
     let read = |v: &Value| {
         let text = |k: &str| v[k].as_str().unwrap_or("");
         let mhz: f64 = text("frequency").replace([' ', '\u{a0}'], "").replace(',', ".").parse().ok()?;
-        let mode = Mode::ALL.into_iter().find(|m| m.name() == text("mode"))?;
+        let mode = Mode::from_name(text("mode"))?;
         let region = match text("region") {
             "Region 1" => Region::One,
             "Region 2" => Region::Two,
@@ -180,7 +237,7 @@ pub fn from_text(text: &str) -> Result<(Vec<Place>, usize)> {
         Some(Place { region, main, note: text("description").into(), from: read_moment(text("start_time")), until: read_moment(text("end_time")), ..Place::new(mode, hz) })
     };
     let mut all: Vec<Place> = lines.iter().filter_map(read).collect();
-    ensure!(!all.is_empty(), "there is nothing in it for FT8 or FT4");
+    ensure!(!all.is_empty(), "there is nothing in it for the modes of this program");
     let skipped = lines.len() - all.len();
     sort(&mut all);
     Ok((all, skipped))
@@ -201,7 +258,7 @@ pub fn merge(all: &mut Vec<Place>, more: Vec<Place>) -> usize {
 
 /// The places of a mode in a part of the world, from low to high.
 pub fn of(all: &[Place], mode: Mode, region: Region, now: Ms) -> Vec<&Place> {
-    let here = |p: &&Place| p.mode == mode && p.is_open(now) && (p.region == Region::All || region == Region::All || p.region == region);
+    let here = |p: &&Place| p.mode.family() == mode.family() && p.is_open(now) && (p.region == Region::All || region == Region::All || p.region == region);
     let mut out: Vec<&Place> = all.iter().filter(here).collect();
     out.sort_by_key(|p| p.hz);
     out
@@ -215,7 +272,7 @@ pub fn on_band(all: &[Place], mode: Mode, region: Region, band: &str, now: Ms) -
 
 /// Whether nearly everybody who uses this mode is somewhere else.
 pub fn is_unusual(all: &[Place], mode: Mode, hz: u64) -> bool {
-    !all.iter().any(|p| p.mode == mode && p.hz.abs_diff(hz) <= 500)
+    !all.iter().any(|p| p.mode.family() == mode.family() && p.hz.abs_diff(hz) <= 500)
 }
 
 /// Reads what somebody types instead of a frequency: a band, or "165k" for that many kHz above the whole MHz of now.
@@ -284,7 +341,7 @@ mod tests {
         assert_eq!(from_text(&text).unwrap(), (all.clone(), 0));
         // As WSJT-X writes it, with other modes in it and dates that are empty.
         let theirs = r#"{"frequencies":[{"frequency":"14.074 000","mode":"FT8","region":"All","description":"","source":"","start_time":"","end_time":"","preferred":true},
-            {"frequency":"14.076000","mode":"JT65","region":"Region 1"},{"frequency":"10.131000","mode":"FT8","region":"Region 1","start_time":"2026-01-01T00:00:00Z"}]}"#;
+            {"frequency":"14.076000","mode":"Q65","region":"Region 1"},{"frequency":"10.131000","mode":"FT8","region":"Region 1","start_time":"2026-01-01T00:00:00Z"}]}"#;
         let (got, skipped) = from_text(theirs).unwrap();
         assert_eq!((got.len(), skipped, got[0].hz, got[0].region, got[1].main), (2, 1, 10_131_000, Region::One, true));
         assert_eq!((merge(&mut all, got.clone()), merge(&mut all, got)), (1, 0));

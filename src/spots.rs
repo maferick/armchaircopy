@@ -122,7 +122,7 @@ fn packet(now: Ms, number: u32, session: u32, explain: bool, me: &Receiver, spot
         all.extend(s.hz.to_be_bytes());
         // The distortion is not measured, so it is 0.
         all.extend([s.snr as u8, 0]);
-        text(&mut all, s.mode.name());
+        text(&mut all, s.mode.family());
         // 1: read from the signal by a program.
         all.push(1);
         text(&mut all, &s.grid);

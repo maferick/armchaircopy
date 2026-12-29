@@ -218,7 +218,7 @@ mod tests {
             "CQ G4ABC/P IO91", "K1ABC/R W9XYZ EN37", "TNX BOB 73 GL",
         ] {
             let tones = tones_of(Mode::Ft8, text).unwrap_or_else(|| panic!("{text}"));
-            let group = |g: usize| GRAY.iter().position(|t| *t == tones[symbol_of(g)] as usize).unwrap();
+            let group = |g: usize| GRAY.iter().position(|t| *t == tones[symbol_of(g)]).unwrap();
             let bits = (0..DATA).flat_map(|g| (0..3).map(move |i| group(g) >> (2 - i) & 1));
             let m = bits.take(77).enumerate().fold(0, |m, (i, b)| m | (b as u128) << i);
             assert_eq!(read(m, &calls).unwrap().text, text);

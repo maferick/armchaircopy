@@ -8,7 +8,7 @@ use std::path::Path;
 use anyhow::{Context as _, Result};
 use eframe::egui::{Context, Pos2, RawInput, Rect, vec2};
 
-use armchaircopy::config::{Colors, Config, Curve, Fall, Language, Look, SendTo, SourceKind};
+use armchaircopy::config::{Beacon, Colors, Config, Curve, Fall, Language, Look, SendTo, SourceKind};
 use armchaircopy::contact::Heard;
 use armchaircopy::contest::Activity;
 use armchaircopy::decoder::{Ask, Decode, Decoder, Depth, RATE, best};
@@ -18,7 +18,7 @@ use armchaircopy::sending::Output;
 use armchaircopy::radio::hamlib::Model;
 use armchaircopy::radio::{KeyBy, RadioSettings, Split};
 use armchaircopy::sound::shackpatch::{LineId, Net, Pc, PcLine, Setup, Station, ToShackPatch, View as StationView};
-use armchaircopy::mode::Mode;
+use armchaircopy::mode::{Mode, Wide};
 use armchaircopy::time::{Ms, parse};
 use armchaircopy::tones::sound_of;
 
@@ -90,7 +90,7 @@ struct Studio {
 impl Studio {
     fn new(folder: &Path, language: Language) -> Studio {
         // Never run, so it touches no sound and no network. The settings file is never written.
-        let engine = Engine::new(Options { config: folder.join("no-such-settings.json"), test: true, test_port: 47_000, exe: None, spot_server: None });
+        let engine = Engine::new(Options { config: folder.join("no-such-settings.json"), test: true, test_port: 47_000, exe: None, spot_server: None, wspr_server: None });
         let start = parse("20261228", "140500").expect("a real time");
         let mut window = Window::new(engine);
         window.stopped_at = Some(start);
@@ -104,26 +104,28 @@ impl Studio {
 
     /// Puts one period of the band through the program. All stations are `off` seconds later than they should be.
     fn hear(&mut self, at: Ms, signals: &[Signal], off: f32) {
-        let mut sound: Vec<f32> = (0..Mode::Ft8.samples()).map(|_| self.noise.next() * 0.01).collect();
+        let mode = self.window.engine.config().mode;
+        let mut sound: Vec<f32> = (0..mode.samples()).map(|_| self.noise.next() * 0.01).collect();
         for (text, hz, snr, late) in signals {
             let volume = 0.01 * (2.0 * 10f32.powf(snr / 10.0) * 2500.0 / 6000.0).sqrt();
-            let first = ((Mode::Ft8.starts_ms() as f32 / 1000.0 + late + off) * RATE as f32) as usize;
-            let tones = sound_of(Mode::Ft8, text, *hz as f64, RATE).expect("a text that can be sent");
+            let first = ((mode.starts_ms() as f32 / 1000.0 + late + off) * RATE as f32) as usize;
+            let tones = sound_of(mode, text, *hz as f64, RATE).expect("a text that can be sent");
             sound[first..].iter_mut().zip(tones).for_each(|(s, t)| *s += t * volume);
         }
         let ask = {
             let s = self.window.engine.lock();
             let special = s.set.rules.activity != Activity::Normal;
             let them = s.sequence.with().map(|w| w.call.clone());
-            Ask { depth: Depth::Deep, to_hz: 3000.0, me: "PA0BWL".into(), them, special, ..Ask::default() }
+            let from_hz = if mode == Mode::Wspr { 1400.0 } else { 100.0 };
+            Ask { mode, depth: Depth::Deep, from_hz, to_hz: if mode == Mode::Wspr { 1600.0 } else { 3000.0 }, me: "PA0BWL".into(), them, special, ..Ask::default() }
         };
-        let heard: Vec<Heard> = self.decoder.decode(&sound, &ask).into_iter().map(Heard::new).collect();
+        let heard: Vec<Heard> = self.decoder.decode(&sound, &ask).into_iter().map(|d| Heard::in_mode(d, mode)).collect();
         let mut s = self.window.engine.lock();
         for (i, piece) in sound.chunks(1200).enumerate() {
             s.waterfall.push(piece, at + (i as Ms + 1) * 100);
         }
         s.level_db = Some(-32.0);
-        s.heard(at, heard, at + 14_300);
+        s.heard(at, heard, at + mode.decode_at());
     }
 
     fn set(&self, c: Config) {
@@ -358,6 +360,55 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     s.window.stopped_at = Some(t + 5 * period + 14_600);
     s.picture("expedition-be")?;
 
+    // A contact in a slow mode, and WSPR.
+    let slow = |mode| {
+        let s = Studio::new(folder, language);
+        let mut c = s.window.engine.config();
+        c.set_mode(mode);
+        c.send_hz = 1560.0;
+        s.set(c);
+        s.window.engine.lock().log = log();
+        s.window.engine.lock().compare_again();
+        s
+    };
+    let mode = Mode::Jt65(Wide::A);
+    let (mut s, period) = (slow(mode), mode.period_ms());
+    s.hear(t, &[("CQ K1ABC FN42", 742.0, -19.0, 0.1), ("G4ABC W9XYZ -14", 1105.0, -12.0, 0.2), ("CQ DX GM4ABC IO85", 1893.0, -7.0, 0.1)], 0.0);
+    {
+        let mut st = s.window.engine.lock();
+        st.set_sending(true, t);
+        let h = st.periods[0].heard.iter().find(|h| h.text == "CQ K1ABC FN42").context("the decoder missed the CQ")?.clone();
+        st.answer(t, &h, t + 53_500);
+        st.tick(t + period + 100);
+    }
+    s.hear(t + period, &[("W9XYZ G4ABC R-17", 1105.0, -8.0, 0.2)], 0.0);
+    s.hear(t + 2 * period, &[("PA0BWL K1ABC -13", 742.0, -20.0, 0.1), ("G4ABC W9XYZ RRR", 1105.0, -11.0, 0.2), ("CQ DX GM4ABC IO85", 1893.0, -7.0, 0.1)], 0.0);
+    s.window.engine.lock().tick(t + 3 * period + 100);
+    s.window.stopped_at = Some(t + 3 * period + 21_000);
+    s.window.list = List::All;
+    s.picture("jt65")?;
+    let (mut s, period) = (slow(Mode::Wspr), Mode::Wspr.period_ms());
+    let c = s.window.engine.config();
+    s.set(Config { beacon: Beacon { report: true, ..Beacon::default() }, ..c });
+    for (i, signals) in [
+        &[("K1ABC FN42 37", 1431.0, -24.0, 0.3), ("G4ABC IO91 23", 1466.0, -11.0, 0.1), ("W9XYZ EN37 30", 1537.0, -21.0, 0.2)][..],
+        &[("GM4ABC IO85 37", 1512.0, -5.0, 0.1), ("JA1XYZ PM95 40", 1574.0, -26.0, 0.4)],
+        &[("K1ABC FN42 37", 1431.0, -23.0, 0.3), ("KA1ABC FN42 33", 1492.0, -18.0, 0.0), ("G4ABC IO91 23", 1466.0, -12.0, 0.1), ("W9XYZ EN37 30", 1537.0, -22.0, 0.2)],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        s.hear(t - 60_000 + i as Ms * period, signals, 0.0);
+    }
+    let now = t - 60_000 + 3 * period + 4000;
+    s.window.stopped_at = Some(now);
+    s.window.engine.lock().set_sending(true, now);
+    s.picture("wspr")?;
+    s.window.view = View::Settings;
+    s.window.draft.pretend = Some(StationView::default());
+    s.window.draft.find = "wspr".into();
+    s.picture("settings-wspr")?;
+
     // A contest, with its score above the log.
     let mut s = Studio::new(folder, language);
     let mut c = s.window.engine.config();
@@ -423,6 +474,9 @@ mod tests {
             "expedition-call",
             "expedition-be",
             "contest",
+            "jt65",
+            "wspr",
+            "settings-wspr",
             "settings-contest",
         ];
         for n in names.iter().flat_map(|n| [n.to_string(), format!("{n}-dutch")]) {

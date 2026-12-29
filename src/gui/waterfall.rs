@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, Align2, Color32, ColorImage, CornerRadius, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, pos2, vec2};
 
-use armchaircopy::config::{Config, Curve, Fall, HIGHEST_SEND_HZ, LOWEST_SEND_HZ};
+use armchaircopy::config::{Config, Curve, Fall};
 use armchaircopy::station::Station;
 use armchaircopy::time::hms;
 use armchaircopy::waterfall::{BIN_HZ, BINS, PER_SECOND};
@@ -29,7 +29,7 @@ fn shown(f: &Fall) -> std::ops::Range<usize> {
 impl Texture {
     /// Newest at the top, like in other programs for digital modes.
     fn update(&mut self, ctx: &egui::Context, s: &Station) -> &TextureHandle {
-        let (w, f) = (&s.waterfall, &s.set.fall);
+        let (w, f) = (&s.waterfall, &s.set.fall.for_mode(s.set.mode));
         if self.handle.is_none() || self.made.as_ref().is_none_or(|(n, was)| *n != w.made || was != f) {
             self.made = Some((w.made, f.clone()));
             let colors = fall_colors(f);
@@ -60,8 +60,8 @@ impl Texture {
 impl Window {
     pub fn waterfall(&mut self, ui: &mut Ui, s: &Station, config: &Config, height: f32) {
         let c = pal(ui.ctx());
-        let f = &config.fall;
         let mode = config.mode;
+        let f = &config.fall.for_mode(mode);
         let (whole, r) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
         let (scale, fall) = whole.split_top_bottom_at_y(whole.top() + 26.0);
         let wide = f.to_hz - f.from_hz;
@@ -71,7 +71,7 @@ impl Window {
         p.rect_filled(fall, 0.0, fall_colors(f)[0]);
         p.image(id, fall, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
 
-        let step = if wide > 1500.0 { 500 } else { 200 };
+        let step = if wide > 1500.0 { 500 } else if wide > 400.0 { 200 } else { 50 };
         for hz in (0..=5000).step_by(step).filter(|hz| (f.from_hz..f.to_hz).contains(&(*hz as f32))) {
             let x = x_of(hz as f32);
             let first = x - fall.left() < 12.0;
@@ -93,7 +93,9 @@ impl Window {
                 p.vline(x, fall.y_range(), Stroke::new(1.0, color));
             }
         };
-        mark(s.sequence.with().map(|w| w.hz).or(self.selected.as_ref().map(|(_, h)| h.hz)).unwrap_or(config.listen_hz), LAMP);
+        if mode.has_contacts() || self.selected.is_some() {
+            mark(s.sequence.with().map(|w| w.hz).or(self.selected.as_ref().map(|(_, h)| h.hz)).unwrap_or(config.listen_hz), LAMP);
+        }
         mark(s.send_hz(), RED);
         if s.is_fox() {
             // Room for the other messages.
@@ -101,7 +103,7 @@ impl Window {
         }
         p.rect_stroke(fall, 0.0, Stroke::new(1.0, c.edge), StrokeKind::Inside);
 
-        let hz_at = |x: f32| ((x - fall.left()) / fall.width() * wide + f.from_hz - mode.wide_hz() / 2.0).round().clamp(LOWEST_SEND_HZ, HIGHEST_SEND_HZ);
+        let hz_at = |x: f32| config.in_range(((x - fall.left()) / fall.width() * wide + f.from_hz - mode.wide_hz() / 2.0).round());
         if let Some(at) = r.interact_pointer_pos() {
             if r.clicked() {
                 let (hz, keys) = (hz_at(at.x), ui.input(|i| i.modifiers));

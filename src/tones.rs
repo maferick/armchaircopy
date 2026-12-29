@@ -3,6 +3,7 @@
 //! FT8 sends 79 symbols of 0.16 s, each one of eight tones 6.25 Hz apart. FT4 sends 105 symbols of 0.048 s in
 //! four tones. The frequency glides from tone to tone along a smoothed step (a Gaussian), so that the signal
 //! stays narrow. Written from the description in QEX, "The FT4 and FT8 Communication Protocols".
+//! The slow modes step from tone to tone.
 
 use std::f64::consts::{LN_2, PI, TAU};
 
@@ -40,7 +41,10 @@ pub fn sound_of(mode: Mode, text: &str, hz: f64, rate: u32) -> Option<Vec<f32>> 
     let out = (0..n).map(|i| {
         let at = i as f64 / symbol;
         let near = at.floor() as isize;
-        let shift: f64 = (near - 1..=near + 1).map(|s| tone(s) * pulse(at - s as f64 - 0.5, mode.smoothing())).sum();
+        let shift: f64 = match mode.smoothing() {
+            Some(bt) => (near - 1..=near + 1).map(|s| tone(s) * pulse(at - s as f64 - 0.5, bt)).sum(),
+            None => tone(near),
+        };
         // It fades in and out over an eighth of a symbol, against clicks.
         let edge = (i as f64).min((n - 1 - i) as f64) / ramp;
         let volume = if edge < 1.0 { (1.0 - (PI * edge).cos()) / 2.0 } else { 1.0 };
@@ -101,9 +105,9 @@ mod tests {
 
     #[test]
     fn the_pulses_of_neighbours_add_up_to_one() {
-        for (i, mode) in (0..100).flat_map(|i| Mode::ALL.map(|m| (i, m))) {
+        for (i, bt) in (0..100).flat_map(|i| [2.0, 1.0].map(|bt| (i, bt))) {
             let t = i as f64 / 100.0 - 0.5;
-            let sum: f64 = (-2..=2).map(|s| pulse(t - s as f64, mode.smoothing())).sum();
+            let sum: f64 = (-2..=2).map(|s| pulse(t - s as f64, bt)).sum();
             assert!((sum - 1.0).abs() < 1e-5, "{t}: {sum}");
         }
         assert!((erf(0.5) - 0.5204998778).abs() < 1e-6);
@@ -112,7 +116,8 @@ mod tests {
     #[test]
     fn length_and_volume() {
         for mode in Mode::ALL {
-            let s = sound_of(mode, "CQ K1ABC FN42", 1500.0, 48_000).unwrap();
+            let text = if mode.has_contacts() { "CQ K1ABC FN42" } else { "K1ABC FN42 37" };
+            let s = sound_of(mode, text, 1500.0, 48_000).unwrap();
             assert_eq!(s.len(), (mode.lasts_s() * 48_000.0).round() as usize);
             assert!(s[0] == 0.0 && s.iter().all(|v| v.abs() <= 1.0) && s.iter().any(|v| *v > 0.99));
         }

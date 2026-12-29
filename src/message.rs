@@ -24,6 +24,12 @@ pub enum Message {
         from: String,
         db: i32,
     },
+    /// WSPR: who, where and with how much power, in dBm. No call sign: it came as a number that nobody explained yet.
+    Beacon {
+        from: Option<String>,
+        grid: Option<String>,
+        dbm: u32,
+    },
     Other,
 }
 
@@ -116,6 +122,21 @@ fn read_says(rest: &[&str]) -> Option<Says> {
 }
 
 impl Message {
+    /// Reads a text of WSPR. There a locator and a number stand where other modes have something else.
+    pub fn read_beacon(text: &str) -> Message {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let (who, grid, dbm) = match words[..] {
+            [who, grid, dbm] => (who, Some(grid), dbm),
+            [who, dbm] => (who, None, dbm),
+            _ => return Message::Other,
+        };
+        let from = Some(who.trim_matches(['<', '>'])).filter(|c| is_call(c)).map(String::from);
+        match (grid.is_none_or(is_locator), dbm.parse()) {
+            (true, Ok(dbm)) => Message::Beacon { from, grid: grid.map(String::from), dbm },
+            _ => Message::Other,
+        }
+    }
+
     pub fn read(text: &str) -> Message {
         let words: Vec<&str> = text.split_whitespace().collect();
         // A call sign that travelled as a number is between < and >.
@@ -123,6 +144,8 @@ impl Message {
         let grid = |w: Option<&&str>| w.filter(|g| is_grid(g)).map(|g| g.to_string());
         // The thanks are for somebody else.
         let words = words.strip_prefix(&["TU;"]).unwrap_or(&words);
+        // In JT65 and JT4 this says that both call signs were read, also when the rest is too weak for a report.
+        let words = words.strip_suffix(&["OOO"]).unwrap_or(words);
         match words[..] {
             [done, "RR73;", next, from, db] => match (call(done), call(next), read_report(db)) {
                 (Some(done), Some(next), Some(db)) => Message::Both { done, next, from: call(from).unwrap_or_default(), db },
@@ -147,6 +170,7 @@ impl Message {
         match self {
             Message::Cq { from, .. } | Message::To { from, .. } => Some(from),
             Message::Both { from, .. } => Some(from.as_str()).filter(|f| !f.is_empty()),
+            Message::Beacon { from, .. } => from.as_deref(),
             Message::Other => None,
         }
     }
@@ -205,11 +229,22 @@ mod tests {
                 "PA0BWL RR73; W9XYZ <KH1/KH7Z> -08",
                 Message::Both { done: "PA0BWL".into(), next: "W9XYZ".into(), from: "KH1/KH7Z".into(), db: -8 },
             ),
+            ("PA0BWL K1ABC FN42 OOO", to(Says::Grid("FN42".into()))),
             ("", Message::Other),
         ] {
             assert_eq!(Message::read(text), m, "{text}");
         }
         assert!(Message::read("PA0BWL/P K1ABC -09").is_for("PA0BWL"));
+        let beacon = |from: Option<&str>, grid: Option<&str>| Message::Beacon { from: from.map(Into::into), grid: grid.map(Into::into), dbm: 37 };
+        for (text, m) in [
+            ("K1ABC FN42 37", beacon(Some("K1ABC"), Some("FN42"))),
+            ("PJ4/K1ABC 37", beacon(Some("PJ4/K1ABC"), None)),
+            ("<PJ4/K1ABC> FK52UD 37", beacon(Some("PJ4/K1ABC"), Some("FK52UD"))),
+            ("<...> FK52UD 37", beacon(None, Some("FK52UD"))),
+            ("K1ABC W9XYZ 73", Message::Other),
+        ] {
+            assert_eq!(Message::read_beacon(text), m, "{text}");
+        }
         assert!(!Message::read("K1ABC PA0BWL -09").is_for("PA0BWL"));
         assert!(!to(Says::Nothing).is_for(""));
         for (text, mine) in [("PA0BWL <...>", true), ("<PA0BWL/P> K1ABC R 579 MA", true), ("K1ABC PA0BWL -09", false), ("PA0BWL", false), ("K1ABC RR73; PA0BWL <...> -08", true)] {

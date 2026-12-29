@@ -60,7 +60,11 @@ pub struct Heard {
 
 impl Heard {
     pub fn new(d: crate::decoder::Decode) -> Self {
-        Heard { message: Message::read(&d.text), text: d.text, hz: d.hz, snr: d.snr, dt: d.dt, kinds: vec![], country: None }
+        Heard::in_mode(d, Mode::Ft8)
+    }
+
+    pub fn in_mode(d: crate::decoder::Decode, mode: Mode) -> Self {
+        Heard { message: if mode == Mode::Wspr { Message::read_beacon(&d.text) } else { Message::read(&d.text) }, text: d.text, hz: d.hz, snr: d.snr, dt: d.dt, kinds: vec![], country: None }
     }
 }
 
@@ -386,6 +390,9 @@ impl Sequence {
 
     /// What this station would send at a step of this contact.
     pub fn text_at(&self, step: Step) -> String {
+        if self.mode.is_slow() {
+            return self.slow_text_at(step);
+        }
         let me = &self.me;
         let (them, db) = self.with().map_or(("", 0), |c| (c.call.as_str(), c.sent));
         // A call sign like PJ4/K1ABC takes the room of the locator.
@@ -416,6 +423,26 @@ impl Sequence {
             // FT4 has no time for one more round.
             Step::RogerBye if self.rules.rrr && self.mode == Mode::Ft8 => format!("{them} {me} RRR"),
             Step::RogerBye => format!("{them} {me} RR73"),
+            Step::Bye => format!("{them} {me} 73"),
+        };
+        text.trim_end().into()
+    }
+
+    /// The same in JT65, JT9 and JT4. Those have room for a long call sign only in a CQ, or at the end.
+    fn slow_text_at(&self, step: Step) -> String {
+        let (me, long) = (base(&self.me), base(&self.me) != self.me);
+        let (them, db) = self.with().map_or(("", 0), |c| (base(&c.call), c.sent));
+        let wanted = &self.rules.wanted;
+        // Only like CQ DX or CQ 040.
+        let fits = wanted.len() == 2 && wanted.bytes().all(|b| b.is_ascii_uppercase()) || wanted.len() == 3 && wanted.bytes().all(|b| b.is_ascii_digit());
+        let text = match step {
+            Step::Cq if fits && !long => format!("CQ {wanted} {me} {}", self.grid),
+            Step::Cq => format!("CQ {} {}", self.me, self.grid),
+            Step::Answer => format!("{them} {me} {}", self.grid),
+            Step::Report => format!("{them} {me} {}", report(db.min(-1))),
+            Step::RReport => format!("{them} {me} R{}", report(db.min(-1))),
+            Step::RogerBye => format!("{them} {me} RRR"),
+            Step::Bye if long => format!("DE {} 73", self.me),
             Step::Bye => format!("{them} {me} 73"),
         };
         text.trim_end().into()
@@ -625,6 +652,22 @@ mod tests {
 
     fn heard(text: &str, snr: f32) -> Heard {
         Heard::new(crate::decoder::Decode { text: text.into(), hz: 1000.0, snr, dt: 0.1 })
+    }
+
+    /// Every message of a contact fits in every slow mode, for normal and for long call signs.
+    #[test]
+    fn slow_modes_carry_every_message() {
+        use crate::mode::Wide;
+        for (mode, me, them) in [(Mode::Jt65(Wide::B), "PA0BWL", "K1ABC"), (Mode::Jt9(Wide::A), "PA0BWL/P", "PJ4/K1ABC"), (Mode::Jt4(Wide::F), "PJ4/PA0BWL", "W9XYZ/7")] {
+            let mut s = Sequence::new(me, "AA00");
+            (s.mode, s.rules.wanted) = (mode, "DX".into());
+            s.call(them, None, 1000.0, T, true);
+            for step in [Step::Cq, Step::Answer, Step::Report, Step::RReport, Step::RogerBye, Step::Bye] {
+                let text = s.text_at(step);
+                assert!(crate::decoder::tones_of(mode, &text).is_some(), "{text}");
+            }
+            assert_eq!(s.text_at(Step::RReport), format!("{} PA0BWL R-10", base(them)));
+        }
     }
 
     /// Plays one minute after the other: what they send, and what we send in the period after it.

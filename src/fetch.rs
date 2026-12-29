@@ -11,8 +11,8 @@ pub fn to_file(url: &str, to: &Path) -> Result<()> {
     let here = url.starts_with("http://127.0.0.1:");
     ensure!(url.starts_with("https://") || here, "the address has to begin with https://");
     let _ = std::fs::remove_file(to);
-    // Windows keeps old copies. With something new behind the address it asks again.
-    let fresh = format!("{url}?{}", crate::time::now());
+    // Windows keeps old copies. With something new behind the address it asks again. A question is new already.
+    let fresh = if url.contains('?') { url.to_string() } else { format!("{url}?{}", crate::time::now()) };
     // SAFETY: both texts live through the call, and there is nobody to call back.
     unsafe { URLDownloadToFileW(None, &HSTRING::from(fresh), &HSTRING::from(to), 0, None) }.context("the file does not come")?;
     Ok(())

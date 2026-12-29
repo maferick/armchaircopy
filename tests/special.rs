@@ -17,7 +17,7 @@ fn come_back_as_they_were_sent() {
         "K1ABC W9XYZ R-12",
         "CQ PA0BWL AA00",
     ];
-    for mode in Mode::ALL {
+    for mode in Mode::QUICK {
         let mut sound = vec![0f32; mode.samples()];
         let start = (mode.starts_ms() * RATE as i64 / 1000) as usize;
         for (i, text) in texts.iter().enumerate() {

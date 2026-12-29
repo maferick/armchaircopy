@@ -41,7 +41,7 @@ impl Run {
         let config = folder.join("armchaircopy.json");
         c.save(&config).unwrap();
         let spot_server = Some(map.local_addr().unwrap().to_string());
-        let engine = Engine::new(Options { config, test: true, test_port: 47_000, exe: None, spot_server });
+        let engine = Engine::new(Options { config, test: true, test_port: 47_000, exe: None, spot_server, wspr_server: None });
         engine.run();
         Run { folder, engine, others, map }
     }
@@ -241,7 +241,7 @@ fn a_second_copy_has_its_own_settings_and_the_same_log() {
     let folder = &one.folder;
     begin_copy(folder, "Hall").unwrap();
     let config = settings_of(folder, "Hall");
-    let two = Engine::new(Options { config: config.clone(), test: true, test_port: 47_000, exe: None, spot_server: None });
+    let two = Engine::new(Options { config: config.clone(), test: true, test_port: 47_000, exe: None, spot_server: None, wspr_server: None });
     let c = two.config();
     assert_eq!((c.locator.as_str(), c.radio.port.as_str(), c.telling.name.as_str()), ("AA00aa", "", "Armchair Copy Hall"));
     assert!(c.id != one.engine.config().id, "ShackPatch has to see two programs");

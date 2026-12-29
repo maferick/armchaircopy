@@ -6,9 +6,11 @@
 
 mod ft8lib;
 mod own;
+mod slow;
 
-pub use ft8lib::{Ft8Lib, tones_of};
+pub use ft8lib::Ft8Lib;
 pub use own::Own;
+pub use slow::Slow;
 
 use serde::{Deserialize, Serialize};
 
@@ -77,11 +79,40 @@ pub trait Decoder: Send {
     ///
     /// Called for every period, in order, on a thread of its own, and once more for the last one if the user
     /// asks for that. It may keep what it learns, such as call signs, for later periods. The answer should be
-    /// there before the period is over, which is within 0.8 seconds.
+    /// there before the period is over, which is within 0.8 seconds in FT8 and 7 in the slow modes.
     fn decode(&mut self, sound: &[f32], ask: &Ask) -> Vec<Decode>;
+
+    /// Forgets what it learned from earlier periods.
+    fn forget(&mut self) {}
+}
+
+/// Each mode goes to the decoder that reads it best.
+struct Best {
+    quick: Own,
+    slow: Slow,
+}
+
+impl Decoder for Best {
+    fn modes(&self) -> &[Mode] {
+        &Mode::ALL
+    }
+
+    fn decode(&mut self, sound: &[f32], ask: &Ask) -> Vec<Decode> {
+        if ask.mode.is_slow() { self.slow.decode(sound, ask) } else { self.quick.decode(sound, ask) }
+    }
+
+    fn forget(&mut self) {
+        self.quick.forget();
+        self.slow.forget();
+    }
 }
 
 /// The decoder that the program uses.
 pub fn best() -> Box<dyn Decoder> {
-    Box::new(Own::new())
+    Box::new(Best { quick: Own::new(), slow: Slow::new() })
+}
+
+/// The tones of a text. None if the mode cannot carry it exactly as it is written.
+pub fn tones_of(mode: Mode, text: &str) -> Option<Vec<usize>> {
+    if mode.is_slow() { slow::tones_of(mode, text) } else { ft8lib::tones_of(mode, text).map(|t| t.into_iter().map(usize::from).collect()) }
 }

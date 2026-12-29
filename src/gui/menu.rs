@@ -48,7 +48,7 @@ pub const KEYS: [(&str, &str); 35] = [
     ("Shift+F6", "All other recordings in the folder"),
     ("F11, F12", "Listen 1 Hz lower or higher"),
     ("Ctrl+F11, F12", "Listen and send 1 Hz lower or higher"),
-    ("Shift+F11, F12", "Send 60 Hz lower or higher (90 Hz in FT4)"),
+    ("Shift+F11, F12", "Send 60 Hz lower or higher (90 Hz in FT4, 10 Hz in WSPR)"),
     ("Ctrl+Shift+F11, F12", "Dial 2 kHz lower or higher"),
     ("Page Up, Page Down", "Next band up or down"),
     ("Alt+G", "Start the contact again from its first message"),
@@ -221,14 +221,21 @@ impl Window {
             if key(none, k) || key(ctrl, k) {
                 let both = key(ctrl, k);
                 self.change(move |c| {
-                    c.listen_hz = (c.listen_hz + way).clamp(200.0, 2900.0);
+                    c.listen_hz = c.in_range(c.listen_hz + way);
                     if both {
-                        c.send_hz = (c.send_hz + way).clamp(200.0, 2900.0);
+                        c.send_hz = c.in_range(c.send_hz + way);
                     }
                 });
             }
             if key(shift, k) {
-                self.change(move |c| c.send_hz = (c.send_hz + way * if c.mode == Mode::Ft4 { 90.0 } else { 60.0 }).clamp(200.0, 2900.0));
+                self.change(move |c| {
+                    let step = match c.mode {
+                        Mode::Ft4 => 90.0,
+                        Mode::Wspr => 10.0,
+                        _ => 60.0,
+                    };
+                    c.send_hz = c.in_range(c.send_hz + way * step);
+                });
             }
             if key(ctrl_shift, k) {
                 let hz = s.set.dial.saturating_add_signed(way as i64 * 2000);
@@ -284,7 +291,7 @@ impl Window {
             let more = !self.engine.after_the_last().is_empty();
             ui.menu_button(tr("Listen to an example"), |ui| {
                 for m in Mode::ALL {
-                    if ui.button(tr(m.name())).on_hover_text(tr(EXAMPLE)).clicked() {
+                    if ui.button(tr(m.family())).on_hover_text(tr(EXAMPLE)).clicked() {
                         self.work(move |e, _| e.play_sample(m));
                         ui.close();
                     }
@@ -328,6 +335,7 @@ impl Window {
                 files::show(&self.engine.recordings());
             }
             ui.menu_button(tr("Clean up"), |ui| {
+                self.twice(ui, "Forget what was heard before", "Click again: then weak signals take longer".into(), |e, _| e.forget());
                 self.twice(ui, "Begin a new log", "Click again: the old log stays in the folder".into(), |e, now| {
                     let mut s = e.lock();
                     let text = match s.log.put_aside(now) {

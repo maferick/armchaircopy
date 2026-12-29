@@ -85,7 +85,9 @@ impl Window {
             if s.to_log.is_some() || self.form.is_some() {
                 self.log_form(ui, s);
             }
-            if s.is_fox() {
+            if !config.mode.has_contacts() {
+                self.beacon(ui, s, config);
+            } else if s.is_fox() {
                 self.fox(ui, s, config);
             } else {
                 self.progress(ui, s, config);
@@ -119,8 +121,8 @@ impl Window {
                 self.tune(s);
             }
             for (extra, text) in [(Extra::Text, "Send a text"), (Extra::Call, "Call a station")] {
-                // The Fox only answers.
-                if extra == Extra::Call && s.is_fox() {
+                // The Fox only answers, and WSPR has nothing to say.
+                if extra == Extra::Call && s.is_fox() || !config.mode.has_contacts() {
                     continue;
                 }
                 if ui.add(Button::new(tr(text)).selected(self.extra == Some(extra))).clicked() {
@@ -132,7 +134,7 @@ impl Window {
         if let Some(text) = &s.free {
             small(ui, format!("\"{text}\" goes out once, instead of your next message."), c.muted);
         }
-        let Some(extra) = self.extra else { return };
+        let Some(extra) = self.extra.filter(|_| config.mode.has_contacts()) else { return };
         let hint = if extra == Extra::Text { "TNX 73 GL" } else { "K1ABC" };
         let (mut go, mut picked) = (false, None);
         field_line(ui, |ui| {
@@ -245,12 +247,13 @@ impl Window {
         let mut rules = was.clone();
         field_line(ui, |ui| {
             let c = pal(ui.ctx());
-            let everybody = if rules.activity.cq().is_empty() { "everybody" } else { rules.activity.cq() };
+            let everybody = if rules.activity.cq().is_empty() || config.mode.is_slow() { "everybody" } else { rules.activity.cq() };
             ui.label(rich("CQ for").font(body(13.0)).color(c.muted));
             let shown = if rules.wanted.is_empty() { everybody } else { &rules.wanted }.to_string();
             egui::ComboBox::from_id_salt("wanted").selected_text(tr(shown)).width(72.0).show_ui(ui, |ui| {
                 ui.selectable_value(&mut rules.wanted, String::new(), tr(everybody));
-                for w in ["DX", "EU", "NA", "SA", "AS", "AF", "OC", "TEST", "POTA", "SOTA"] {
+                // The slow modes have room for two letters.
+                for w in ["DX", "EU", "NA", "SA", "AS", "AF", "OC", "TEST", "POTA", "SOTA"].into_iter().filter(|w| w.len() == 2 || !config.mode.is_slow()) {
                     ui.selectable_value(&mut rules.wanted, w.into(), tr(w));
                 }
             });
@@ -383,7 +386,7 @@ impl Window {
                         (_, Some(r)) => format!("{} dB", report(r)),
                         _ => "not yet".into(),
                     };
-                    let contest = config.rules.activity.is_contest();
+                    let contest = config.rules.activity.is_contest() && !config.mode.is_slow();
                     egui::Grid::new("reports").num_columns(2).spacing(vec2(16.0, 2.0)).show(ui, |ui| {
                         ui.label(rich("You hear them at").color(c.muted));
                         let mut db = w.sent;
@@ -408,7 +411,7 @@ impl Window {
             for step in steps.into_iter().filter(|step| !hound || *step != Step::Bye) {
                 let done = step < now;
                 let text = if step == Step::Report && now == Step::Cq { "(the report)".into() } else { s.sequence.text_at(step) };
-                let text = if step == Step::RogerBye && now == Step::Cq { "(RR73)".into() } else { text };
+                let text = if step == Step::RogerBye && now == Step::Cq { if config.mode.is_slow() { "(RRR)" } else { "(RR73)" }.into() } else { text };
                 ui.horizontal(|ui| {
                     let (mark, color) = match () {
                         _ if done => (icon::CHECK, c.good_text),

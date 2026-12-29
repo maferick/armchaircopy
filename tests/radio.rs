@@ -115,7 +115,7 @@ fn the_band_goes_both_ways() {
     }
     let path = folder.join("armchaircopy.json");
     Config { radio: pretend(), band: "40m".into(), ..Config::default() }.save(&path).unwrap();
-    let engine = Engine::new(Options { config: path, test: true, test_port: 47_000, exe: Some(EXE.into()), spot_server: None });
+    let engine = Engine::new(Options { config: path, test: true, test_port: 47_000, exe: Some(EXE.into()), spot_server: None, wspr_server: None });
     engine.run();
     let until = |what: &str, done: &dyn Fn() -> bool| {
         let start = Instant::now();

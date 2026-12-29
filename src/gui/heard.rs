@@ -12,6 +12,7 @@ use armchaircopy::station::Station;
 use armchaircopy::time::{Ms, hms};
 use armchaircopy::worked::Kind;
 
+use super::slow::watts;
 use super::theme::*;
 use super::words::{rich, tr};
 use super::{Do, List, Window};
@@ -73,7 +74,9 @@ impl Window {
         }
         ui.painter().text(pos2(head.left() + TEXT, head.center().y), Align2::LEFT_CENTER, tr("Message"), body(13.0), c.muted);
 
-        let (all, only_cq) = (self.list == List::All, self.only_cq);
+        // In WSPR there is nobody to answer, so all messages are there.
+        let contacts = s.set.mode.has_contacts();
+        let (all, only_cq) = (self.list == List::All || !contacts, self.only_cq && contacts);
         let with = s.sequence.with().map(|w| w.call.as_str());
         let wide = s.set.mode.wide_hz();
         let wanted = |h: &Heard| match () {
@@ -182,6 +185,7 @@ fn grid_of(h: &Heard) -> Option<&str> {
     match &h.message {
         Message::Cq { grid, .. } => grid.as_deref(),
         Message::To { says: Says::Grid(g), .. } => Some(g),
+        Message::Beacon { grid, .. } => grid.as_deref(),
         _ => None,
     }
 }
@@ -223,6 +227,7 @@ fn message(ui: &Ui, rect: Rect, h: &Heard, s: &Station, config: &Config, now: Op
     let known = h.message.from().is_some_and(|f| s.log.has(f, &config.band));
     let news = marked.map(|(k, _)| k.names().1).filter(|t| !t.is_empty());
     let tag = match () {
+        _ if let Message::Beacon { dbm, .. } = &h.message => Some((watts(*dbm), c.muted)),
         _ if for_me => Some(("For you".to_string(), c.ink)),
         _ if news.is_some() => Some((news.unwrap_or_default().to_string(), c.ink)),
         _ if known => Some((format!("{} in your log", icon::CHECK), c.muted)),

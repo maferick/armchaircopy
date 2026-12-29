@@ -218,9 +218,9 @@ impl Window {
         if a == Activity::Normal {
             return false;
         }
-        let idle = matches!(a, Activity::Hound | Activity::Fox) && config.mode != Mode::Ft8;
+        let idle = matches!(a, Activity::Hound | Activity::Fox) && config.mode != Mode::Ft8 || config.mode.is_slow();
         let text = rich(a.name()).font(strong(15.0)).color(ON_BRASS);
-        let hint = if idle { "This only works in FT8. In FT4 you make normal contacts now." } else { "You do not make normal contacts now. Click to change that." };
+        let hint = if idle { "This does not work in the mode of now. You make normal contacts." } else { "You do not make normal contacts now. Click to change that." };
         if ui.add(Button::new(text).fill(if idle { AMBER.gamma_multiply(0.5) } else { AMBER })).on_hover_text(tr(hint)).clicked() {
             self.open_settings(Page::Special);
         }

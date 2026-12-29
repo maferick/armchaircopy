@@ -11,6 +11,7 @@ pub mod measure;
 mod painter;
 pub mod pictures;
 mod settings;
+mod slow;
 mod special;
 mod theme;
 mod waterfall;
@@ -319,12 +320,13 @@ impl Window {
             ui.add_space(8.0);
             ui.scope(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                for m in Mode::ALL {
+                for m in Mode::QUICK {
                     let r = ui.add(egui::Button::new(rich(m.name()).font(strong(16.0))).selected(config.mode == m));
                     if r.on_hover_text(tr(format!("Periods of {}", m.period_text()))).clicked() {
                         self.work(move |e, _| e.choose_mode(m));
                     }
                 }
+                self.slow_modes(ui, config);
             });
             self.dial(ui, config);
             if let Some(r) = self.engine.radio().map(|r| r.view()) {
@@ -500,7 +502,11 @@ impl Window {
         self.waterfall(ui, s, config, height);
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            for (list, text) in [(List::Callers, "Calling now"), (List::All, "All messages"), (List::Here, "Near you")] {
+            let contacts = config.mode.has_contacts();
+            if !contacts {
+                ui.label(rich("Whom you hear").font(strong(17.0)));
+            }
+            for (list, text) in [(List::Callers, "Calling now"), (List::All, "All messages"), (List::Here, "Near you")].into_iter().filter(|_| contacts) {
                 let text = rich(text).font(strong(17.0));
                 let r = ui.add(egui::Button::new(text).selected(self.list == list));
                 let r = if list == List::Here { r.on_hover_text(tr("Messages at the place that you listen to, and everything of your contact")) } else { r };
@@ -508,21 +514,22 @@ impl Window {
                     self.list = list;
                 }
             }
-            if self.list == List::All {
+            if self.list == List::All && contacts {
                 ticks(ui, |ui| ui.checkbox(&mut self.only_cq, tr("Only CQ")));
             }
-            if self.list == List::Callers && !s.is_fox() {
+            if self.list == List::Callers && !s.is_fox() && contacts {
                 let hint = "Only stations with something new for you, by the list in Settings, What is new. Whoever calls you is always there.";
                 ticks(ui, |ui| ui.checkbox(&mut self.only_new, tr("Only new")).on_hover_text(tr(hint)));
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let lock = if config.hold { icon::LOCK_SIMPLE } else { icon::LOCK_SIMPLE_OPEN };
-                let hint = if config.hold { "You always send here. Click to let it follow the station that you answer." } else { "It follows the station that you answer. Click to keep it here." };
-                if ui.button(tr(lock)).on_hover_text(tr(hint)).clicked() {
+                // Nobody is answered in WSPR, so nothing is followed.
+                let lock = if config.hold || !contacts { icon::LOCK_SIMPLE } else { icon::LOCK_SIMPLE_OPEN };
+                let hint = if !contacts { "In WSPR you always send here." } else if config.hold { "You always send here. Click to let it follow the station that you answer." } else { "It follows the station that you answer. Click to keep it here." };
+                if ui.add_enabled(contacts, egui::Button::new(tr(lock))).on_hover_text(tr(hint)).clicked() {
                     self.change(|c| c.hold = !c.hold);
                 }
                 let mut hz = s.send_hz();
-                let r = ui.add(egui::DragValue::new(&mut hz).range(armchaircopy::config::LOWEST_SEND_HZ..=armchaircopy::config::HIGHEST_SEND_HZ).max_decimals(0).suffix(tr(" Hz")));
+                let r = ui.add(egui::DragValue::new(&mut hz).range(config.send_range()).max_decimals(0).suffix(tr(" Hz")));
                 if r.on_hover_text(tr("Drag it, or click and type")).changed() {
                     self.change(move |c| c.send_hz = hz);
                 }
@@ -530,6 +537,7 @@ impl Window {
             });
         });
         match self.list {
+            _ if !config.mode.has_contacts() => self.heard(ui, s, config),
             List::Callers if s.is_fox() => self.fox_list(ui, s, config),
             List::Callers => self.callers(ui, s, callers),
             _ => self.heard(ui, s, config),
@@ -682,7 +690,7 @@ mod tests {
     impl Hands {
         fn new() -> Hands {
             let config = std::env::temp_dir().join("armchaircopy-hands-never-written.json");
-            let engine = Engine::new(Options { config, test: true, test_port: 47_000, exe: None, spot_server: None });
+            let engine = Engine::new(Options { config, test: true, test_port: 47_000, exe: None, spot_server: None, wspr_server: None });
             let ctx = Context::default();
             theme::apply(&ctx, armchaircopy::config::Look::Dark, 1.0);
             engine.pretend(Config { locator: "AA00".into(), dial: 14_074_000, ..Config::default() });

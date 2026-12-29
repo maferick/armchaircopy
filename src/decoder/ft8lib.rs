@@ -226,8 +226,8 @@ fn tones(mode: Mode, m: &ffi::Message) -> Vec<u8> {
     // SAFETY: both read 10 bytes, and write as many as the mode has symbols.
     unsafe {
         match mode {
-            Mode::Ft8 => ffi::ft8_encode(m.payload.as_ptr(), out.as_mut_ptr()),
             Mode::Ft4 => ffi::ft4_encode(m.payload.as_ptr(), out.as_mut_ptr()),
+            _ => ffi::ft8_encode(m.payload.as_ptr(), out.as_mut_ptr()),
         }
     }
     out
@@ -240,7 +240,7 @@ pub struct Ft8Lib {
 
 impl Ft8Lib {
     pub fn new() -> Self {
-        Ft8Lib { shapes: Mode::ALL.map(Shape::new), calls: Calls::default() }
+        Ft8Lib { shapes: Mode::QUICK.map(Shape::new), calls: Calls::default() }
     }
 }
 
@@ -339,8 +339,8 @@ impl Shape {
         let signal = (power - noise * n).max(noise * n * 0.02) * 2.0 / (n * n);
         // The tones glide into each other, which costs the measurement above a little.
         let glide = match self.mode {
-            Mode::Ft8 => 0.9,
             Mode::Ft4 => 1.8,
+            _ => 0.9,
         };
         (start, hz, 10.0 * (signal / (noise * 2500.0 / (RATE as f32 / 2.0))).log10() + glide)
     }
@@ -394,7 +394,7 @@ impl Shape {
 
 impl Decoder for Ft8Lib {
     fn modes(&self) -> &[Mode] {
-        &Mode::ALL
+        &Mode::QUICK
     }
 
     fn decode(&mut self, sound: &[f32], ask: &Ask) -> Vec<Decode> {

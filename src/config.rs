@@ -17,6 +17,7 @@ use crate::mode::Mode;
 use crate::places::{self, Place, Region, band_of};
 use crate::radio::RadioSettings;
 use crate::sound::device::Side;
+use crate::packing72::is_power;
 use crate::sound::shackpatch::{LineId, Saved, new_id};
 use crate::time::{Ms, now};
 use crate::worked::{self, Counting, Mark};
@@ -121,6 +122,20 @@ pub struct Fall {
     pub curve: Curve,
     /// A line and the time at the start of each period.
     pub times: bool,
+}
+
+impl Fall {
+    /// As it is shown in this mode: enough of a slow one to see a whole period, and of WSPR only its own part.
+    pub fn for_mode(&self, mode: Mode) -> Fall {
+        let mut f = self.clone();
+        if mode.is_slow() {
+            f.seconds = f.seconds.max(2 * (mode.period_ms() / 1000) as u32);
+        }
+        if mode == Mode::Wspr {
+            (f.from_hz, f.to_hz) = (1350.0, 1650.0);
+        }
+        f
+    }
 }
 
 impl Default for Fall {
@@ -253,6 +268,9 @@ pub struct Config {
     /// The place in the waterfall that the user listens to.
     pub listen_hz: f32,
     pub rules: Rules,
+    pub beacon: Beacon,
+    /// In the slow modes: look only so many Hz around the place that the user listens to. 0: everywhere.
+    pub look_near_hz: u32,
     /// A contest counts from here.
     pub contest_since: Ms,
     /// The next contact of the contest gets a number that is this much higher than the count of this program.
@@ -324,10 +342,47 @@ pub struct Config {
     pub others: Vec<Aside>,
 }
 
+/// What the station does in WSPR.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Beacon {
+    /// In how many of the periods it sends, out of a hundred.
+    pub percent: u32,
+    /// The power that others see, in dBm.
+    pub dbm: u32,
+    /// Every second time with the locator of six characters.
+    pub exact: bool,
+    /// Tells WSPRnet which stations are heard here.
+    pub report: bool,
+    /// Another band in every period: these, one after the other. The radio has to be linked.
+    pub hop: bool,
+    pub bands: Vec<String>,
+    /// Sending goes off when nobody touched the program for so many minutes. 0: never.
+    pub alone_min: u32,
+}
+
+impl Default for Beacon {
+    fn default() -> Self {
+        Beacon { percent: 20, dbm: 37, exact: false, report: false, hop: false, bands: vec![], alone_min: 60 }
+    }
+}
+
+impl Beacon {
+    /// The band for this period. Everybody who hops can have the same one, because it goes by the clock.
+    pub fn band_at(&self, period: Ms) -> Option<&str> {
+        let bands: Vec<&String> = self.bands.iter().filter(|_| self.hop).collect();
+        let n = period.div_euclid(Mode::Wspr.period_ms()).rem_euclid(bands.len().max(1) as Ms);
+        bands.get(n as usize).map(|b| b.as_str())
+    }
+}
+
 /// Where expeditions leave their codes, and where WSJT-X asks for them too.
 pub const PROOF_URL: &str = "https://www.9dx.cc";
 pub const LOWEST_SEND_HZ: f32 = 200.0;
 pub const HIGHEST_SEND_HZ: f32 = 2900.0;
+/// WSPR has only this part of the band, and a signal is 6 Hz wide.
+pub const LOWEST_BEACON_HZ: f32 = 1405.0;
+pub const HIGHEST_BEACON_HZ: f32 = 1589.0;
 /// These belong to this PC and not to one set of settings.
 const COMMON: [&str; 7] = ["id", "station", "line", "look", "size", "language", "others"];
 
@@ -362,6 +417,8 @@ impl Default for Config {
             hold: true,
             listen_hz: 1500.0,
             rules: Rules::default(),
+            beacon: Beacon::default(),
+            look_near_hz: 0,
             contest_since: 0,
             numbers_more: 0,
             paper: Paper::default(),
@@ -461,6 +518,11 @@ impl Config {
         fix(&mut self.fall.to_hz, self.fall.from_hz + 500.0, 5000.0, 3000.0);
         self.fall.seconds = self.fall.seconds.clamp(15, 240);
         self.rules.tries = self.rules.tries.clamp(1, 60);
+        self.beacon.percent = self.beacon.percent.min(100);
+        self.look_near_hz = self.look_near_hz.min(1000);
+        if !is_power(self.beacon.dbm) {
+            self.beacon.dbm = 37;
+        }
         self.rules.cq_tries = self.rules.cq_tries.clamp(1, 240);
         if !is_field_day(&self.rules.field_day) {
             self.rules.field_day = Rules::default().field_day;
@@ -474,9 +536,9 @@ impl Config {
         if self.id.is_empty() {
             self.id = new_id();
         }
-        if self.places.is_empty() {
-            self.places = places::usual();
-        }
+        // Older settings do not know every mode.
+        let missing: Vec<&str> = Mode::ALL.iter().map(|m| m.family()).filter(|f| !self.places.iter().any(|p| p.mode.family() == *f)).collect();
+        self.places.extend(places::usual().into_iter().filter(|p| missing.contains(&p.mode.family())));
         places::sort(&mut self.places);
         // A newer version may know more to mark.
         for m in worked::usual() {
@@ -509,6 +571,23 @@ impl Config {
             self.dial = hz;
         }
         self.mode = mode;
+        if mode == Mode::Wspr {
+            // Everybody in the same 200 Hz, so not all in the middle of it.
+            let some = (now() / 1000 * 733 + self.call.bytes().map(Ms::from).sum::<Ms>() * 37).rem_euclid(180) as f32;
+            self.send_hz = if (LOWEST_BEACON_HZ..=HIGHEST_BEACON_HZ).contains(&self.send_hz) && self.send_hz != 1500.0 { self.send_hz } else { LOWEST_BEACON_HZ + some };
+        }
+    }
+
+    /// Where something of ours can go in the waterfall.
+    pub fn send_range(&self) -> std::ops::RangeInclusive<f32> {
+        // A wide signal has to end before the filter of the radio does.
+        let highest = (3000.0 - self.mode.wide_hz()).clamp(LOWEST_SEND_HZ, HIGHEST_SEND_HZ);
+        if self.mode == Mode::Wspr { LOWEST_BEACON_HZ..=HIGHEST_BEACON_HZ } else { LOWEST_SEND_HZ..=highest }
+    }
+
+    /// The nearest place to this one where something of ours can go.
+    pub fn in_range(&self, hz: f32) -> f32 {
+        hz.clamp(*self.send_range().start(), *self.send_range().end())
     }
 
     /// How loud a message is on the band of now.

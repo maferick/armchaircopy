@@ -98,7 +98,7 @@ impl Verdict {
         let what = if fast.abs() < 2.0 { "Others may not hear you well." } else { "Nothing can be decoded like this." };
         Some([
             format!("The clock of this PC is {much} too {way}. {what}"),
-            "FT8 and FT4 need a clock that is right within a second. In Windows, open Settings, Time & language, Date & time, and click \"Sync now\".".into(),
+            "These modes need a clock that is right within a second. In Windows, open Settings, Time & language, Date & time, and click \"Sync now\".".into(),
         ])
     }
 }

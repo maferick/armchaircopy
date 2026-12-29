@@ -1,4 +1,4 @@
-//! Keeps the last 45 seconds of sound, and cuts it into periods by the clock.
+//! Keeps the last sound, long enough for a period of the mode, and cuts it into periods by the clock.
 //!
 //! Sound arrives in pieces that say when their last sample was made. A single piece can be late, because the PC
 //! was busy, but never early. So the piece that came soonest in the last two seconds decides, and the sound
@@ -10,8 +10,8 @@ use crate::decoder::RATE;
 use crate::time::Ms;
 
 const PER_MS: f64 = RATE as f64 / 1000.0;
-/// What the search for a clock that is off needs: up to 41 seconds.
-const KEEP: usize = 45 * RATE as usize;
+/// What the search for a clock that is off needs: up to 41 seconds. A period of WSPR is longer.
+const KEEP: usize = 125 * RATE as usize;
 const LOOK_S: usize = 2;
 /// A difference of more than this is not a sound card that is a little fast.
 const JUMP_MS: f64 = 100.0;

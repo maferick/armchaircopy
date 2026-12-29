@@ -32,7 +32,7 @@ use crate::sound::{Running, Said, Source, ToRate, start};
 use crate::spots::{Receiver as Hearer, SERVER, Spots};
 use crate::station::{Event, Station, four};
 use crate::time::{Ms, clock, date, now};
-use crate::worked;
+use crate::{places, worked, wsprnet};
 
 /// Half of a message can be enough, less is not.
 const ENOUGH: f32 = 0.5;
@@ -50,6 +50,8 @@ enum Job {
     Decode { turn: u64, period: Ms, mode: Mode, sound: Vec<f32> },
     /// The user wants the last period decoded once more, as well as it can be done.
     Again,
+    /// The user wants to begin again with adding up periods.
+    Forget,
     /// Nothing is decoded: perhaps the clock is off.
     Search { turn: u64, recorder: Box<Recorder> },
 }
@@ -74,6 +76,10 @@ impl Fetch {
             // Always the same ones, whatever changes there.
             Fetch::Sample(Mode::Ft8) => "https://raw.githubusercontent.com/WSJTX/wsjtx/b4f9a431bcf6449df8f37b56de79d48b665b044c/samples/FT8/210703_133430.wav",
             Fetch::Sample(Mode::Ft4) => "https://raw.githubusercontent.com/WSJTX/wsjtx/b4f9a431bcf6449df8f37b56de79d48b665b044c/samples/FT4/000000_000002.wav",
+            Fetch::Sample(Mode::Jt65(_)) => "https://downloads.sourceforge.net/project/wsjt/samples/JT9%2BJT65/130610_2343.wav",
+            Fetch::Sample(Mode::Jt9(_)) => "https://raw.githubusercontent.com/WSJTX/wsjtx/b4f9a431bcf6449df8f37b56de79d48b665b044c/samples/JT9/130418_1742.wav",
+            Fetch::Sample(Mode::Jt4(_)) => "https://raw.githubusercontent.com/WSJTX/wsjtx/b4f9a431bcf6449df8f37b56de79d48b665b044c/samples/JT4/JT4A/DF2ZC_070926_040700.WAV",
+            Fetch::Sample(Mode::Wspr) => "https://raw.githubusercontent.com/WSJTX/wsjtx/b4f9a431bcf6449df8f37b56de79d48b665b044c/samples/WSPR/150426_0918.wav",
         }
     }
 }
@@ -89,6 +95,8 @@ pub struct Options {
     pub exe: Option<PathBuf>,
     /// For a test: a pretend PSK Reporter on this PC. Without it, a test run reports nothing.
     pub spot_server: Option<String>,
+    /// The same for WSPRnet.
+    pub wspr_server: Option<String>,
 }
 
 pub struct Engine {
@@ -113,8 +121,10 @@ pub struct Engine {
     /// The user listens. Off, the sound device is free.
     listening: AtomicBool,
     decoding: AtomicBool,
-    /// When the frequency or the mode last changed. What was heard before that belongs to the old one.
-    moved: AtomicI64,
+    /// The frequency, and since when, with a few from before. What was heard belongs to the one of its period.
+    dials: Mutex<Vec<(Ms, u64)>>,
+    /// The period that WSPR last looked for another band.
+    hopped: AtomicI64,
     /// The radio was not heard of yet.
     first_word: AtomicBool,
     dirty: Mutex<Option<Instant>>,
@@ -124,6 +134,7 @@ pub struct Engine {
     /// The mode and the frequency of the user, while an example of another mode plays.
     before: Mutex<Option<(Mode, u64)>>,
     spot_server: Option<String>,
+    wspr_server: Option<String>,
     /// Another program asked something, so the window can draw attention. And to close it.
     pub attention: AtomicBool,
     pub front: AtomicBool,
@@ -215,13 +226,15 @@ impl Engine {
             stop: AtomicBool::new(false),
             listening: AtomicBool::new(true),
             decoding: AtomicBool::new(false),
-            moved: AtomicI64::new(0),
+            dials: Mutex::default(),
+            hopped: AtomicI64::new(0),
             first_word: AtomicBool::new(true),
             dirty: Mutex::default(),
             last: Mutex::default(),
             opened: Mutex::default(),
             before: Mutex::default(),
             spot_server: o.spot_server.or_else(|| (!o.test).then(|| SERVER.into())),
+            wspr_server: o.wspr_server.or_else(|| (!o.test).then(|| wsprnet::SERVER.into())),
             attention: AtomicBool::new(false),
             front: AtomicBool::new(false),
             close: AtomicBool::new(false),
@@ -417,7 +430,13 @@ impl Engine {
         }
         *self.dirty.lock().unwrap() = Some(Instant::now());
         if (old.dial, old.mode) != (new.dial, new.mode) {
-            self.moved.store(now(), Relaxed);
+            let mut dials = self.dials.lock().unwrap();
+            if dials.is_empty() {
+                dials.push((0, old.dial));
+            }
+            dials.push((now(), new.dial));
+            let most = dials.len().saturating_sub(20);
+            dials.drain(..most);
         }
         self.lock().follow(&new);
         let way_out = |c: &Config| (c.send_to, c.send_pc.clone(), c.play_device.clone(), c.play_side, (c.send_to == SendTo::Files).then_some(c.mode));
@@ -511,6 +530,12 @@ impl Engine {
     }
 
     /// The text file with every message, for this moment.
+    pub fn forget(&self) {
+        if let Some(jobs) = self.jobs.get() {
+            let _ = jobs.try_send(Job::Forget);
+        }
+    }
+
     pub fn texts_path(&self, at: Ms) -> Option<PathBuf> {
         let (y, m, _) = date(at);
         let name = match self.config().texts {
@@ -692,7 +717,8 @@ impl Engine {
             return;
         }
         let _ = jobs.send(Job::Decode { turn, period, mode, sound: cut.samples });
-        if self.empty.load(Relaxed) >= EMPTY as u64 {
+        // A period of the slow modes can well be empty.
+        if self.empty.load(Relaxed) >= EMPTY as u64 && !mode.is_slow() {
             self.empty.store(0, Relaxed);
             let recorder = Box::new(recorder.clone());
             let _ = jobs.send(Job::Search { turn, recorder });
@@ -704,7 +730,12 @@ impl Engine {
         let c = self.config();
         let them = self.lock().sequence.with().map(|w| w.call.clone());
         let usual = Ask::default();
-        Ask { mode, depth, to_hz: usual.to_hz.max(c.fall.to_hz), me: c.call.clone(), them, when, special: c.rules.activity != Activity::Normal, ..usual }
+        let (from_hz, to_hz) = match (mode, c.look_near_hz as f32) {
+            (Mode::Wspr, _) => (1400.0, 1600.0),
+            (_, near) if near > 0.0 && mode.is_slow() => (c.listen_hz - near, c.listen_hz + near),
+            _ => (usual.from_hz, usual.to_hz.max(c.fall.to_hz)),
+        };
+        Ask { mode, depth, from_hz, to_hz, me: c.call.clone(), them, when, special: c.rules.activity != Activity::Normal }
     }
 
     fn decode(self: Arc<Self>, jobs: Receiver<Job>) {
@@ -717,7 +748,7 @@ impl Engine {
             match job {
                 Job::Decode { turn, period, mode, sound } if self.is_now(turn) => {
                     let depth = self.config.lock().unwrap().depth;
-                    let heard: Vec<Heard> = decoder.decode(&sound, &self.ask(Some(period), mode, depth)).into_iter().map(Heard::new).collect();
+                    let heard: Vec<Heard> = decoder.decode(&sound, &self.ask(Some(period), mode, depth)).into_iter().map(|d| Heard::in_mode(d, mode)).collect();
                     let loudest = sound.iter().fold(0f32, |m, s| m.max(s.abs()));
                     let sound_but_nothing = heard.is_empty() && 20.0 * loudest.max(1e-6).log10() > SILENT_DB;
                     let mut s = self.lock();
@@ -750,13 +781,17 @@ impl Engine {
                     let (text, period) = match last {
                         None => ("There is no period to decode again yet.".to_string(), None),
                         Some((period, mode, sound)) => {
-                            let heard: Vec<Heard> = decoder.decode(&sound, &self.ask(Some(period), mode, Depth::Deep)).into_iter().map(Heard::new).collect();
+                            let heard: Vec<Heard> = decoder.decode(&sound, &self.ask(Some(period), mode, Depth::Deep)).into_iter().map(|d| Heard::in_mode(d, mode)).collect();
                             let n = self.lock().heard_again(period, heard);
                             (format!("Decoded once more: {n} new."), Some(period))
                         }
                     };
                     let _ = period;
                     self.lock().say(now(), text);
+                }
+                Job::Forget => {
+                    decoder.forget();
+                    self.lock().say(now(), "What was heard before is forgotten.");
                 }
                 Job::Search { turn, recorder } if self.is_now(turn) => {
                     let mode = self.config.lock().unwrap().mode;
@@ -877,13 +912,14 @@ impl Engine {
                 for h in heard {
                     say(Out::Decode(line_of(h, *period, *mode, true, *recording)));
                 }
+                let dial = self.dial_in(*period, *mode);
                 // Only what is certainly true goes on the map: heard just now, on this frequency.
-                let sure = !recording && self.moved.load(Relaxed) <= *period && self.lock().clock_warning(now()).is_none();
-                if sure && c.spots {
-                    let _ = spotted.send((*period, *mode, c.dial, heard.clone()));
+                let sure = !recording && self.lock().clock_warning(now()).is_none();
+                if let Some(dial) = dial.filter(|_| sure && (c.spots || c.beacon.report)) {
+                    let _ = spotted.send((*period, *mode, dial, heard.clone()));
                 }
                 if !recording {
-                    let lines = heard.iter().map(|h| text_line(*period, c.dial, "Rx", *mode, h.snr, h.dt, h.hz, &h.text));
+                    let lines = heard.iter().map(|h| text_line(*period, dial.unwrap_or(c.dial), "Rx", *mode, h.snr, h.dt, h.hz, &h.text));
                     self.write_down(*period, lines.collect())?;
                 }
             }
@@ -1001,7 +1037,7 @@ impl Engine {
                     self.choose_mode(m);
                 }
                 if let Some(hz) = listen_hz {
-                    self.change(|c| c.listen_hz = (hz as f32).clamp(200.0, 2900.0));
+                    self.change(|c| c.listen_hz = c.in_range(hz as f32));
                 }
                 let call = call.trim().to_uppercase();
                 if generate && is_call(&call) {
@@ -1016,11 +1052,11 @@ impl Engine {
 
     /// The place of a station in the waterfall. What this station sends goes there too, unless it has to stay.
     pub fn go_to(self: &Arc<Self>, hz: f32) {
-        let hz = hz.clamp(crate::config::LOWEST_SEND_HZ, crate::config::HIGHEST_SEND_HZ);
         self.change(|c| {
-            c.listen_hz = hz;
+            let (low, high) = c.send_range().into_inner();
+            c.listen_hz = hz.clamp(low, high);
             if !c.hold {
-                c.send_hz = hz;
+                c.send_hz = c.listen_hz;
             }
         });
     }
@@ -1038,6 +1074,7 @@ impl Engine {
     /// Sends the reports to PSK Reporter.
     fn report(self: Arc<Self>, spotted: &Receiver<Spotted>) {
         let mut spots = Spots::default();
+        let mut wspr = wsprnet::Reports::default();
         spots.quick = self.test;
         loop {
             let next = spotted.recv_timeout(Duration::from_secs(1));
@@ -1045,6 +1082,17 @@ impl Engine {
                 return;
             }
             let c = self.config();
+            if let Some(server) = self.wspr_server.as_ref().filter(|_| c.beacon.report) {
+                if let Ok((period, mode, dial, heard)) = &next {
+                    wspr.heard(*period, *mode, *dial, heard, &c.call, c.here());
+                }
+                let part = self.path.with_file_name(format!("armchaircopy{}-wsprnet.part", copy_of(&self.path)));
+                if let Err(e) = wspr.send(now(), server, &part) {
+                    self.lock().say(now(), format!("{e:#}."));
+                }
+            } else {
+                wspr.clear();
+            }
             let Some(server) = self.spot_server.as_ref().filter(|_| c.spots && is_call(&c.call)) else {
                 spots.clear();
                 continue;
@@ -1079,8 +1127,35 @@ impl Engine {
                 self.changed();
             }
             self.save_station();
+            self.hop(t);
             self.follow_the_radio();
             self.save(false);
+        }
+    }
+
+    /// The frequency during a period. None if somebody changed it before the messages were over.
+    fn dial_in(&self, period: Ms, mode: Mode) -> Option<u64> {
+        let dials = self.dials.lock().unwrap();
+        let changed = dials.iter().any(|(at, _)| (period + 1..period + mode.starts_ms() + (mode.lasts_s() * 1000.0) as Ms).contains(at));
+        let then = dials.iter().rev().find(|(at, _)| *at <= period).map(|d| d.1);
+        if changed { None } else { then.or_else(|| Some(self.config().dial)) }
+    }
+
+    /// Goes to the next band of WSPR, when a period has been decoded and before the next one begins.
+    fn hop(self: &Arc<Self>, now: Ms) {
+        let mode = Mode::Wspr;
+        let (period, next) = (mode.period_of(now), mode.period_of(now) + mode.period_ms());
+        if now - period < mode.decode_at() + 500 || self.hopped.load(Relaxed) == period {
+            return;
+        }
+        let c = self.config();
+        if c.mode != mode || !c.beacon.hop || !self.radio().is_some_and(|r| r.view().trouble.is_none()) {
+            return;
+        }
+        self.hopped.store(period, Relaxed);
+        if let Some(hz) = c.beacon.band_at(next).and_then(|b| places::on_band(&c.places, mode, c.region, b, next)).filter(|hz| *hz != c.dial) {
+            self.change(|c| c.set_dial(hz));
+            self.move_the_radio();
         }
     }
 

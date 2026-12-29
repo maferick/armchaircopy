@@ -183,6 +183,10 @@ fn sign(mode: Mode) -> &'static str {
     match mode {
         Mode::Ft8 => "~",
         Mode::Ft4 => "+",
+        Mode::Jt65(_) => "#",
+        Mode::Jt9(_) => "@",
+        Mode::Jt4(_) => "$",
+        Mode::Wspr => "",
     }
 }
 
@@ -208,10 +212,11 @@ impl Out {
                 w.u32(SCHEMA).text(env!("CARGO_PKG_VERSION")).text("");
             }
             Out::Status(s) => {
-                let mode = s.mode.name();
+                let mode = s.mode.family();
+                let wide = if s.mode.widths().len() > 1 { &s.mode.name()[mode.len()..] } else { "" };
                 w.u64(s.dial).text(mode).text(&s.dx_call).text(&s.report).text(mode);
                 w.bool(s.sending).bool(s.on_air).bool(s.decoding).u32(s.listen_hz).u32(s.send_hz);
-                w.text(&s.call).text(&s.grid).text(&s.dx_grid).bool(s.left_alone).text("").bool(false).u8(s.special);
+                w.text(&s.call).text(&s.grid).text(&s.dx_grid).bool(s.left_alone).text(wide).bool(false).u8(s.special);
                 w.u32(NONE).u32(NONE).text(&s.configuration).text(&s.message);
             }
             Out::Decode(l) => {
@@ -220,7 +225,7 @@ impl Out {
             }
             Out::Clear | Out::Close => {}
             Out::Logged { entry: e, call, grid } => {
-                w.moment(e.ended).text(&e.call).text(e.grid.as_deref().unwrap_or("")).u64(e.hz).text(&e.mode);
+                w.moment(e.ended).text(&e.call).text(e.grid.as_deref().unwrap_or("")).u64(e.hz).text(Mode::from_name(&e.mode).map_or(e.mode.as_str(), |m| m.family()));
                 w.text(&e.sent).text(&e.received).text(&e.power).text(&e.comment).text(&e.name).moment(e.began);
                 w.text(&e.operator).text(call).text(grid).text(&e.exchange_sent).text(&e.exchange_received).text(&e.propagation);
             }
@@ -265,8 +270,9 @@ fn read(bytes: &[u8], name: &str) -> Option<(Option<Request>, Option<u32>)> {
         },
         14 => Request::Configuration(r.text()?),
         15 => {
-            let mode = Mode::from_name(&r.text()?);
-            let (_tolerance, _submode, _fast, _period) = (r.u32()?, r.text()?, r.bool()?, r.u32()?);
+            let mode = r.text()?;
+            let (_tolerance, wide, _fast, _period) = (r.u32()?, r.text()?, r.bool()?, r.u32()?);
+            let mode = Mode::from_name(&format!("{mode}{wide}")).or(Mode::from_name(&mode));
             Request::Configure { mode, listen_hz: some(r.u32()), call: r.text()?, grid: r.text()?, generate: r.bool()? }
         }
         _ => return None,

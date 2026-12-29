@@ -9,6 +9,10 @@ Periods of {}
 Perioden van {}
 15 seconds
 15 seconden
+1 minute
+1 minuut
+2 minutes
+2 minuten
 7.5 seconds
 7,5 seconden
 Radio does not answer
@@ -439,8 +443,8 @@ Listen 1 Hz lower or higher
 Luister 1 Hz lager of hoger
 Listen and send 1 Hz lower or higher
 Luister en zend 1 Hz lager of hoger
-Send 60 Hz lower or higher (90 Hz in FT4)
-Zend 60 Hz lager of hoger (90 Hz in FT4)
+Send 60 Hz lower or higher (90 Hz in FT4, 10 Hz in WSPR)
+Zend 60 Hz lager of hoger (90 Hz in FT4, 10 Hz in WSPR)
 Dial 2 kHz lower or higher
 Frequentie 2 kHz lager of hoger
 Next band up or down
@@ -817,8 +821,8 @@ The first choice on this band
 De eerste keus op deze band
 Take it out of the list
 Haal uit de lijst
-Add for {}
-Voeg toe voor {}
+add for
+toevoegen voor
 Back to the usual list
 Terug naar de gewone lijst
 Save as a file...
@@ -1219,8 +1223,8 @@ Read the guide
 Lees de gids
 "Armchair copy" is what hams say of a signal so clear that you can lean back in your chair and listen.
 "Armchair copy" zeggen zendamateurs van een signaal dat zo helder is dat je achterover kunt leunen in je stoel.
-FT8 is decoded by its own decoder, and FT4 by ft8_lib.
-FT8 wordt gedecodeerd door zijn eigen decoder, en FT4 door ft8_lib.
+FT4 is decoded by ft8_lib, and all other modes by its own decoders.
+FT4 wordt gedecodeerd door ft8_lib, en alle andere modes door eigen decoders.
 The list of countries is by Jim Reisert, AD1C (country-files.com).
 De lijst met landen is van Jim Reisert, AD1C (country-files.com).
 
@@ -1347,8 +1351,8 @@ Others may not hear you well.
 Anderen horen je misschien niet goed.
 Nothing can be decoded like this.
 Zo kan er niets gedecodeerd worden.
-FT8 and FT4 need a clock that is right within a second. In Windows, open Settings, Time & language, Date & time, and click "Sync now".
-FT8 en FT4 hebben een klok nodig die op een seconde na gelijk loopt. Open in Windows Instellingen, Tijd en taal, Datum en tijd, en klik op "Nu synchroniseren".
+These modes need a clock that is right within a second. In Windows, open Settings, Time & language, Date & time, and click "Sync now".
+Deze modes hebben een klok nodig die op een seconde na gelijk loopt. Open in Windows Instellingen, Tijd en taal, Datum en tijd, en klik op "Nu synchroniseren".
 The settings cannot be read: {}.
 De instellingen kunnen niet gelezen worden: {}.
 The settings were damaged. The program starts with new ones.
@@ -1409,8 +1413,8 @@ this is not a list of frequencies. In WSJT-X, save it with the name ending in .q
 dit is geen lijst met frequenties. Bewaar die in WSJT-X met een naam die eindigt op .qrg.json
 there are no frequencies in it
 er staan geen frequenties in
-there is nothing in it for FT8 or FT4
-er staat niets in voor FT8 of FT4
+there is nothing in it for the modes of this program
+er staat niets in voor de modes van dit programma
 cannot start Hamlib
 Hamlib kan niet starten
 Hamlib does not start
@@ -1739,8 +1743,8 @@ Send the code
 Stuur de code
 Once in every
 Eens in de
-This only works in FT8. In FT4 you make normal contacts now.
-Dit werkt alleen in FT8. In FT4 maak je nu gewone verbindingen.
+This does not work in the mode of now. You make normal contacts.
+Dit werkt niet in deze mode. Je maakt gewone verbindingen.
 You do not make normal contacts now. Click to change that.
 Je maakt nu geen gewone verbindingen. Klik om dat te veranderen.
 Contest or expedition
@@ -1839,3 +1843,81 @@ In no order
 Zonder volgorde
 For this contest your locator needs six characters. Fill that in under Your station.
 Voor deze contest heeft je locator zes tekens nodig. Vul die in onder Je station.
+
+# The slow modes
+Slow
+Langzaam
+The modes with periods of a minute or more: JT65, JT9, JT4 and WSPR
+De modes met perioden van een minuut of langer: JT65, JT9, JT4 en WSPR
+Contacts in periods of a minute. For weak signals, also by the moon.
+Verbindingen in perioden van een minuut. Voor zwakke signalen, ook via de maan.
+Contacts in periods of a minute. For the weakest signals on the low bands.
+Verbindingen in perioden van een minuut. Voor de zwakste signalen op de lage banden.
+Contacts in periods of a minute. For the highest bands, where a signal gets smeared out.
+Verbindingen in perioden van een minuut. Voor de hoogste banden, waar een signaal wordt uitgesmeerd.
+No contacts. Shows how far your signal goes, and whom you can hear.
+Geen verbindingen. Laat zien hoe ver je signaal komt, en wie je kunt horen.
+How far the tones are apart. Both stations need the same one. A is usual on short wave.
+Hoe ver de tonen uit elkaar liggen. Beide stations moeten dezelfde hebben. Op de korte golf is dat meestal A.
+Whom you hear
+Wie je hoort
+In WSPR you always send here.
+In WSPR zend je altijd hier.
+How far do you get?
+Hoe ver kom je?
+Now and then this goes out. Whoever hears it can report it. The list shows whom you hear yourself.
+Af en toe gaat dit de lucht in. Wie het hoort, kan dat melden. In de lijst staat wie je zelf hoort.
+Your power
+Je vermogen
+Part of the time
+Deel van de tijd
+Send in
+Zend in
+of the periods. Which ones is by chance, so that you also hear who sends when you do.
+van de perioden. Welke, dat bepaalt het toeval. Zo hoor je ook wie tegelijk met jou zendt.
+Nothing goes out, because the part is 0 %.
+Er gaat niets uit, want het deel staat op 0 %.
+Stop
+Stop
+Send in the next period
+Zend in de volgende periode
+WSPRnet hears from you whom you hear.
+WSPRnet krijgt van je door wie je hoort.
+Nobody else sees whom you hear: reports to WSPRnet are off.
+Niemand anders ziet wie je hoort: het melden aan WSPRnet staat uit.
+Another band in every period. Next: {}.
+Elke periode een andere band. Hierna: {}.
+Settings for WSPR
+Instellingen voor WSPR
+Every second time with your locator in six characters
+Om en om met je locator in zes tekens
+Sending in WSPR goes off when nobody touched the program for
+Zenden in WSPR gaat uit als niemand het programma heeft aangeraakt sinds
+Another band in every period, one after the other:
+Elke periode een andere band, om de beurt:
+This needs a radio that is linked. Only choose bands that your antenna is made for.
+Hiervoor moet de radio gekoppeld zijn. Kies alleen banden waar je antenne voor gemaakt is.
+WSPRnet
+WSPRnet
+Tell WSPRnet which stations you hear in WSPR
+Meld aan WSPRnet welke stations je in WSPR hoort
+That is a free website with a map of who hears whom. It gets your call sign, your locator, your power and the stations that you hear, and shows them to everybody.
+Dat is een gratis website met een kaart van wie wie hoort. Die krijgt je roepnaam, je locator, je vermogen en de stations die je hoort, en laat ze aan iedereen zien.
+Slow modes
+Langzame modes
+In JT65, JT9 and JT4 only look near the place where you listen, up to
+Zoek in JT65, JT9 en JT4 alleen rond de plek waar je luistert, tot
+Weak messages that come back are added up, period after period, until they can be read. Call signs that were heard before help too.
+Zwakke berichten die terugkomen worden bij elkaar opgeteld, periode na periode, tot ze te lezen zijn. Roepnamen die eerder zijn gehoord helpen ook.
+Forget what was heard before
+Vergeet wat eerder is gehoord
+Click again: then weak signals take longer
+Klik nog eens: zwakke signalen duren dan langer
+What was heard before is forgotten.
+Wat eerder is gehoord, is vergeten.
+There are no contacts in WSPR. It only shows how far a signal goes.
+In WSPR zijn er geen verbindingen. Het laat alleen zien hoe ver een signaal komt.
+WSPRnet does not answer. The program tries again later
+WSPRnet geeft geen antwoord. Het programma probeert het later nog eens
+WSPRnet did not take the reports
+WSPRnet nam de meldingen niet aan

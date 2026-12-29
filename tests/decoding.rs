@@ -77,7 +77,7 @@ fn hears_what_the_program_sends() {
 #[test]
 fn noise_and_silence_give_nothing() {
     for mut d in both() {
-        for (seed, mode) in (1..20).flat_map(|s| Mode::ALL.map(|m| (s, m))) {
+        for (seed, mode) in (1..20).flat_map(|s| Mode::QUICK.map(|m| (s, m))) {
             assert_eq!(d.decode(&period(mode, &[], seed * 7919), &ask(mode, Depth::Deep)), []);
         }
         for level in [0.0, 1.0] {
@@ -108,7 +108,7 @@ fn hears_ft4_too() {
 /// A message that begins in the middle, because the user was late.
 #[test]
 fn the_end_of_a_message_can_be_enough() {
-    for mode in Mode::ALL {
+    for mode in Mode::QUICK {
         let whole = period(mode, &[("K1ABC PA0BWL RR73", 0.0, 1500.0, -4.0)], 99);
         let none = period(mode, &[], 99);
         let missing = mode.latest_start() as usize * RATE as usize / 1000;

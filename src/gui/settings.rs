@@ -7,7 +7,7 @@ use eframe::egui::{self, Align, DragValue, Id, Label, Layout, RichText, ScrollAr
 use egui_phosphor::regular as icon;
 
 use armchaircopy::clock::Verdict;
-use armchaircopy::config::{Band, Colors, Config, Curve, HIGHEST_SEND_HZ, Keep, LOWEST_SEND_HZ, Language, Look, SendTo, SourceKind, Texts};
+use armchaircopy::config::{Band, Colors, Config, Curve, Keep, Language, Look, SendTo, SourceKind, Texts};
 use armchaircopy::contact::{Respond, Turn, is_wanted};
 use armchaircopy::network::{is_group, networks};
 use armchaircopy::decoder::{Depth, tones_of};
@@ -29,7 +29,7 @@ use super::files::Pick;
 use super::menu::{EXAMPLE, KEYS};
 use super::theme::*;
 use super::words::{rich, tr};
-use super::{Do, View, Window, field_line, files, lamps, small, special};
+use super::{Do, View, Window, field_line, files, lamps, slow, small, special};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
@@ -79,19 +79,21 @@ const fn g(page: Page, title: &'static str, words: &'static str, show: Show) -> 
     Group { page, title, words, show }
 }
 
-const GROUPS: [Group; 49] = [
+const GROUPS: [Group; 52] = [
     g(Page::Station, "Your station", "my call sign grid locator iaru region", Window::your_station),
     g(Page::Station, "Somebody else at the radio", "operator op call guest", operator),
     g(Page::Station, "Several sets of settings", "configurations switch clone copy rename delete reset portable contest", sets),
     g(Page::Sound, "Sound of the radio", "audio input soundcard device left right shackpatch microphone line", Window::sound),
     g(Page::Sound, "Start", "monitor off at startup", start),
     g(Page::Sound, "How hard to look for messages", "decode depth fast normal deep decoder", depth),
+    g(Page::Sound, "Slow modes", "jt65 jt9 jt4 f tol f low f high single decode averaging clear avg erase wspr hashtable auto clear deep search narrow", slow::looking),
     g(Page::Sound, "Keep recordings", "save all decoded wav directory folder", recordings),
     g(Page::Sound, "Listen to a recording", "open wav play file example download samples", Window::recording),
     g(Page::Sending, "Where your sound goes", "audio output soundcard device pretend practice shackpatch power pwr level loudness", Window::sending),
     g(Page::Sending, "Your place in the waterfall", "tx frequency hold tx freq offset hz", place),
     g(Page::Sending, "Safety", "watchdog timer disable tx after 73 double-click call sets tx enable", safety),
     g(Page::Sending, "Your call sign in Morse", "cw id after 73 interval", morse),
+    g(Page::Sending, "WSPR", "beacon tx pct percent next power dbm prefer type 1 messages band hopping schedule bands", slow::wspr),
     g(Page::Contacts, "How a contact goes", "auto seq sequence call 1st cq max dist none rr73 rrr tx1 even odd tries", contacts),
     g(Page::Contacts, "Whom you call", "cq dx test directed", cq_for),
     g(Page::Contacts, "Your own texts", "macros free text tx5", macros),
@@ -121,6 +123,7 @@ const GROUPS: [Group; 49] = [
     g(Page::Programs, "Tell other programs what happens", "udp server port multicast ttl gridtracker jtalert log4om accept requests network outgoing interfaces", telling),
     g(Page::Programs, "Send each contact to a logging program", "secondary udp server n1mm adif broadcast", second),
     g(Page::Programs, "PSK Reporter", "spotting internet reporting service tcp ip", spots),
+    g(Page::Programs, "WSPRnet", "upload spots internet reporting wspr", slow::wsprnet),
     g(Page::Look, "Colours and size", "font theme dark light", look),
     g(Page::Look, "Language", "taal nederlands dutch english translation", language),
     g(Page::Look, "Lists", "decoded text font miles distance blank line period tail newest country principal prefix highlight dx call grid in message", lists_look),
@@ -391,7 +394,7 @@ impl Window {
         field_line(ui, |ui| {
             ui.label(tr("Or an example of"));
             for m in Mode::ALL {
-                if ui.button(tr(m.name())).on_hover_text(tr(EXAMPLE)).clicked() {
+                if ui.button(tr(m.family())).on_hover_text(tr(EXAMPLE)).clicked() {
                     self.work(move |e, _| e.play_sample(m));
                 }
             }
@@ -634,7 +637,7 @@ impl Window {
             ui.end_row();
             for (i, p) in config.places.iter_mut().enumerate() {
                 let band = places::band_of(p.hz).unwrap_or("");
-                ui.label(tr(p.mode.name()));
+                ui.label(tr(p.mode.family()));
                 ui.label(tr(band));
                 ui.label(rich(format!("{:.4}", p.hz as f64 / 1e6)).font(strong(15.0)));
                 egui::ComboBox::from_id_salt(("region", i)).selected_text(tr(Region::ALL.iter().find(|(r, _)| *r == p.region).map_or("", |(r, n)| if *r == Region::All { "All" } else { n }))).width(120.0).show_ui(ui, |ui| {
@@ -667,8 +670,9 @@ impl Window {
         ui.horizontal(|ui| {
             ui.add(TextEdit::singleline(&mut self.draft.new_place).id(Id::unique("new place")).hint_text(tr("14.074")).desired_width(90.0));
             let hz = read_frequency(&self.draft.new_place);
+            ui.label(tr("add for"));
             for mode in Mode::ALL {
-                if ui.add_enabled(hz.is_some(), egui::Button::new(tr(format!("Add for {}", mode.name())))).clicked()
+                if ui.add_enabled(hz.is_some(), egui::Button::new(tr(mode.family()))).clicked()
                     && let Some(hz) = hz
                 {
                     config.places.push(Place::new(mode, hz));
@@ -875,8 +879,9 @@ fn recordings(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
 }
 
 fn place(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
-    named(ui, "You send at", |ui| ui.add(Slider::new(&mut c.send_hz, LOWEST_SEND_HZ..=HIGHEST_SEND_HZ).step_by(1.0).suffix(tr(" Hz"))));
-    named(ui, "You listen at", |ui| ui.add(Slider::new(&mut c.listen_hz, LOWEST_SEND_HZ..=HIGHEST_SEND_HZ).step_by(1.0).suffix(tr(" Hz"))));
+    let range = c.send_range();
+    named(ui, "You send at", |ui| ui.add(Slider::new(&mut c.send_hz, range.clone()).step_by(1.0).suffix(tr(" Hz"))));
+    named(ui, "You listen at", |ui| ui.add(Slider::new(&mut c.listen_hz, range).step_by(1.0).suffix(tr(" Hz"))));
     tick(ui, &mut c.hold, "Always send at your own place, whoever you answer");
 }
 
@@ -1269,7 +1274,7 @@ fn about(w: &mut Window, ui: &mut Ui, _: &Station, _: &mut Config) {
         w.view = View::Guide;
     }
     muted(ui, "\"Armchair copy\" is what hams say of a signal so clear that you can lean back in your chair and listen.");
-    muted(ui, "FT8 is decoded by its own decoder, and FT4 by ft8_lib.");
+    muted(ui, "FT4 is decoded by ft8_lib, and all other modes by its own decoders.");
     muted(ui, "The list of countries is by Jim Reisert, AD1C (country-files.com).");
 }
 

@@ -105,6 +105,8 @@ pub struct Station {
     morse_due: bool,
     /// Sending goes off then.
     off_at: Option<Ms>,
+    /// The user wants WSPR to send in the next period.
+    pub beacon_next: bool,
 }
 
 impl Station {
@@ -142,6 +144,7 @@ impl Station {
             morse_at: None,
             morse_due: false,
             off_at: None,
+            beacon_next: false,
         };
         s.follow(c);
         s
@@ -156,7 +159,9 @@ impl Station {
         }
         // Another band or mode is another contact, and the log must not say the wrong one.
         if (&old.band, old.mode, old.rules.activity) != (&c.band, c.mode, c.rules.activity) {
+            let next = self.beacon_next && c.mode == Mode::Wspr;
             self.halt();
+            self.beacon_next = next;
         }
         if old.rules.activity != c.rules.activity {
             self.proof = None;
@@ -170,6 +175,9 @@ impl Station {
         self.sequence.mode = c.mode;
         self.waterfall.flatten = c.fall.flatten;
         self.sequence.rules = c.rules.clone();
+        if c.mode.is_slow() {
+            self.sequence.rules.activity = Activity::Normal;
+        }
         self.sequence.whole_grid = c.here().to_uppercase();
         if old.send_hz != c.send_hz {
             self.sequence.move_to(c.send_hz);
@@ -181,7 +189,12 @@ impl Station {
             self.proof_key = crate::secret::unprotect(&c.proof_key).ok().and_then(|k| String::from_utf8(k).ok());
         }
         self.count();
-        self.switch.alone_ms = if c.alone_min == 0 { Ms::MAX } else { c.alone_min as Ms * 60_000 };
+        self.switch.alone_ms = if self.alone_min() == 0 { Ms::MAX } else { self.alone_min() as Ms * 60_000 };
+    }
+
+    /// Sending goes off when nobody used the program for so many minutes. In WSPR little happens in ten.
+    fn alone_min(&self) -> u32 {
+        if self.set.mode == Mode::Wspr { self.set.beacon.alone_min } else { self.set.alone_min }
     }
 
     /// There are only expeditions like this in FT8.
@@ -229,7 +242,8 @@ impl Station {
             let room = (self.set.fox.at_once - 1) as f32 * APART_HZ;
             return self.set.send_hz.clamp(fox::LOWEST_HZ, fox::HIGHEST_HZ - room);
         }
-        self.sequence.own_hz().unwrap_or(self.set.send_hz)
+        let hz = self.sequence.own_hz().unwrap_or(self.set.send_hz);
+        if self.set.mode.is_slow() { self.set.in_range(hz) } else { hz }
     }
 
     /// The log or the list of countries is another one now.
@@ -248,6 +262,9 @@ impl Station {
         let from = h.message.from();
         h.country = from.and_then(|c| self.countries.of(c, self.set.counting.extra_countries)).cloned();
         h.kinds.clear();
+        if let Message::Beacon { .. } = h.message {
+            return;
+        }
         let for_me = text_is_for(&h.text, &self.set.call);
         if for_me {
             h.kinds.push(Kind::CallsYou);
@@ -294,7 +311,10 @@ impl Station {
         heard.iter_mut().for_each(|h| self.look_up(h));
         if !self.recording {
             self.decoded = Some(at);
-            self.clock.heard(at, heard.iter().map(|h| (&h.message, h.dt)));
+            // By the moon a signal takes 2.7 seconds. Then it says nothing about the clock.
+            if !matches!(self.set.mode, Mode::Jt65(_) | Mode::Jt4(_)) {
+                self.clock.heard(at, heard.iter().map(|h| (&h.message, h.dt)));
+            }
             if self.is_fox() {
                 let (log, band) = (&self.log.entries, &self.set.band);
                 let known = |c: &str| log.iter().any(|e| e.activity == Activity::Fox.name() && e.band == *band && base(&e.call) == base(c));
@@ -415,7 +435,7 @@ impl Station {
     pub fn tick(&mut self, now: Ms) {
         if self.switch.left_alone(now) {
             self.set_sending(false, now);
-            self.say(now, format!("Sending went off: nobody used the program for {} minutes.", self.set.alone_min));
+            self.say(now, format!("Sending went off: nobody used the program for {} minutes.", self.alone_min()));
         }
         // A link that comes back later must not find it still on.
         if self.switch.is_on()
@@ -438,7 +458,7 @@ impl Station {
             return;
         }
         // The answer may still change with what was heard in the period before.
-        let ready = self.decoded.is_none_or(|d| d >= period - mode.period_ms());
+        let ready = !mode.has_contacts() || self.decoded.is_none_or(|d| d >= period - mode.period_ms());
         if !ready && now - period < WAIT_MS {
             return;
         }
@@ -491,6 +511,10 @@ impl Station {
     fn due(&self, period: Ms, now: Ms) -> Option<What> {
         let mode = self.set.mode;
         let ours = |even: bool| mode.is_even(period) == even;
+        if mode == Mode::Wspr {
+            let sends = self.beacon_next || self.beacon_sends(period, self.last_sent);
+            return sends.then(|| self.beacon_text(period)).flatten().map(|t| What::Message(mode, t));
+        }
         if let Some(text) = &self.free
             && (!self.is_fox() || Fox::is_ours(period))
             && self.sequence.even().or(self.last_sent.map(|p| mode.is_even(p))).is_none_or(ours)
@@ -504,6 +528,41 @@ impl Station {
         let every = self.set.morse_every_min as Ms * 60_000;
         let again = every > 0 && self.morse_at.is_none_or(|m| last > m && now - m >= every);
         (self.morse_due || again).then(|| What::Morse(self.set.call.clone()))
+    }
+
+    /// Whether WSPR sends in this period: by chance, but always the same answer for the same period. Never
+    /// twice in a row, if it has to send in less than half of them.
+    fn beacon_sends(&self, period: Ms, last: Option<Ms>) -> bool {
+        let part = self.set.beacon.percent as f64 / 100.0;
+        let just = last == Some(period - Mode::Wspr.period_ms());
+        // Because of the periods that it skips, the chance in the others is higher.
+        let chance = if part > 0.5 { part } else { part / (1.0 - part) };
+        let mut x = (period / Mode::Wspr.period_ms()) as u64 ^ self.set.call.bytes().fold(7, |n: u64, b| n.wrapping_mul(131).wrapping_add(b as u64)) << 20;
+        for turn in [30, 27, 31] {
+            x = (x ^ x >> turn).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        }
+        !(just && part <= 0.5) && ((x >> 11) as f64 / (1u64 << 53) as f64) < chance
+    }
+
+    /// What WSPR says. A long call sign has no room for a locator, so that goes in the next one, with a number for
+    /// the call sign.
+    pub fn beacon_text(&self, period: Ms) -> Option<String> {
+        let (call, dbm, here) = (&self.set.call, self.set.beacon.dbm, self.set.here());
+        let second = self.last_sent.is_some_and(|p| self.beacon_was_first(p)) && period > 0;
+        let four = four(here)?;
+        let six = if here.len() == 6 { here.to_uppercase() } else { format!("{four}LL") };
+        let long = base(call) != call;
+        let text = match () {
+            _ if second && (long || self.set.beacon.exact && here.len() == 6) => format!("<{call}> {six} {dbm}"),
+            _ if long => format!("{call} {dbm}"),
+            _ => format!("{call} {four} {dbm}"),
+        };
+        tones_of(Mode::Wspr, &text).map(|_| text)
+    }
+
+    /// Whether what went out in this period had the call sign itself in it.
+    fn beacon_was_first(&self, period: Ms) -> bool {
+        self.periods.iter().rev().find(|p| p.at == period).and_then(|p| p.sent.first()).is_some_and(|t| !t.starts_with('<'))
     }
 
     fn went_out(&mut self, what: What, period: Ms, begins: Ms) {
@@ -520,6 +579,7 @@ impl Station {
                     self.sequence.sent();
                 }
                 self.last_sent = Some(period);
+                self.beacon_next = false;
                 self.period(period).sent.push(text.clone());
                 let hz = self.sent_hz.unwrap_or(self.set.send_hz);
                 self.events.push(Event::Sent { at: period, mode, hz, text });
@@ -556,6 +616,9 @@ impl Station {
 
     /// Starts to answer the station that sent this message.
     pub fn answer(&mut self, at: Ms, h: &Heard, now: Ms) {
+        if self.no_contacts(now) {
+            return;
+        }
         self.now_please(now);
         if self.is_fox() {
             if let Some(from) = h.message.from() {
@@ -570,8 +633,20 @@ impl Station {
         }
     }
 
+    /// Nobody can be answered in WSPR.
+    fn no_contacts(&mut self, now: Ms) -> bool {
+        let none = !self.set.mode.has_contacts();
+        if none {
+            self.say(now, "There are no contacts in WSPR. It only shows how far a signal goes.");
+        }
+        none
+    }
+
     /// Calls a station that the user typed.
     pub fn call(&mut self, call: &str, grid: Option<String>, now: Ms) {
+        if self.no_contacts(now) {
+            return;
+        }
         self.now_please(now);
         if self.is_fox() {
             self.fox.pick(call, true);
@@ -603,6 +678,9 @@ impl Station {
 
     /// Calls CQ, from the next period on.
     pub fn call_cq(&mut self, now: Ms) {
+        if self.no_contacts(now) {
+            return;
+        }
         self.now_please(now);
         self.free = None;
         if self.is_fox() {
@@ -646,7 +724,8 @@ impl Station {
     /// Sends this text once. False if the mode cannot carry it.
     pub fn say_once(&mut self, text: &str, now: Ms) -> bool {
         let text = text.trim().to_uppercase();
-        let fits = tones_of(self.set.mode, &text).is_some();
+        // A beacon only says who and where it is.
+        let fits = self.set.mode.has_contacts() && tones_of(self.set.mode, &text).is_some();
         if fits {
             self.now_please(now);
             self.free = Some(text);
@@ -666,7 +745,7 @@ impl Station {
         self.sequence.stop();
         self.fox.stop();
         self.output.stop();
-        (self.free, self.on_air, self.off_at, self.morse_due) = (None, None, None, false);
+        (self.free, self.on_air, self.off_at, self.morse_due, self.beacon_next) = (None, None, None, false, false);
     }
 
     /// Stops the contact, and what goes out.
@@ -749,6 +828,10 @@ impl Station {
     pub fn sends_next_at(&self, now: Ms) -> Option<Ms> {
         let mode = self.set.mode;
         let next = mode.period_of(now) + mode.period_ms();
+        if mode == Mode::Wspr {
+            let sends = |at: &Ms| self.beacon_next || self.beacon_sends(*at, self.last_sent);
+            return (0..500).map(|i| next + i * mode.period_ms()).find(sends).filter(|_| self.beacon_text(next).is_some());
+        }
         if self.is_fox() {
             return (self.fox.on || self.free.is_some()).then(|| if Fox::is_ours(next) { next } else { next + mode.period_ms() });
         }
