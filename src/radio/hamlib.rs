@@ -168,7 +168,10 @@ impl Rig {
         to.set_read_timeout(Some(ANSWER))?;
         to.set_write_timeout(Some(ANSWER))?;
         let from = BufReader::new(to.try_clone()?);
-        Ok(Rig { child, to, from })
+        let mut rig = Rig { child, to, from };
+        // Or Hamlib repeats what it believes itself, and not what the radio says. One that does not know this goes on.
+        rig.says("\\set_cache 0")?;
+        Ok(rig)
     }
 
     fn line(&mut self) -> Result<String> {
@@ -181,14 +184,21 @@ impl Rig {
         Ok(line.trim().into())
     }
 
-    /// Asks something. After an error, the line cannot be trusted any more: an answer may still come.
-    fn ask(&mut self, question: &str) -> Result<String> {
+    /// Asks something. None: the answer is no. After an error, the line cannot be trusted any more: an answer may
+    /// still come.
+    fn says(&mut self, question: &str) -> Result<Option<String>> {
         writeln!(self.to, "{question}").context("Hamlib stopped")?;
         let answer = self.line()?;
         match answer.strip_prefix("RPRT ") {
-            Some("0") | None => Ok(answer),
-            Some(_) => bail!("the radio does not answer, or says no"),
+            Some("0") | None => Ok(Some(answer)),
+            // No answer in time, an error on the line, half an answer, or a line that is taken.
+            Some("-5" | "-6" | "-7" | "-8" | "-13" | "-14") => bail!("the radio does not answer"),
+            Some(_) => Ok(None),
         }
+    }
+
+    fn ask(&mut self, question: &str) -> Result<String> {
+        self.says(question)?.context("the radio says no")
     }
 
     pub fn frequency(&mut self) -> Result<u64> {
@@ -196,8 +206,25 @@ impl Rig {
         Ok(hz as u64)
     }
 
-    pub fn tune(&mut self, hz: u64) -> Result<()> {
-        self.ask(&format!("F {hz}")).map(drop)
+    /// Whether the radio went there. When `sure`, the radio is asked, and told again if it is somewhere else.
+    pub fn tune(&mut self, hz: u64, sure: bool) -> Result<bool> {
+        let order = format!("F {hz}");
+        if !sure {
+            return self.ask(&order).map(|_| true);
+        }
+        for _ in 0..3 {
+            if self.says(&order)?.is_none() {
+                return Ok(false);
+            }
+            for _ in 0..3 {
+                // Some radios go in steps of 10 or 100 Hz.
+                if self.frequency()?.abs_diff(hz) <= 100 {
+                    return Ok(true);
+                }
+                std::thread::sleep(Duration::from_millis(60));
+            }
+        }
+        Ok(false)
     }
 
     pub fn transmit(&mut self, on: bool, sound: SoundFrom) -> Result<()> {
@@ -213,8 +240,9 @@ impl Rig {
     pub fn set_mode(&mut self, mode: RadioMode) -> Result<()> {
         match mode {
             RadioMode::Leave => Ok(()),
-            RadioMode::Usb => self.ask("M USB 0").map(drop),
-            RadioMode::Data => self.ask("M PKTUSB 0").map(drop),
+            // -1: with the filter as it is. With 0, Hamlib chooses another one.
+            RadioMode::Usb => self.ask("M USB -1").map(drop),
+            RadioMode::Data => self.ask("M PKTUSB -1").map(drop),
         }
     }
 
@@ -229,8 +257,9 @@ impl Rig {
         }
     }
 
-    pub fn transmits(&mut self) -> Result<bool> {
-        Ok(self.ask("t")? != "0")
+    /// None: this radio cannot tell.
+    pub fn transmits(&mut self) -> Result<Option<bool>> {
+        Ok(self.says("t")?.map(|t| t != "0"))
     }
 }
 

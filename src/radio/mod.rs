@@ -115,6 +115,8 @@ pub struct RadioSettings {
     pub ask_every: u32,
     /// How long the radio transmits before the sound begins, in ms. None: the usual time.
     pub before_ms: Option<u32>,
+    /// Without the extra checks: whether the radio really tuned, and whether it is still there during a message.
+    pub plain: bool,
 }
 
 /// Hamlib's own pretend radio. It has no port.
@@ -144,8 +146,10 @@ pub struct RadioView {
     /// In Hz. None: not known, or it is changing.
     pub frequency: Option<u64>,
     pub transmitting: bool,
-    /// None: all is well.
+    /// Why there is no link. None: all is well.
     pub trouble: Option<String>,
+    /// The link is good, but the radio does something else than it should.
+    pub careful: Option<String>,
 }
 
 struct Shared {
@@ -246,7 +250,9 @@ impl Shared {
             "transmitting" => self.view.transmitting = true,
             "receiving" => self.view.transmitting = false,
             "good" => self.view.trouble = None,
-            "trouble" => (self.view.trouble, self.view.frequency) = (Some(rest.into()), None),
+            "trouble" => (self.view.trouble, self.view.frequency, self.view.careful) = (Some(rest.into()), None, None),
+            "careful" => self.view.careful = Some(rest.into()),
+            "calm" => self.view.careful = None,
             _ => {}
         }
     }
@@ -263,6 +269,12 @@ impl Keyed {
     pub fn new(inner: Box<dyn Output>, radio: Arc<Radio>) -> Keyed {
         Keyed { inner, radio, shift: 0 }
     }
+}
+
+/// For the middle of a sentence.
+fn uncapped(text: &str) -> String {
+    let text = text.trim_end_matches('.');
+    text[..1].to_lowercase() + &text[1..]
 }
 
 /// How far the radio has to move, so that this tone becomes one that it lets through well. A signal that takes
@@ -282,7 +294,9 @@ impl Output for Keyed {
     }
 
     fn trouble(&self) -> Option<String> {
-        self.radio.view().trouble.map(|_| "the radio does not answer".into()).or_else(|| self.inner.trouble())
+        let view = self.radio.view();
+        let radio = view.trouble.map(|_| "the radio does not answer".into());
+        radio.or_else(|| view.careful.map(|t| uncapped(&t))).or_else(|| self.inner.trouble())
     }
 
     fn tone_for(&mut self, hz: f32, wide: f32) -> f32 {

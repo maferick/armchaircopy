@@ -108,7 +108,7 @@ const GROUPS: [Group; 52] = [
     g(Page::Radio, "The cable", "data bits stop bits handshake force control lines dtr rts high low", cable),
     g(Page::Radio, "What makes the radio transmit", "ptt method vox cat dtr rts test ptt transmit audio source rear front", Window::keying),
     g(Page::Radio, "Mode and tones", "usb data pkt mode split operation rig fake it", mode_and_split),
-    g(Page::Radio, "Small things", "poll interval monitor returns to last used frequency tx delay sequencer amplifier", radio_small),
+    g(Page::Radio, "Small things", "poll interval monitor returns to last used frequency tx delay sequencer amplifier extra radio checks experimental verify", radio_small),
     g(Page::Frequencies, "Where the modes are", "working frequencies table band khz mhz reset start end date load merge save as file expedition", Window::places),
     g(Page::Frequencies, "Your bands", "station information antenna offset transverter description", Window::your_bands),
     g(Page::Frequencies, "When the dial of the radio is off", "frequency calibration slope intercept ppm freqcal measure solve wwv", calibration),
@@ -593,8 +593,8 @@ impl Window {
                 });
             }
             if let Some(v) = self.engine.radio().map(|r| r.view()) {
-                let (text, color) = match (&v.trouble, v.frequency) {
-                    (Some(t), _) => (format!("Does not answer: {t}"), c.warn_text),
+                let (text, color) = match (v.trouble.map(|t| format!("Does not answer: {t}")).or(v.careful), v.frequency) {
+                    (Some(t), _) => (t, c.warn_text),
                     (None, Some(hz)) => (format!("Linked, on {:.4} MHz", hz as f64 / 1e6), c.good_text),
                     (None, None) => ("Linked".into(), c.good_text),
                 };
@@ -1042,6 +1042,10 @@ fn radio_small(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     });
     muted(ui, "A power amplifier may need more time to switch.");
     tick(ui, &mut c.radio_goes_back, "At the start, set the radio to the frequency of last time");
+    let mut more = !c.radio.plain;
+    tick(ui, &mut more, "Extra radio checks (experimental)");
+    c.radio.plain = !more;
+    muted(ui, "Looks whether the radio really went to the new frequency, and tells it again if not. Asks the radio twice a second during your message, so that you hear of trouble within a few seconds. Turn it off if your radio does odd things while it transmits.");
 }
 
 fn calibration(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {

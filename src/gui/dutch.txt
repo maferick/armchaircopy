@@ -19,6 +19,8 @@ Radio does not answer
 Radio antwoordt niet
 Radio linked
 Radio verbonden
+Look at the radio
+Kijk naar de radio
 Settings
 Instellingen
 Log
@@ -1043,6 +1045,10 @@ A power amplifier may need more time to switch.
 Een eindtrap heeft soms meer tijd nodig om te schakelen.
 At the start, set the radio to the frequency of last time
 Zet de radio bij de start op de frequentie van de vorige keer
+Extra radio checks (experimental)
+Extra controles van de radio (proef)
+Looks whether the radio really went to the new frequency, and tells it again if not. Asks the radio twice a second during your message, so that you hear of trouble within a few seconds. Turn it off if your radio does odd things while it transmits.
+Kijkt of de radio echt naar de nieuwe frequentie ging, en zegt het nog eens als dat niet zo is. Vraagt tijdens je bericht twee keer per seconde iets aan de radio, zodat je problemen binnen een paar seconden hoort. Zet het uit als je radio vreemd doet tijdens het zenden.
 Off by
 Afwijking
 and
@@ -1367,6 +1373,8 @@ No link to the radio: {}.
 Geen verbinding met de radio: {}.
 No link to the radio: {}. Is it on, and is its cable in?
 Geen verbinding met de radio: {}. Staat hij aan, en zit de kabel erin?
+No link to the radio: {}. Is it on, and is its cable in? It may still be transmitting: look at it.
+Geen verbinding met de radio: {}. Staat hij aan, en zit de kabel erin? Misschien zendt hij nog: kijk ernaar.
 The radio did not take the frequency: {}.
 De radio nam de frequentie niet over: {}.
 Not fetched: {}.
@@ -1425,8 +1433,24 @@ the radio does not answer
 de radio antwoordt niet
 Hamlib stopped
 Hamlib is gestopt
-the radio does not answer, or says no
-de radio antwoordt niet, of weigert
+the radio says no
+de radio weigert
+The radio may still be transmitting. Make it receive by hand, or switch it off.
+De radio zendt misschien nog. Zet hem met de hand op ontvangen, of zet hem uit.
+the radio may still be transmitting. Make it receive by hand, or switch it off
+de radio zendt misschien nog. Zet hem met de hand op ontvangen, of zet hem uit
+The radio did not go to {} MHz. Look at its display.
+De radio ging niet naar {} MHz. Kijk op het scherm van de radio.
+the radio did not go to {} MHz. Look at its display
+de radio ging niet naar {} MHz. Kijk op het scherm van de radio
+The radio stopped transmitting by itself.
+De radio stopte vanzelf met zenden.
+the radio stopped transmitting by itself
+de radio stopte vanzelf met zenden
+The radio is transmitting, and not for this program.
+De radio zendt, en niet voor dit programma.
+the radio is transmitting, and not for this program
+de radio zendt, en niet voor dit programma
 the radio gives a strange frequency
 de radio geeft een vreemde frequentie
 Hamlib in another program (rigctld)

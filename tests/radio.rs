@@ -15,6 +15,9 @@ use armchaircopy::radio::{KeyBy, PRETEND, RadioMode, RadioSettings, Split, hamli
 
 const EXE: &str = env!("CARGO_BIN_EXE_armchaircopy");
 
+/// The guard tells the radio to receive at once, and says so when it has asked twice.
+const SURE: Duration = Duration::from_millis(1000);
+
 fn rigctld() -> Option<PathBuf> {
     let found = hamlib::find(Path::new(env!("CARGO_MANIFEST_DIR")));
     if found.is_none() {
@@ -42,32 +45,32 @@ fn the_guard_ends_every_transmission() {
     let mut guard = start();
     let mut to = guard.stdin.take().unwrap();
     let mut lines = BufReader::new(guard.stdout.take().unwrap()).lines().map_while(Result::ok);
-    wait_for(&mut lines, "good");
     // The first thing that it does is to make sure.
     wait_for(&mut lines, "receiving");
+    wait_for(&mut lines, "good");
     writeln!(to, "transmit 300 1300 0").unwrap();
     let asked = Instant::now();
     let on = wait_for(&mut lines, "transmitting") - asked;
     let off = wait_for(&mut lines, "receiving") - asked;
     println!("asked for 300 to 1300 ms, got {on:.0?} to {off:.0?}");
-    assert!(on.as_millis().abs_diff(300) < 100 && off.as_millis().abs_diff(1300) < 200);
+    assert!(on.as_millis().abs_diff(300) < 100 && (1300..2300).contains(&off.as_millis()));
     // Stopped halfway.
     writeln!(to, "transmit 0 9000 0").unwrap();
     wait_for(&mut lines, "transmitting");
     writeln!(to, "receive").unwrap();
     let asked = Instant::now();
-    assert!(wait_for(&mut lines, "receiving") - asked < Duration::from_millis(300));
+    assert!(wait_for(&mut lines, "receiving") - asked < SURE);
     // Nobody gets more than the longest time.
     writeln!(to, "transmit 0 100000 0").unwrap();
     let on = wait_for(&mut lines, "transmitting");
     let lasted = wait_for(&mut lines, "receiving") - on;
-    assert!(lasted < LONGEST + Duration::from_millis(300), "{lasted:?}");
+    assert!(lasted < LONGEST + SURE, "{lasted:?}");
     // The slow modes have longer messages, and then the limit is another one.
     writeln!(to, "longest 14800").unwrap();
     writeln!(to, "transmit 0 100000 0").unwrap();
     let on = wait_for(&mut lines, "transmitting");
     let lasted = wait_for(&mut lines, "receiving") - on;
-    assert!(lasted > Duration::from_millis(14_600) && lasted < Duration::from_millis(15_100), "{lasted:?}");
+    assert!(lasted > Duration::from_millis(14_600) && lasted < Duration::from_millis(14_800) + SURE, "{lasted:?}");
     for mode in Mode::ALL {
         assert!(Duration::from_secs_f64(mode.lasts_s() + 0.9) < LONGEST_OF_ALL);
     }
@@ -78,7 +81,7 @@ fn the_guard_ends_every_transmission() {
     drop(to);
     let off = wait_for(&mut lines, "receiving") - gone;
     println!("after the program was gone, the radio received again within {off:.0?}");
-    assert!(off < Duration::from_millis(500) && guard.wait().unwrap().success());
+    assert!(off < SURE && guard.wait().unwrap().success());
 }
 
 /// The radio goes up for the time of a message, and always comes back.

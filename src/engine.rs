@@ -129,6 +129,9 @@ pub struct Engine {
     hopped: AtomicI64,
     /// The radio was not heard of yet.
     first_word: AtomicBool,
+    /// Taken while the frequency changes, here and in the radio. Without it, what the radio said just before could undo
+    /// what the user chose.
+    moving: Mutex<()>,
     dirty: Mutex<Option<Instant>>,
     /// The sound of the last period, to decode once more.
     last: Mutex<Option<(Ms, Mode, Vec<f32>)>>,
@@ -232,6 +235,7 @@ impl Engine {
             calibration: Mutex::default(),
             hopped: AtomicI64::new(0),
             first_word: AtomicBool::new(true),
+            moving: Mutex::new(()),
             dirty: Mutex::default(),
             last: Mutex::default(),
             opened: Mutex::default(),
@@ -355,6 +359,7 @@ impl Engine {
     /// Another frequency, for the radio too if there is one.
     pub fn choose_frequency(self: &Arc<Self>, hz: u64) {
         *self.before.lock().unwrap() = None;
+        let _moving = self.moving.lock().unwrap();
         self.change(|c| c.set_dial(hz));
         self.move_the_radio();
     }
@@ -363,6 +368,7 @@ impl Engine {
     pub fn choose_mode(self: &Arc<Self>, mode: Mode) {
         *self.before.lock().unwrap() = None;
         if self.config().mode != mode {
+            let _moving = self.moving.lock().unwrap();
             self.change(|c| c.set_mode(mode));
             self.move_the_radio();
         }
@@ -377,6 +383,7 @@ impl Engine {
 
     /// The user turned the knob: the log has to say what the radio is on.
     fn follow_the_radio(self: &Arc<Self>) {
+        let _moving = self.moving.lock().unwrap();
         let Some(hz) = self.radio().and_then(|r| r.view().frequency) else { return };
         let c = self.config();
         if self.first_word.swap(false, Relaxed) && c.radio_goes_back {
@@ -1145,6 +1152,7 @@ impl Engine {
     fn keep_time(self: Arc<Self>) {
         let start = (Instant::now(), now());
         let mut ahead = 0;
+        let mut careful = None;
         while !self.stop.load(Relaxed) {
             std::thread::sleep(Duration::from_millis(50));
             let t = now();
@@ -1162,6 +1170,14 @@ impl Engine {
             self.save_station();
             self.hop(t);
             self.follow_the_radio();
+            let now_careful = self.radio().and_then(|r| r.view().careful);
+            if now_careful != careful {
+                if let Some(text) = &now_careful {
+                    self.lock().say(t, text.clone());
+                    self.changed();
+                }
+                careful = now_careful;
+            }
             self.save(false);
         }
     }
@@ -1187,6 +1203,7 @@ impl Engine {
         }
         self.hopped.store(period, Relaxed);
         if let Some(hz) = c.beacon.band_at(next).and_then(|b| places::on_band(&c.places, mode, c.region, b, next)).filter(|hz| *hz != c.dial) {
+            let _moving = self.moving.lock().unwrap();
             self.change(|c| c.set_dial(hz));
             self.move_the_radio();
         }

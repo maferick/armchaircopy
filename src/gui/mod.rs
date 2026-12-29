@@ -330,11 +330,15 @@ impl Window {
             });
             self.dial(ui, config);
             if let Some(r) = self.engine.radio().map(|r| r.view()) {
-                let (text, color) = match r.trouble {
-                    Some(_) => ("Radio does not answer", c.warn_text),
-                    None => ("Radio linked", c.good_text),
+                let (text, color) = match (&r.trouble, &r.careful) {
+                    (Some(_), _) => ("Radio does not answer", c.warn_text),
+                    (None, Some(_)) => ("Look at the radio", c.warn_text),
+                    (None, None) => ("Radio linked", c.good_text),
                 };
-                ui.label(rich(text).font(body(13.0)).color(color));
+                let label = ui.label(rich(text).font(body(13.0)).color(color));
+                if let Some(why) = r.trouble.or(r.careful) {
+                    label.on_hover_text(tr(why));
+                }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 self.menu(ui, s, config);
