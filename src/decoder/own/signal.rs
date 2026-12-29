@@ -284,17 +284,25 @@ fn smooth(left: &[Complex32], halves: [usize; 5]) -> Vec<Complex32> {
     let n = left.len();
     let mut best = (f32::MAX, vec![]);
     for half in halves {
-        let shape = |i: usize| (PI as f32 * (i as f32 - half as f32) / (2 * half + 2) as f32).cos().powi(2);
-        let weights: Vec<f32> = (0..=2 * half).map(shape).collect();
-        let whole: f32 = weights.iter().sum();
+        // The weights are half a wave high in the middle: 1 + cos. A cosine of a difference is a sum of products, so running
+        // sums over the whole signal give the sum over any window at once.
+        let whole = half as f32 + 1.0;
+        let turns: Vec<(f64, f64)> = (0..n).map(|i| (PI * i as f64 / (half + 1) as f64).sin_cos()).collect();
+        let mut sums = vec![[0f64; 9]; n + 1];
+        for i in 0..n {
+            let (re, im, (sin, cos)) = (left[i].re as f64, left[i].im as f64, turns[i]);
+            let new = [re, im, re * cos, im * cos, re * sin, im * sin, 1.0, cos, sin];
+            sums[i + 1] = std::array::from_fn(|k| sums[i][k] + new[k]);
+        }
         let mut miss = 0f32;
         let smoothed: Vec<Complex32> = (0..n)
             .map(|i| {
-                let from = i.saturating_sub(half);
-                let to = (i + half).min(n - 1);
-                let weights = &weights[from + half - i..=to + half - i];
-                let sum = left[from..=to].iter().zip(weights).fold(ZERO, |s, (v, w)| s + v * w);
-                let out = sum / if weights.len() == 2 * half + 1 { whole } else { weights.iter().sum() };
+                let (from, to) = (&sums[i.saturating_sub(half)], &sums[(i + half).min(n - 1) + 1]);
+                let d: [f64; 9] = std::array::from_fn(|k| to[k] - from[k]);
+                let (sin, cos) = turns[i];
+                let weight = d[6] + cos * d[7] + sin * d[8];
+                let sum = |k: usize| ((d[k] + cos * d[k + 2] + sin * d[k + 4]) / weight) as f32;
+                let out = Complex32::new(sum(0), sum(1));
                 miss += (left[i] - out).norm_sqr();
                 out
             })

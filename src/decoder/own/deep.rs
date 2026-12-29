@@ -190,8 +190,63 @@ fn add(to: &mut Row, what: &Row, times: f32) {
     to.iter_mut().zip(what).for_each(|(t, w)| *t += w * times);
 }
 
+/// On the fastest path, symbols further apart than this have nothing in common: less than 0.02%.
+const NEAR: usize = 6;
+
 /// The path that fits the hints: for each symbol where it is, and how unsure that is.
 fn path(spread: &Spread, h: &Hints) -> (Row, Row, Row) {
+    if spread.common[NEAR + 1] < 2e-4 { path_of_near_ones(&spread.common, h) } else { path_of_shapes(spread, h) }
+}
+
+/// The same for a path so fast that a symbol only says something about the ones near it. Then the table of 79 by 79 is
+/// a narrow band, and of what comes out only that band is needed.
+fn path_of_near_ones(common: &[f64; SYMBOLS], h: &Hints) -> (Row, Row, Row) {
+    type Band = [[f64; NEAR + 1]; SYMBOLS];
+    let sure: [f64; SYMBOLS] = std::array::from_fn(|i| (h.sure[i] as f64).max(1e-6));
+    let root = sure.map(f64::sqrt);
+    // Row i, and how far to the left of the middle.
+    let mut lower: Band = [[0.0; NEAR + 1]; SYMBOLS];
+    for i in 0..SYMBOLS {
+        let first = i.saturating_sub(NEAR);
+        for j in first..=i {
+            let whole = root[i] * root[j] * common[i - j];
+            let left = (first..j).map(|x| lower[i][i - x] * lower[j][j - x]).fold(whole, |all, part| all - part);
+            lower[i][i - j] = if i == j { (left + 1.0).max(1e-6).sqrt() } else { left / lower[j][0] };
+        }
+    }
+    let spread_out = |v: &[f64; SYMBOLS]| -> [f64; SYMBOLS] {
+        std::array::from_fn(|i| (i.saturating_sub(NEAR)..(i + NEAR + 1).min(SYMBOLS)).map(|j| common[i.abs_diff(j)] * v[j]).sum())
+    };
+    let given = |hint: &Row| -> Row {
+        let hint: [f64; SYMBOLS] = std::array::from_fn(|i| hint[i] as f64);
+        let all = spread_out(&hint);
+        let mut y: [f64; SYMBOLS] = std::array::from_fn(|i| root[i] * all[i]);
+        for i in 0..SYMBOLS {
+            y[i] = (1..=NEAR.min(i)).fold(y[i], |s, d| s - lower[i][d] * y[i - d]) / lower[i][0];
+        }
+        for i in (0..SYMBOLS).rev() {
+            y[i] = (1..=NEAR.min(SYMBOLS - 1 - i)).fold(y[i], |s, d| s - lower[i + d][d] * y[i + d]) / lower[i][0];
+        }
+        let out = spread_out(&std::array::from_fn(|i| hint[i] - root[i] * y[i]));
+        std::array::from_fn(|i| if i < SYMBOLS { out[i] as f32 } else { 0.0 })
+    };
+    // From the last symbol back to the first: what that table is turned around, only near the middle.
+    let mut turned: Band = [[0.0; NEAR + 1]; SYMBOLS];
+    let mut unsure = [0f32; ROOM];
+    for j in (0..SYMBOLS).rev() {
+        let most = NEAR.min(SYMBOLS - 1 - j);
+        let scale = 1.0 / lower[j][0];
+        for i in (1..=most).rev() {
+            let at = |k: usize| if k <= i { turned[j + k][i - k] } else { turned[j + i][k - i] };
+            turned[j][i] = -scale * (1..=most).map(|k| lower[j + k][k] * at(k)).sum::<f64>();
+        }
+        turned[j][0] = scale * (scale - (1..=most).map(|k| lower[j + k][k] * turned[j][k]).sum::<f64>());
+        unsure[j] = ((1.0 - turned[j][0]) / sure[j]) as f32;
+    }
+    (given(&h.re), given(&h.im), unsure)
+}
+
+fn path_of_shapes(spread: &Spread, h: &Hints) -> (Row, Row, Row) {
     let n = spread.shapes.len();
     let mut below = [[0f32; SHAPES]; SHAPES];
     let mut rows = [[0f32; ROOM]; SHAPES];
@@ -222,8 +277,10 @@ pub fn follow(cells: &Cells, spread: &Spread, likely: &PerTone, h: &mut Hints, t
     /// Only part of the way each time, so that it does not swing.
     const STEP: f32 = 0.7;
     let mut out = [[0f32; 8]; SYMBOLS];
+    // Before the first hint it can be anywhere.
+    let nothing = h.sure.iter().all(|s| *s == 0.0);
     for time in 0..=times {
-        let (re, im, unsure) = path(spread, h);
+        let (re, im, unsure) = if nothing && time == 0 { ([0.0; ROOM], [0.0; ROOM], [1.0; ROOM]) } else { path(spread, h) };
         for k in (0..SYMBOLS).filter(|k| cells.there[*k]) {
             // The path without what this symbol said itself.
             let whole = 1.0 / unsure[k].max(1e-5);
