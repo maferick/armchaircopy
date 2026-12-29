@@ -58,7 +58,8 @@ pub struct Repair {
     places: Vec<[(u8, u8); 3]>,
 }
 
-/// A quick tanh: `fast_tanh` of ft8_lib by Kārlis Goba (MIT), in `vendor/ft8_lib/ft8/ldpc.c`.
+/// A quick tanh: the longer formula that stands in `fast_tanh` of ft8_lib by Kārlis Goba (MIT) as a comment, in
+/// `vendor/ft8_lib/ft8/ldpc.c`. ft8_lib itself uses a shorter one.
 fn tanh(x: f32) -> f32 {
     let x = x.clamp(-4.97, 4.97);
     let q = x * x;

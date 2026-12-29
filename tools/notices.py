@@ -238,7 +238,20 @@ Where a crate offers a choice of licences, the most permissive one was taken. Th
 
 - **ft8_lib** by Kārlis Goba: MIT, https://github.com/kgoba/ft8_lib. The part in `vendor/ft8_lib`, with
   one line changed. See WHERE-FROM.md there. The two code tables in `src/decoder/own/tables.rs` were made from files
-  that come with it, and the function `tanh` in `src/decoder/own/repair.rs` is its `fast_tanh`.
+  that come with it, and the function `tanh` in `src/decoder/own/repair.rs` is the longer formula
+  that stands in its `fast_tanh` as a comment.
+
+## Lists that are part of the modes
+
+These are the same as in the source of WSJT-X (https://github.com/WSJTX/wsjtx, GPL 3), by Joe Taylor K1JT, Steve Franke
+K9AN, Bill Somerville G4WJS and others. A message carries only the place of a name in the list. So every program needs the same names
+in the same order, or it reads something else than what was sent. No code of WSJT-X is in this program.
+
+- The 339 prefixes and 12 suffixes of JT65, JT9 and JT4 in `src/packing72.rs`: as in `lib/pfx.f90`. Most of them are also in the
+  article about JT65 (Taylor, QEX 2005).
+- The 86 sections of Field Day and the 72 states and provinces of FT Roundup in `src/packing.rs`: as in `lib/77bit/packjt77.f90`.
+
+What else was learned from WSJT-X is in `docs/for-builders.md`.
 
 ## The list of countries
 

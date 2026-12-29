@@ -29,10 +29,12 @@ jobs:
       - name: Check the lists that are made by a script
         shell: pwsh
         run: |
-          foreach ($tool in 'notices', 'options', 'words') {
+          foreach ($tool in 'notices', 'options', 'words', 'graphs') {
             python "tools/$tool.py" --check
             if ($LASTEXITCODE) { throw "tools/$tool.py found something." }
           }
+      - name: Get the recordings that some tests need
+        run: python tools/samples.py
       # Hamlib is not here, so the tests with radios are left out. Run them on your own PC before you make the tag.
       - name: Test
         env:

@@ -1,6 +1,8 @@
 //! The whole program without its window. Nothing here leaves this PC: other programs and PSK Reporter are
 //! pretend ones on 127.0.0.1.
 
+mod made;
+
 use std::net::{SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,15 +14,12 @@ use armchaircopy::config::{Config, Telling, Texts};
 use armchaircopy::engine::{Engine, Fetch, Getting, Options, begin_copy, is_copy_name, settings_of};
 use armchaircopy::log::Entry;
 use armchaircopy::message::Message;
-use armchaircopy::decoder::{Decode, Late, LookAgain, RATE, Rest};
+use armchaircopy::decoder::{Decode, Late, LookAgain, Rest};
 use armchaircopy::mode::Mode;
 use armchaircopy::radio::fetched::{Hamlib, URL};
 use armchaircopy::sound::{Outlet, Said, Source, wav};
 use armchaircopy::time::{Ms, now};
-use armchaircopy::tones::sound_of;
 
-const SAMPLE: &str = "test-material/wsjtx-samples/210703_133430.wav";
-const WSPR: &str = "test-material/wsjtx-samples/150426_0918.wav";
 
 struct Run {
     folder: PathBuf,
@@ -66,7 +65,7 @@ impl Run {
 
     /// Hears the recording as if the radio gave it, in this period.
     fn live(&self, period: Ms) {
-        self.engine.listen_live(Box::new(Radio(period, SAMPLE)));
+        self.engine.listen_live(Box::new(Radio(period, made::ft8())));
         self.until("the messages", || self.engine.lock().periods.iter().any(|p| p.at == period && !p.heard.is_empty()));
     }
 
@@ -74,22 +73,6 @@ impl Run {
         self.engine.shut_down();
         std::fs::remove_dir_all(&self.folder).unwrap();
     }
-}
-
-/// The recording, with a few stations in it that are too weak for the ordinary look.
-fn with_weak_ones(folder: &Path) -> &'static str {
-    let (mut sound, rate) = wav::read(Path::new(SAMPLE)).unwrap();
-    assert_eq!(rate, RATE);
-    let power = sound.iter().map(|s| s * s).sum::<f32>() / sound.len() as f32;
-    for i in 0..24 {
-        let text = format!("CQ K1A{}C FN{}{}", char::from(b'A' + i as u8), i / 10, i % 10);
-        let tones = sound_of(Mode::Ft8, &text, 270.0 + 110.0 * i as f64, RATE).unwrap();
-        let volume = (power * 10f32.powf(-3.0 - 0.1 * (i % 8) as f32)).sqrt();
-        sound[6000..].iter_mut().zip(tones).for_each(|(s, t)| *s += t * volume);
-    }
-    wav::write(folder, 0, &sound, RATE).unwrap();
-    let file = std::fs::read_dir(folder).unwrap().flatten().map(|f| f.path()).find(|p| p.extension().is_some_and(|e| e == "wav")).unwrap();
-    file.to_str().unwrap().to_string().leak()
 }
 
 struct Radio(Ms, &'static str);
@@ -129,19 +112,19 @@ fn has(bytes: &[u8], text: &str) -> bool {
 #[test]
 fn a_recording_goes_all_the_way_to_the_list() {
     let r = Run::new("program", |c| c.spots = true);
-    r.engine.play(vec![SAMPLE.into()]);
+    r.engine.play(vec![made::ft8().into()]);
     r.until("the messages", || !r.engine.lock().periods.is_empty());
     {
         let s = r.engine.lock();
         let p = &s.periods[0];
-        assert_eq!(armchaircopy::time::hms(p.at), "13:34:30");
+        assert_eq!(armchaircopy::time::hms(p.at), "12:00:15");
         let cq: Vec<_> = p.heard.iter().filter(|h| matches!(h.message, Message::Cq { .. })).map(|h| h.text.as_str()).collect();
-        assert!(p.heard.len() >= 8 && cq.contains(&"CQ F5RXL IN94"), "{cq:?}");
+        assert!(p.heard.len() >= 8 && cq.contains(&"CQ PA3XYZ AA11"), "{cq:?}");
         assert!(s.waterfall.rows.len() > 70 && s.level_db.is_some() && !s.switch.is_on());
     }
     // Other programs hear of it, marked as a recording. The map never does.
     let told = all_from(&r.others, 1500);
-    assert!(told.iter().any(|(kind, b, _)| *kind == 2 && has(b, "CQ F5RXL IN94") && b.last() == Some(&1)));
+    assert!(told.iter().any(|(kind, b, _)| *kind == 2 && has(b, "CQ PA3XYZ AA11") && b.last() == Some(&1)));
     assert!(told.iter().any(|(kind, ..)| *kind == 0) && told.iter().any(|(kind, b, _)| *kind == 1 && has(b, "PA0BWL")));
     assert!(all_from(&r.map, 1500).is_empty(), "a recording is never reported");
     r.end();
@@ -166,7 +149,7 @@ fn only_what_is_live_and_wanted_goes_on_the_map() {
     let first = Mode::Ft8.period_of(now()) - 15_000;
     r.live(first);
     let got = all_from(&r.map, 2500);
-    assert!(got.len() == 1 && has(&got[0].1, "PA0BWL") && has(&got[0].1, "F5RXL"), "{}", got.len());
+    assert!(got.len() == 1 && has(&got[0].1, "PA0BWL") && has(&got[0].1, "PA3XYZ"), "{}", got.len());
     // After a change of band, sound from before it says nothing about the new band.
     r.engine.choose_frequency(7_074_000);
     r.live(first + 15_000);
@@ -178,7 +161,7 @@ fn only_what_is_live_and_wanted_goes_on_the_map() {
 #[test]
 fn late_messages_stay_here() {
     let r = Run::new("late", |c| (c.spots, c.deeper, c.texts, c.telling.accept) = (true, true, Texts::One, true));
-    let file = with_weak_ones(&r.folder);
+    let file = made::ft8_with_weak_ones(&r.folder.join("weak"));
     let at = Mode::Ft8.period_of(now()) - 15_000;
     r.engine.listen_live(Box::new(Radio(at, file)));
     r.until("the second look", || r.engine.lock().second.is_some());
@@ -225,8 +208,8 @@ impl LookAgain for Another {
         assert_eq!(rest.sound.len(), Mode::Ft8.samples());
         let late = |text: &str| Late { decode: Decode { text: text.into(), dt: 0.1, hz: 700.0, snr: -23.0 }, sure: 20.0 };
         // What is in the list already does not come twice.
-        say(vec![late("CQ K1ABC FN42"), late(&rest.heard[0].text)]);
-        say(vec![late("CQ K1ABC FN42"), late("CQ W9XYZ EN37")]);
+        say(vec![late("CQ N0ABC EN34"), late(&rest.heard[0].text)]);
+        say(vec![late("CQ N0ABC EN34"), late("CQ N9XYZ EN37")]);
         while !stop() {
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -241,7 +224,7 @@ struct OneByOne(Ms, Receiver<()>);
 
 impl Source for OneByOne {
     fn run(self: Box<Self>, out: Outlet) {
-        let (mut sound, rate) = wav::read(Path::new(SAMPLE)).unwrap();
+        let (mut sound, rate) = wav::read(Path::new(made::ft8())).unwrap();
         sound.resize(rate as usize * 15, 0.0);
         for n in 0.. {
             for (i, s) in sound.chunks(rate as usize / 10).enumerate() {
@@ -269,11 +252,11 @@ fn late_messages_come_one_by_one() {
         s.periods.iter().filter(|p| p.at == at).flat_map(|p| &p.heard).filter(|h| h.late == late).map(|h| h.text.clone()).collect()
     };
     r.until("both", || heard(first, true).len() == 2);
-    assert_eq!(heard(first, true), ["CQ K1ABC FN42", "CQ W9XYZ EN37"]);
+    assert_eq!(heard(first, true), ["CQ N0ABC EN34", "CQ N9XYZ EN37"]);
     assert!(r.engine.lock().second.is_none() && r.engine.is_busy(), "it is still looking");
     let written = || std::fs::read_to_string(r.engine.texts_path(first).unwrap()).unwrap_or_default();
-    r.until("the text file", || written().contains("CQ W9XYZ EN37"));
-    assert_eq!(written().matches("CQ K1ABC FN42").count(), 1, "{}", written());
+    r.until("the text file", || written().contains("CQ N9XYZ EN37"));
+    assert_eq!(written().matches("CQ N0ABC EN34").count(), 1, "{}", written());
     let start = Instant::now();
     next.send(()).unwrap();
     r.until("the next period", || heard(first + 15_000, false).len() >= 8);
@@ -337,7 +320,7 @@ struct Fast(Ms, i64);
 
 impl Source for Fast {
     fn run(self: Box<Self>, out: Outlet) {
-        let (mut sound, rate) = wav::read(Path::new(SAMPLE)).unwrap();
+        let (mut sound, rate) = wav::read(Path::new(made::ft8())).unwrap();
         sound.resize(rate as usize * 15, 0.0);
         for n in 0..self.1 {
             for (i, s) in sound.chunks(rate as usize / 10).enumerate() {
@@ -379,7 +362,7 @@ fn wspr_reports_only_when_the_user_wants_it() {
         });
         let wanted = wanted && !call.is_empty();
         let period = Mode::Wspr.period_of(now()) - Mode::Wspr.period_ms();
-        r.engine.listen_live(Box::new(Radio(period, WSPR)));
+        r.engine.listen_live(Box::new(Radio(period, made::wspr())));
         r.until("the messages", || r.engine.lock().periods.iter().any(|p| p.at == period && !p.heard.is_empty()));
         let mut got = vec![];
         while let Ok(line) = asked.recv_timeout(Duration::from_secs(if wanted && got.len() < 6 { 15 } else { 3 })) {
@@ -387,9 +370,9 @@ fn wspr_reports_only_when_the_user_wants_it() {
         }
         assert_eq!(got.len(), if wanted { 6 } else { 0 }, "{got:?}");
         if wanted {
-            let dj6ol = got.iter().find(|l| l.contains("tcall=DJ6OL")).unwrap();
-            for word in ["GET /post?function=wspr&", "tgrid=JO52&dbm=37&", "rcall=PA0BWL&rgrid=AA00"] {
-                assert!(dj6ol.contains(word), "{dj6ol}");
+            let one = got.iter().find(|l| l.contains("tcall=K1ABC")).unwrap();
+            for word in ["GET /post?function=wspr&", "tgrid=FN42&dbm=37&", "rcall=PA0BWL&rgrid=AA00"] {
+                assert!(one.contains(word), "{one}");
             }
         }
         assert!(r.engine.lock().periods.iter().all(|p| p.sent.is_empty()));
@@ -426,10 +409,10 @@ fn another_program_can_ask_but_never_switch_sending_on() {
     let period = Mode::Ft8.period_of(now()) - 15_000;
     r.live(period);
     let told = all_from(&r.others, 800);
-    let (_, line, from) = told.iter().find(|(k, b, _)| *k == 2 && has(b, "CQ F5RXL IN94")).unwrap();
+    let (_, line, from) = told.iter().find(|(k, b, _)| *k == 2 && has(b, "CQ PA3XYZ AA11")).unwrap();
     // A click in GridTracker sends back the same line, without what comes before the time and after the text.
     let start = 12 + 4 + "Armchair Copy".len() + 1;
-    let end = line.windows(13).position(|w| w == b"CQ F5RXL IN94").unwrap() + 13;
+    let end = line.windows(14).position(|w| w == b"CQ PA3XYZ AA11").unwrap() + 14;
     let reply = Bytes::new(4, "Armchair Copy").add(&line[start..end]).add(&[0, 0]);
     let ask = |b: &Bytes| _ = r.others.send_to(&b.0, from).unwrap();
     let with = || r.engine.lock().sequence.with().map(|w| w.call.clone());
@@ -438,7 +421,7 @@ fn another_program_can_ask_but_never_switch_sending_on() {
     assert_eq!(with(), None, "nobody may ask before the user allows it");
     r.engine.change(|c| c.telling.accept = true);
     ask(&reply);
-    r.until("the answer", || with().as_deref() == Some("F5RXL"));
+    r.until("the answer", || with().as_deref() == Some("PA3XYZ"));
     assert!(!r.engine.lock().switch.is_on());
     // A text that has to go out now does not switch it on either.
     ask(&Bytes::new(9, "Armchair Copy").text("TNX 73 GL").add(&[1]));
@@ -478,7 +461,7 @@ fn an_example_is_fetched_once_and_leaves_the_mode_as_it_was() {
     r.until("the refusal", || note().contains("not a recording"));
     assert!(!r.folder.join("samples").exists() && r.engine.config().mode == Mode::Ft4);
 
-    r.engine.fetch(Fetch::Sample(Mode::Ft8), web(std::fs::read(SAMPLE).unwrap()));
+    r.engine.fetch(Fetch::Sample(Mode::Ft8), web(std::fs::read(made::ft8()).unwrap()));
     r.until("the messages", || r.engine.lock().periods.iter().any(|p| p.heard.len() >= 8));
     assert!(r.engine.config().mode == Mode::Ft8 && note().contains("makers of WSJT-X"), "{}", note());
     // The second time it is there already, so nothing is fetched.

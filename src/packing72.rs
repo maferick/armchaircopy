@@ -12,7 +12,8 @@
 //!
 //! Written from "The JT65 Communications Protocol" by Joe Taylor, K1JT (QEX, September 2005), and from the
 //! descriptions of WSPR and JT4 by Andy Talbot, G4JNT. What came later is not in those: the numbers of CQ, QRZ and DE with
-//! a long call sign, reports outside -01 to -30, and how WSPR writes a long call sign. For that, `packjt.f90`, `pfx.f90`,
+//! a long call sign, CQ with two letters behind it (sent as a call sign that begins with E9), how 3DA0 and 3X fit in a call sign,
+//! reports outside -01 to -30, and how WSPR writes a long call sign. For that, `packjt.f90`, `pfx.f90`,
 //! `wsprd_utils.c` and `nhash.c` of WSJT-X were read. The numbers are a part of the protocols, and the code is our own.
 
 use std::collections::BTreeMap;

@@ -1,6 +1,6 @@
 //! JT65, JT9, JT4 and WSPR: what the program makes is what it reads, and the messages in real recordings.
 
-use std::path::Path;
+mod samples_here;
 
 use armchaircopy::decoder::{Ask, Decode, Decoder, Depth, RATE, Slow, tones_of};
 use armchaircopy::mode::{Mode, Wide};
@@ -42,11 +42,11 @@ fn ask(mode: Mode) -> Ask {
     Ask { mode, depth: Depth::Normal, from_hz, to_hz, ..Ask::default() }
 }
 
-fn recording(name: &str, mode: Mode) -> Vec<f32> {
-    let (sound, rate) = wav::read(&Path::new("test-material/wsjtx-samples").join(name)).unwrap();
+fn recording(name: &str, mode: Mode) -> Option<Vec<f32>> {
+    let (sound, rate) = wav::read(&samples_here::sample(name)?).unwrap();
     let mut sound = ToRate::new(rate).convert(sound);
     sound.resize(mode.samples(), 0.0);
-    sound
+    Some(sound)
 }
 
 fn texts(found: &[Decode]) -> Vec<&str> {
@@ -61,17 +61,18 @@ fn texts(found: &[Decode]) -> Vec<&str> {
 /// Every message that is read here is one that WSJT-X's makers, or others, found in it too.
 #[test]
 fn real_recordings() {
-    let read = |name: &str, mode: Mode| Slow::patient().decode(&recording(name, mode), &Ask { depth: Depth::Deep, ..ask(mode) });
-    let found = read("150426_0918.wav", Mode::Wspr);
-    assert_eq!(texts(&found), ["DJ6OL JO52 37", "KI7CI DM09 37", "ND6P DM04 30", "W3HH EL89 30", "W5BIT EL09 17", "WD4LHT EL89 30"]);
-    let found = read("130418_1742.wav", Mode::Jt9(Wide::A));
-    assert_eq!(texts(&found), ["CQ GM7GAX IO75", "CQ M0WAY IO82", "G7CNF N4HFA EL89", "JA1KAU PD0JAC -23", "K1JT KF4RWA 73"]);
-    let found = read("130610_2343.wav", Mode::Jt65(Wide::A));
-    let all = ["BG THX JOE 73", "CQ DL7ACA JO40", "K2OI AJ4UU R-20", "KK4DSD W7VP -16", "N2SU W0JMW R-14", "RA3Y VE3NLS 73", "VA3UG F1HMR 73", "YV6BFE F6GUU R-08"];
-    assert_eq!(texts(&found), all);
-    // By the moon, with the signal smeared out. Both call signs were read, says the OOO.
-    let found = read("DF2ZC_070926_040700.wav", Mode::Jt4(Wide::A));
-    assert_eq!(texts(&found), ["K1JT DF2ZC JO30 OOO"]);
+    let all: [(&str, Mode, &[&str]); 4] = [
+        ("150426_0918.wav", Mode::Wspr, &["DJ6OL JO52 37", "KI7CI DM09 37", "ND6P DM04 30", "W3HH EL89 30", "W5BIT EL09 17", "WD4LHT EL89 30"]),
+        ("130418_1742.wav", Mode::Jt9(Wide::A), &["CQ GM7GAX IO75", "CQ M0WAY IO82", "G7CNF N4HFA EL89", "JA1KAU PD0JAC -23", "K1JT KF4RWA 73"]),
+        ("130610_2343.wav", Mode::Jt65(Wide::A), &["BG THX JOE 73", "CQ DL7ACA JO40", "K2OI AJ4UU R-20", "KK4DSD W7VP -16", "N2SU W0JMW R-14", "RA3Y VE3NLS 73", "VA3UG F1HMR 73", "YV6BFE F6GUU R-08"]),
+        // By the moon, with the signal smeared out. Both call signs were read, says the OOO.
+        ("DF2ZC_070926_040700.wav", Mode::Jt4(Wide::A), &["K1JT DF2ZC JO30 OOO"]),
+    ];
+    for (name, mode, there) in all {
+        let Some(sound) = recording(name, mode) else { continue };
+        let found = Slow::patient().decode(&sound, &Ask { depth: Depth::Deep, ..ask(mode) });
+        assert_eq!(texts(&found), there, "{name}");
+    }
 }
 
 #[test]

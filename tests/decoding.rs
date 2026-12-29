@@ -1,3 +1,5 @@
+mod samples_here;
+
 use std::time::{Duration, Instant};
 
 use armchaircopy::decoder::{Ask, Decode, Decoder, Deeper, Depth, Ft8Lib, LookAgain, Own, RATE};
@@ -224,23 +226,23 @@ fn our_decoder_uses_what_it_knows() {
 /// What our own decoder finds in the recording of WSJT-X, against the 21 messages of WSJT-X itself.
 #[test]
 fn our_decoder_finds_as_much_as_wsjtx() {
-    let found = found_in("210703_133430", &mut Own::patient(), &ask(Mode::Ft8, Depth::Deep));
+    let Some(found) = found_in("210703_133430", &mut Own::patient(), &ask(Mode::Ft8, Depth::Deep)) else { return };
     assert_eq!(found.len(), 21);
 }
 
 /// The same for FT4: 19 messages, two of them above 3100 Hz.
 #[test]
 fn our_decoder_finds_as_much_ft4_as_wsjtx() {
-    let found = found_in("000000_000002", &mut Own::patient(), &Ask { to_hz: 4000.0, ..ask(Mode::Ft4, Depth::Deep) });
+    let Some(found) = found_in("000000_000002", &mut Own::patient(), &Ask { to_hz: 4000.0, ..ask(Mode::Ft4, Depth::Deep) }) else { return };
     assert_eq!(found.len(), 19);
 }
 
-fn recording(name: &str, mode: Mode, depth: Depth) -> Vec<String> {
+fn recording(name: &str, mode: Mode, depth: Depth) -> Option<Vec<String>> {
     found_in(name, &mut Ft8Lib::new(), &ask(mode, depth))
 }
 
-fn found_in(name: &str, decoder: &mut dyn Decoder, ask: &Ask) -> Vec<String> {
-    let mut wav = hound::WavReader::open(format!("test-material/wsjtx-samples/{name}.wav")).unwrap();
+fn found_in(name: &str, decoder: &mut dyn Decoder, ask: &Ask) -> Option<Vec<String>> {
+    let mut wav = hound::WavReader::open(samples_here::sample(&format!("{name}.wav"))?).unwrap();
     assert_eq!((wav.spec().sample_rate, wav.spec().channels), (RATE, 1));
     let mut sound: Vec<f32> = wav.samples::<i16>().map(|s| s.unwrap() as f32 / 32768.0).collect();
     sound.resize(ask.mode.samples(), 0.0);
@@ -248,15 +250,14 @@ fn found_in(name: &str, decoder: &mut dyn Decoder, ask: &Ask) -> Vec<String> {
     let found = decoder.decode(&sound, ask);
     println!("{name} {:?}: {} messages in {:.0?}", ask.depth, found.len(), start.elapsed());
     show(&found);
-    found.into_iter().map(|d| d.text).collect()
+    Some(found.into_iter().map(|d| d.text).collect())
 }
 
 /// WSJT-X's own FT8 sample recording. These are all messages that ft8_lib finds in it at its first look.
 #[test]
 fn finds_these_messages_in_the_recording_of_wsjtx() {
-    let fast = recording("210703_133430", Mode::Ft8, Depth::Fast);
-    let texts = recording("210703_133430", Mode::Ft8, Depth::Normal);
-    let deep = recording("210703_133430", Mode::Ft8, Depth::Deep);
+    let read = |depth| recording("210703_133430", Mode::Ft8, depth);
+    let (Some(fast), Some(texts), Some(deep)) = (read(Depth::Fast), read(Depth::Normal), read(Depth::Deep)) else { return };
     for must in [
         "N1PJT HB9CQK -10",
         "K1JT HA0DU KN07",
@@ -274,8 +275,8 @@ fn finds_these_messages_in_the_recording_of_wsjtx() {
 
 #[test]
 fn finds_messages_in_the_ft4_recording_of_wsjtx() {
-    let normal = recording("000000_000002", Mode::Ft4, Depth::Normal);
-    let deep = recording("000000_000002", Mode::Ft4, Depth::Deep);
+    let read = |depth| recording("000000_000002", Mode::Ft4, depth);
+    let (Some(normal), Some(deep)) = (read(Depth::Normal), read(Depth::Deep)) else { return };
     assert!(deep.len() >= normal.len() && normal.len() >= 5, "{} {}", normal.len(), deep.len());
 }
 

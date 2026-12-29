@@ -116,7 +116,17 @@ and not copied or translated from it. Some lists and numbers do come from it, an
 
 This program is given out under the [MIT licence](../LICENSE), and WSJT-X under the GPL. **This is how we see it ourselves. It is not legal advice.**
 
-**Compared routine by routine:** version 0.3.1 is being laid next to the source of WSJT-X and ft8_lib. The result comes here.
+### Compared routine by routine
+
+On 29 December 2026 two independent readers laid the code of version 0.3.1 next to the source of WSJT-X 3.0.2 and of ft8_lib, routine by routine. **They found none
+that was copied, translated or closely paraphrased.**
+
+- **Our own, without a counterpart there:** the deep decode, the second look, adding up repeats, the way tones become bits, the way a station is taken out, the list decoder of the
+  slow modes, and judging a message by its evidence.
+- **Taken over, and named in the list:** the one small function from ft8_lib, the lists, and choices such as how long the blocks of tones are. The nearest thing to WSJT-X
+  was the score by which a message is found: the same quantity, in different code.
+- **What they could not say:** they did not read every file of WSJT-X in full. They compared only the final state of the code, and not with other programs such as JTDX and MSHV. They could not check
+  the articles themselves.
 
 ## Whose work this stands on
 

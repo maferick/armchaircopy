@@ -4,6 +4,9 @@
 //! encryption, the lines, the cords, the buffer and the switch of the transmitter. Only its window is not
 //! there, and its sound devices are the pretend ones that it has for tests.
 
+#[path = "../../../tests/made/mod.rs"]
+mod made;
+
 include!(concat!(env!("OUT_DIR"), "/shackpatch.rs"));
 
 use std::path::{Path, PathBuf};
@@ -51,7 +54,6 @@ pub enum Sink {
     Null,
 }
 
-const SAMPLE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-material/wsjtx-samples/210703_133430.wav");
 const CODE: &str = "271828";
 const PERIOD_MS: Ms = 15_000;
 const PERIOD: usize = 180_000;
@@ -149,7 +151,7 @@ fn both_ways_a_line_is_decoded() {
     let stream = 0x5757_0001;
     both.radio.sending.lock().unwrap().insert(line, stream);
 
-    let (sound, rate) = wav::read(Path::new(SAMPLE)).unwrap();
+    let (sound, rate) = wav::read(Path::new(made::ft8())).unwrap();
     let mut resampler = Resampler::new(rate, 48_000);
     let mut from = sound.into_iter();
     let sound: Vec<f32> = (0..15 * 48_000).map(|_| resampler.next(|| from.next().unwrap_or(0.0))).collect();
@@ -174,7 +176,7 @@ fn both_ways_a_line_is_decoded() {
     println!("Through ShackPatch, period {}:\n{}", hms(period), found.join("\n"));
     // Ten milliseconds earlier or later already changes what this decoder makes of the two weakest, so the
     // comparison is with what it finds in the file at every start around here.
-    let file = decoder_sound(Path::new(SAMPLE));
+    let file = decoder_sound(Path::new(made::ft8()));
     let direct = |ms: usize| -> Vec<String> {
         let mut late = vec![0.0; ms * 12];
         late.extend(&file[..PERIOD - ms * 12]);
