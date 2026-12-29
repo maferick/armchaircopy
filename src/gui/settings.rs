@@ -1308,7 +1308,7 @@ fn about(w: &mut Window, ui: &mut Ui, _: &Station, _: &mut Config) {
         w.view = View::Guide;
     }
     muted(ui, "\"Armchair copy\" is what hams say of a signal so clear that you can lean back in your chair and listen.");
-    muted(ui, "FT4 is decoded by ft8_lib, and all other modes by its own decoders.");
+    muted(ui, "All modes are decoded by its own decoders.");
     muted(ui, "The list of countries is by Jim Reisert, AD1C (country-files.com).");
 }
 

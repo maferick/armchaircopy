@@ -94,15 +94,17 @@ fn hears_ft4_too() {
         ("PA0BWL K1ABC R-07", -0.2, 1202.4, -12.0),
         ("K1ABC PA0BWL RR73", 0.3, 1650.0, 10.0),
     ];
-    let found = Ft8Lib::new().decode(&period(Mode::Ft4, &sent, 1234567), &ask(Mode::Ft4, Depth::Deep));
-    show(&found);
-    for (text, dt, hz, snr) in sent {
-        let d = found.iter().find(|d| d.text == text).unwrap_or_else(|| panic!("{text} not found"));
-        // Counted from half a second, and from the first real symbol.
-        let dt = dt + 0.3 + 0.048 - 0.5;
-        assert!((d.dt - dt).abs() < 0.03 && (d.hz - hz).abs() < 3.0 && (d.snr - snr).abs() < 2.5, "{d:?}");
+    for mut decoder in both() {
+        let found = decoder.decode(&period(Mode::Ft4, &sent, 1234567), &ask(Mode::Ft4, Depth::Deep));
+        show(&found);
+        for (text, dt, hz, snr) in sent {
+            let d = found.iter().find(|d| d.text == text).unwrap_or_else(|| panic!("{text} not found"));
+            // Counted from half a second, and from the first real symbol.
+            let dt = dt + 0.3 + 0.048 - 0.5;
+            assert!((d.dt - dt).abs() < 0.03 && (d.hz - hz).abs() < 3.0 && (d.snr - snr).abs() < 2.5, "{d:?}");
+        }
+        assert_eq!(found.len(), sent.len());
     }
-    assert_eq!(found.len(), sent.len());
 }
 
 /// A message that begins in the middle, because the user was late.
@@ -124,15 +126,20 @@ fn the_end_of_a_message_can_be_enough() {
 /// the sound comes from another time, and what is not there is not made up.
 #[test]
 fn our_decoder_remembers_who_it_heard() {
-    let loud = period(Mode::Ft8, &[("K1ABC PA0BWL -12", 0.2, 900.0, -10.0)], 7);
-    let when = |n: i64| Ask { when: Some(n * Mode::Ft8.period_ms()), ..ask(Mode::Ft8, Depth::Deep) };
+    remembers(Mode::Ft8, -23.0);
+    remembers(Mode::Ft4, -19.5);
+}
+
+fn remembers(mode: Mode, snr: f32) {
+    let loud = period(mode, &[("K1ABC PA0BWL -12", 0.2, 900.0, -10.0)], 7);
+    let when = |n: i64| Ask { when: Some(n * mode.period_ms()), ..ask(mode, Depth::Deep) };
     let mut again = 0;
     for seed in 1..=10 {
-        let weak = period(Mode::Ft8, &[("K1ABC PA0BWL RR73", 0.2, 900.3, -23.0)], seed * 31337);
+        let weak = period(mode, &[("K1ABC PA0BWL RR73", 0.2, 900.3, snr)], seed * 31337);
         let mut d = Own::patient();
         assert_eq!(d.decode(&loud, &when(100)).len(), 1);
-        assert_eq!(d.decode(&period(Mode::Ft8, &[], seed * 99), &when(102)), []);
-        assert_eq!(d.decode(&weak, &ask(Mode::Ft8, Depth::Deep)), [], "from another time");
+        assert_eq!(d.decode(&period(mode, &[], seed * 99), &when(102)), []);
+        assert_eq!(d.decode(&weak, &ask(mode, Depth::Deep)), [], "from another time");
         let [first, second] = [(); 2].map(|_| d.decode(&weak, &when(102)));
         assert_eq!(first, second, "the same period again");
         assert!(first.iter().all(|f| f.text == "K1ABC PA0BWL RR73"), "{first:?}");
@@ -140,6 +147,19 @@ fn our_decoder_remembers_who_it_heard() {
     }
     println!("{again} of 10");
     assert!(again >= 7);
+}
+
+/// The operator picks another message while the first one is being sent, as some do. The second one counts.
+#[test]
+fn our_decoder_reads_a_message_that_was_changed_on_the_way() {
+    for mode in [Mode::Ft8, Mode::Ft4] {
+        let [first, second] = ["K1ABC PA0BWL AA00", "W9XYZ PA0BWL AA00"].map(|text| period(mode, &[(text, 0.0, 1500.0, 0.0)], 5));
+        // After about a quarter of it.
+        let change = (mode.starts_ms() as f64 / 1000.0 * RATE as f64 + mode.symbol_s() * RATE as f64 * mode.symbols() as f64 * 0.23) as usize;
+        let sound: Vec<f32> = first[..change].iter().chain(&second[change..]).copied().collect();
+        let found = Own::patient().decode(&sound, &ask(mode, Depth::Deep));
+        assert_eq!(found.iter().map(|d| d.text.as_str()).collect::<Vec<_>>(), ["W9XYZ PA0BWL AA00"], "{mode:?}");
+    }
 }
 
 /// It knows the call signs of the contact of now.
@@ -160,6 +180,13 @@ fn our_decoder_uses_what_it_knows() {
 fn our_decoder_finds_as_much_as_wsjtx() {
     let found = found_in("210703_133430", &mut Own::patient(), &ask(Mode::Ft8, Depth::Deep));
     assert_eq!(found.len(), 21);
+}
+
+/// The same for FT4: 19 messages, two of them above 3100 Hz.
+#[test]
+fn our_decoder_finds_as_much_ft4_as_wsjtx() {
+    let found = found_in("000000_000002", &mut Own::patient(), &Ask { to_hz: 4000.0, ..ask(Mode::Ft4, Depth::Deep) });
+    assert_eq!(found.len(), 19);
 }
 
 fn recording(name: &str, mode: Mode, depth: Depth) -> Vec<String> {

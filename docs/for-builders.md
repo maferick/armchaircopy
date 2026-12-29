@@ -19,8 +19,9 @@ known tones, listen in more than one way, and only believe a message that is far
 --release --example weak -- JT65A -26 -24` measures how weak a signal may be. **FST4, Q65 and MSK144** are missing for a reason:
 their code tables are only published inside WSJT-X, under the GPL.
 
-**The decoder of FT8** is in `src/decoder/own`, and ft8_lib does FT4. `cargo run --release --example decode -- *.wav` shows
-what is in recordings, and with `--ft8lib` what the other one finds. Contests and expeditions: the bits are in
+**The decoder of FT8 and FT4** is in `src/decoder/own`. What differs between the two is in `shape.rs` there.
+`cargo run --release --example decode -- *.wav` shows what is in recordings, with `--mode=FT4` for FT4, and with
+`--ft8lib` what ft8_lib finds. Contests and expeditions: the bits are in
 `src/packing.rs`, the rules in `src/contest.rs` and `src/fox.rs`.
 
 ## Speed
@@ -39,10 +40,10 @@ was not measured.
 ## Licences
 
 The slow modes were written from the articles about JT65 (Taylor, QEX 2005; Franke and Taylor, QEX 2016) and the
-descriptions of WSPR and JT4 by Andy Talbot, G4JNT. The decoder of FT8 is our own. It was written after reading how WSJT-X does it, without taking over its code. Its two
+descriptions of WSPR and JT4 by Andy Talbot, G4JNT. The decoder of FT8 and FT4 is our own. It was written after reading how WSJT-X does it, without taking over its code. Its two
 code tables come from the files that the makers of FT8 published with their article.
 
-Used directly: ft8_lib for FT4 and for making messages (MIT), shackpatch (MIT), eframe/egui (MIT or Apache 2.0), cpal
+Used directly: ft8_lib for making messages (MIT), shackpatch (MIT), eframe/egui (MIT or Apache 2.0), cpal
 (Apache 2.0), rustfft (MIT or Apache 2.0), the list of countries by AD1C (MIT), and the letters Barlow (OFL 1.1). [All others](../THIRD-PARTY-NOTICES.md); none
 asks more than to be named, except audio_thread_priority (MPL 2.0), which is unchanged. Hamlib is not part of the
 program: its rigctld (GPL) runs as a program of its own. The samples in `test-material` are from the WSJT-X project

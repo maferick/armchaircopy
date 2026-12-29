@@ -5,18 +5,17 @@
 use std::collections::BTreeMap;
 
 use super::repair::{Word, bit, with_check, word_of};
-use super::signal::{DATA, Place};
+use super::shape::Shape;
+use super::signal::Place;
 use super::texts::{BYE, CQ, FIRST_CALL, FIRST_SHORT, LOCATORS, NOTHING, REPORT, RR73, RR73_AS_LOCATOR, RRR, get, normal, number_of, plausible};
 use super::Found;
 use crate::packing::{Calls, calls_in};
 
-/// Call signs count as known for ten minutes.
-const KNOWN_PERIODS: i64 = 40;
 /// Where a station was is remembered for this many periods.
 const PLACE_PERIODS: i64 = 4;
 
-/// A message as 58 groups of three bits. With room up to 64, that is quicker.
-pub type Groups = [u8; 64];
+/// A message as groups of bits, one for each symbol: 58 of three bits or 87 of two.
+pub type Groups = [u8; 96];
 
 /// A message heard before: who sent it to whom, and where.
 #[derive(Clone, Copy)]
@@ -47,14 +46,14 @@ struct Part {
     to_one: bool,
 }
 
-fn part(bits: u128, cost: f32, to_one: bool) -> Part {
+fn part<S: Shape>(bits: u128, cost: f32, to_one: bool) -> Part {
     let bits = with_check(bits);
-    Part { bits, groups: groups_of(&word_of(bits)), cost, to_one }
+    Part { bits, groups: groups_of::<S>(&word_of(bits)), cost, to_one }
 }
 
-fn groups_of(w: &Word) -> Groups {
-    let group = |g: usize| (0..3).fold(0, |v, i| v << 1 | u8::from(bit(w, g * 3 + i)));
-    std::array::from_fn(|g| if g < DATA { group(g) } else { 0 })
+fn groups_of<S: Shape>(w: &Word) -> Groups {
+    let group = |g: usize| (0..S::BITS).fold(0, |v, i| v << 1 | u8::from(bit(w, g * S::BITS + i)));
+    std::array::from_fn(|g| if g < S::DATA { group(g) } else { 0 })
 }
 
 /// Everything that a station may say now.
@@ -121,10 +120,10 @@ impl Memory {
     }
 
     /// Now comes the sound of this period. It may be the same as last time, or much later.
-    pub fn start(&mut self, period: i64) {
+    pub fn start<S: Shape>(&mut self, period: i64) {
         self.period = Some(period);
         self.earlier.retain(|e| (0..=PLACE_PERIODS).contains(&(period - e.period)));
-        self.known.retain(|_, heard| (0..=KNOWN_PERIODS).contains(&(period - *heard)));
+        self.known.retain(|_, heard| (0..=S::KNOWN_PERIODS).contains(&(period - *heard)));
         self.locators.retain(|call, _| self.known.contains_key(call));
     }
 
@@ -164,7 +163,7 @@ impl Memory {
     }
 
     /// Everything that this station may say now.
-    pub fn guesses(&self, e: &Earlier) -> Guesses {
+    pub fn guesses<S: Shape>(&self, e: &Earlier) -> Guesses {
         let anybody = (self.known.len().max(4) as f32).ln() + 2.0;
         let mut to: BTreeMap<u32, f32> = self.known().map(|call| (call, anybody)).collect();
         let mut likely = |call: u32, cost: f32| {
@@ -182,9 +181,9 @@ impl Memory {
             to.remove(&w);
         }
         to.remove(&e.from);
-        let to = cq.into_iter().chain(to).map(|(call, cost)| part(normal(call, 0, 0, 0) & ((1 << 58) - 1), cost, false));
+        let to = cq.into_iter().chain(to).map(|(call, cost)| part::<S>(normal(call, 0, 0, 0) & ((1 << 58) - 1), cost, false));
 
-        let say = |r: u32, rest: u32, cost: f32, to_one: bool| part(normal(0, e.from, r, rest), cost, to_one);
+        let say = |r: u32, rest: u32, cost: f32, to_one: bool| part::<S>(normal(0, e.from, r, rest), cost, to_one);
         let mut says = vec![say(0, NOTHING, 4.0, false)];
         if let Some(l) = self.locators.get(&e.from) {
             says.push(say(0, *l, 1.5, false));
@@ -201,6 +200,7 @@ impl Memory {
 
 #[cfg(test)]
 mod tests {
+    use super::super::shape::Ft8;
     use super::*;
 
     #[test]
@@ -212,11 +212,11 @@ mod tests {
         }
         m.locators.insert(a, 1234);
         let e = Earlier { period: 0, place: Place { start: 100, hz: 1000.0 }, to: b, from: a };
-        let guesses = m.guesses(&e);
+        let guesses = m.guesses::<Ft8>(&e);
         let mut all = vec![];
         guesses.each(|i, groups, _| {
             let word = guesses.word(i);
-            assert_eq!(*groups, groups_of(&word));
+            assert_eq!(*groups, groups_of::<Ft8>(&word));
             all.push(word);
         });
         // CQ with or without locator, and two others with 100 texts each.

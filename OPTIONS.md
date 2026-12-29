@@ -355,8 +355,8 @@ One line is one option. Buttons that together choose one thing are one line. The
 | In WSJT-X | What it does | State | Where, when or why |
 |---|---|---|---|
 | Fast, Normal, Deep | How hard to look for messages | Built | Settings, Listening |
-| Enable AP | Uses what is known of your contact to read weaker answers | Built | Always so in FT8, without a switch. Not in FT4 |
-| Enable AP for DX Call | The same, with the call sign of the other station | Built | Always so in FT8. Not in FT4 |
+| Enable AP | Uses what is known of your contact to read weaker answers | Built | Always so in FT8 and FT4, without a switch |
+| Enable AP for DX Call | The same, with the call sign of the other station | Built | Always so in FT8 and FT4 |
 | Enable AP (JT65) | The same for JT65 | Built | Always so in JT65, JT9 and JT4 |
 | Averaging | Adds up periods for a very weak signal | Built | Always so in JT65, JT9 and JT4 |
 | Enable deep search | Compares with call signs that are known | Built | Always so in JT65, JT9 and JT4, with the call signs that were heard before |

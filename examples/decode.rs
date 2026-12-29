@@ -1,13 +1,24 @@
 //! Decodes recordings (WAV, 12000 Hz, mono) as periods that follow each other, and prints what is in them:
-//! cargo run --release --example decode -- [--ft8lib] [--fast | --normal] [--patient] [--mode=JT65B] file.wav ...
+//! cargo run --release --example decode -- [--mode=FT4] [--ft8lib] [--fast | --normal] [--patient] [--contest] [--high=4000] file.wav ...
 
 use armchaircopy::decoder::{Ask, Decoder, Depth, Ft8Lib, Own, RATE, Slow};
 use armchaircopy::mode::Mode;
 
+/// Which period of the day a recording is of, if its name ends like 260829_233853.wav. Half seconds are left out
+/// of such names, or rounded up.
+fn period_in(file: &str, mode: Mode) -> Option<i64> {
+    let digits = file.strip_suffix(".wav")?.rsplit_once('_')?.1;
+    let n: i64 = Some(digits).filter(|d| d.len() == 6)?.parse().ok()?;
+    let seconds = n / 10_000 * 3600 + n / 100 % 100 * 60 + n % 100;
+    Some((seconds * 1000 + 600) / mode.period_ms())
+}
+
 fn main() {
     let (options, files): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|a| a.starts_with("--"));
     let is = |name: &str| options.iter().any(|o| o == name);
-    let mode = options.iter().find_map(|o| o.strip_prefix("--mode=")).map_or(Mode::Ft8, |m| Mode::from_name(m).expect("a mode"));
+    let value = |name: &str| options.iter().find_map(|o| o.strip_prefix(name));
+    let mode = value("--mode=").map_or(Mode::Ft8, |m| Mode::from_name(m).expect("a mode"));
+    let high = value("--high=").map(|h| h.parse().expect("a frequency"));
     let mut decoder: Box<dyn Decoder> = match () {
         _ if mode.is_slow() && is("--patient") => Box::new(Slow::patient()),
         _ if mode.is_slow() => Box::new(Slow::new()),
@@ -26,9 +37,11 @@ fn main() {
         let at = |i: usize| sound.get(i).copied().unwrap_or(0.0);
         let sound: Vec<f32> = (0..mode.samples()).map(|i| i as f64 * step).map(|x| at(x as usize) + (at(x as usize + 1) - at(x as usize)) * x.fract() as f32).collect();
         let start = std::time::Instant::now();
-        let (from_hz, to_hz) = if mode == Mode::Wspr { (1400.0, 1600.0) } else { (100.0, 3100.0) };
-        // Every second period, as if the same stations send.
-        for d in decoder.decode(&sound, &Ask { mode, depth, when: Some(2 * n * mode.period_ms()), from_hz, to_hz, ..Ask::default() }) {
+        let (from_hz, to_hz) = if mode == Mode::Wspr { (1400.0, 1600.0) } else { (100.0, high.unwrap_or(3100.0)) };
+        // Without a time in its name: the next period, or in a slow mode every second one, as if the same stations send.
+        let next = if mode.is_slow() { 2 * n } else { n };
+        let when = Some(period_in(file, mode).unwrap_or(next) * mode.period_ms());
+        for d in decoder.decode(&sound, &Ask { mode, depth, when, from_hz, to_hz, special: is("--contest"), ..Ask::default() }) {
             println!("000000 {:3.0} {:4.1} {:4.0} ~  {}", d.snr, d.dt, d.hz, d.text);
         }
         println!("# {file}: {:.3} s", start.elapsed().as_secs_f32());

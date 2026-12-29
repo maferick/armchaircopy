@@ -1,30 +1,28 @@
 //! Turns the tones that were received at one place into bits, each with how sure it is, and says how well a
 //! message fits them.
 
+use std::marker::PhantomData;
+
 use rustfft::num_complex::Complex32;
 
 use super::memory::Groups;
-use super::repair::{BITS, Sure};
-use super::signal::{DATA, GRAY, SYMBOLS, SYNC, SYNC_AT, Symbols, Tones, symbol_of};
-
-/// Fewer symbols than this are not enough to try.
-const LEAST_SYMBOLS: usize = 45;
+use super::repair::{BITS, Sure, bit};
+use super::shape::{MOST_SYMBOLS, STRETCH, Shape, symbol_of, sync_of};
+use super::signal::{Symbols, Tones};
 
 /// An idea of how the strength moves during a message: how much the average counts, in symbols, and how many
 /// symbols to both sides are looked at.
 #[derive(Clone, Copy)]
-pub struct Fading(f32, usize);
-
-/// Slowly changing, always the same, and fast.
-pub const FADINGS: [Fading; 3] = [Fading(4.0, 4), Fading(1000.0, 4), Fading(1.0, 2)];
+pub struct Fading(pub f32, pub usize);
 
 /// The symbols, measured against the noise around them.
-pub struct Heard {
+pub struct Heard<S> {
     /// Each tone times how strong it should be, divided by the noise.
     tones: Symbols,
     /// How strong it should be, as power, divided by the noise.
-    expected: [[f32; 8]; SYMBOLS],
+    expected: [[f32; 8]; MOST_SYMBOLS],
     pub right: usize,
+    shape: PhantomData<S>,
 }
 
 /// The natural logarithm of the Bessel function I0: how likely a strength is when the phase is not known.
@@ -75,40 +73,50 @@ fn mean_of_lowest(values: &mut [f32], n: usize) -> f32 {
 
 /// What there is besides the message, for each tone and for each moment: on a busy band it is other stations.
 pub struct Noise {
-    power: [[f32; 8]; SYMBOLS],
+    power: [[f32; 8]; MOST_SYMBOLS],
     by_tone: [f32; 8],
-    by_moment: [f32; SYMBOLS],
+    by_moment: [f32; MOST_SYMBOLS],
     mean: f32,
     /// How strong the message is, on average, going by its sync tones.
     signal: f32,
-    /// How many of the 21 sync tones are the strongest at their moment.
+    /// How many of the sync tones are the strongest at their moment.
     pub right: usize,
+}
+
+/// For noise, the average of the lowest `n` of all tones at one moment, against the average of all.
+fn lowest(n: usize, all: usize) -> f32 {
+    let one = |i: usize| (0..=i).map(|k| 1.0 / (all - k) as f32).sum::<f32>();
+    (0..n).map(one).sum::<f32>() / n as f32
 }
 
 impl Noise {
     /// None if too much of the message was before or after the sound.
-    pub fn new(symbols: &Symbols) -> Option<Noise> {
-        let power: [[f32; 8]; SYMBOLS] = symbols.map(|s| s.map(|t| t.norm_sqr()));
-        let there: Vec<&[f32; 8]> = power.iter().filter(|p| p[0] > 0.0).collect();
-        if there.len() < LEAST_SYMBOLS {
+    pub fn new<S: Shape>(symbols: &Symbols) -> Option<Noise> {
+                let power: [[f32; 8]; MOST_SYMBOLS] = symbols.map(|s| s.map(|t| t.norm_sqr()));
+        let there: Vec<&[f32; 8]> = power[..S::SYMBOLS].iter().filter(|p| p[0] > 0.0).collect();
+        if there.len() < S::LEAST_SYMBOLS {
             return None;
         }
-        // For noise, the mean of the lowest 70% is 0.484 times the mean of all, and that of the lowest five of
-        // eight is 0.469 times.
-        let mut by_tone: [f32; 8] = std::array::from_fn(|t| {
+        // For noise, the average of the lowest 70% is 0.484 times that of all.
+        let mut by_tone = [1f32; 8];
+        for (t, noise) in by_tone[..S::TONES].iter_mut().enumerate() {
             let mut all: Vec<f32> = there.iter().map(|p| p[t]).collect();
-            mean_of_lowest(&mut all, there.len() * 7 / 10) / 0.484
-        });
-        let mean = by_tone.iter().sum::<f32>() / 8.0;
-        by_tone.iter_mut().for_each(|n| *n = 0.85 * *n + 0.15 * mean);
-        let at_moment: [f32; SYMBOLS] = std::array::from_fn(|k| {
+            *noise = mean_of_lowest(&mut all, there.len() * 7 / 10) / 0.484;
+        }
+        let mean = by_tone[..S::TONES].iter().sum::<f32>() / S::TONES as f32;
+        by_tone[..S::TONES].iter_mut().for_each(|n| *n = 0.85 * *n + 0.15 * mean);
+        let half = S::TONES * 5 / 8;
+        let usual = lowest(half, S::TONES);
+        let at_moment: [f32; MOST_SYMBOLS] = std::array::from_fn(|k| {
             let mut all: [f32; 8] = std::array::from_fn(|t| power[k][t] / by_tone[t]);
-            mean_of_lowest(&mut all, 5) / 0.469
+            mean_of_lowest(&mut all[..S::TONES], half) / usual
         });
-        let by_moment: [f32; SYMBOLS] = std::array::from_fn(|k| {
-            let (mut sum, mut weights) = (6.0, 6.0);
-            for (i, w) in [(k.wrapping_sub(1), 2.0), (k, 5.0), (k + 1, 2.0)] {
-                if i < SYMBOLS && power[i][0] > 0.0 {
+        let by_moment: [f32; MOST_SYMBOLS] = std::array::from_fn(|k| {
+            let (mut sum, mut weights) = (S::NOISE_ALL, S::NOISE_ALL);
+            let far = S::NOISE_NEAR.len() - 1;
+            for i in k.saturating_sub(far)..=k + far {
+                let w = S::NOISE_NEAR[i.abs_diff(k)];
+                if i < S::SYMBOLS && power[i][0] > 0.0 {
                     sum += w * at_moment[i];
                     weights += w;
                 }
@@ -116,7 +124,7 @@ impl Noise {
             sum / weights
         });
         let (mut sum, mut weights, mut right) = (0.0, 0.0, 0);
-        for (k, tone) in SYNC_AT.iter().flat_map(|at| SYNC.iter().enumerate().map(move |(n, t)| (at + n, *t))) {
+        for (k, tone) in sync_of::<S>() {
             if power[k][0] > 0.0 {
                 let n = by_moment[k] * by_tone[tone];
                 right += usize::from(power[k].iter().all(|p| *p <= power[k][tone]));
@@ -128,22 +136,23 @@ impl Noise {
     }
 }
 
-impl Heard {
-    pub fn new(symbols: &Symbols, noise: &Noise, fading: Fading) -> Heard {
+impl<S: Shape> Heard<S> {
+    pub fn new(symbols: &Symbols, noise: &Noise, fading: Fading) -> Heard<S> {
         let Noise { power, by_tone, by_moment, mean, signal, right } = noise;
-        // The strength at each moment, from the strongest tone: noise alone would give 2.72.
-        let above: [f32; SYMBOLS] = std::array::from_fn(|k| {
-            let top = (0..8).map(|t| power[k][t] / (by_moment[k] * by_tone[t])).fold(0.0, f32::max);
-            (top * by_moment[k] - 2.72).min(30.0 * signal / mean)
+        // The strength at each moment, from the strongest tone. Noise alone would give this much.
+        let usual: f32 = (1..=S::TONES).map(|n| 1.0 / n as f32).sum();
+        let above: [f32; MOST_SYMBOLS] = std::array::from_fn(|k| {
+            let top = (0..S::TONES).map(|t| power[k][t] / (by_moment[k] * by_tone[t])).fold(0.0, f32::max);
+            (top * by_moment[k] - usual).min(30.0 * signal / mean)
         });
         let Fading(steady, reach) = fading;
-        let mut out = Heard { tones: [[Complex32::default(); 8]; SYMBOLS], expected: [[0.0; 8]; SYMBOLS], right: *right };
+        let mut out = Heard { tones: [[Complex32::default(); 8]; MOST_SYMBOLS], expected: [[0.0; 8]; MOST_SYMBOLS], right: *right, shape: PhantomData };
         let is_there = |k: &usize| power[*k][0] > 0.0;
-        for k in (0..SYMBOLS).filter(is_there) {
-            let near = k.saturating_sub(reach)..=(k + reach).min(SYMBOLS - 1);
+        for k in (0..S::SYMBOLS).filter(is_there) {
+            let near = k.saturating_sub(reach)..=(k + reach).min(S::SYMBOLS - 1);
             let (sum, n) = near.filter(is_there).fold((0.0, 0.0), |(s, n), i| (s + above[i], n + 1.0));
             let strength = ((steady * signal / mean + sum) / (steady + n) * mean).max(0.02 * signal);
-            for t in 0..8 {
+            for t in 0..S::TONES {
                 let one = 1.0 / (by_moment[k] * by_tone[t]);
                 out.tones[k][t] = symbols[k][t] * (strength.sqrt() * one);
                 out.expected[k][t] = strength * one;
@@ -152,26 +161,26 @@ impl Heard {
         out
     }
 
-    /// Goes through the message in blocks of `n` symbols: for each its first group of three bits, how many
+    /// Goes through the message in blocks of `n` symbols: for each its first group of bits, how many
     /// groups, and for every pattern of those bits how well it fits.
     #[inline(always)]
     fn blocks(&self, n: usize, bessel: &Bessel, mut each: impl FnMut(usize, usize, &mut [f32])) {
         let mut fits = [0f32; 512];
-        for half in [0, DATA / 2] {
-            for first in (0..DATA / 2).step_by(n) {
-                let (from, n) = (half + first, n.min(DATA / 2 - first));
+        for stretch in (0..S::DATA).step_by(STRETCH) {
+            for first in (0..STRETCH).step_by(n) {
+                let (from, n) = (stretch + first, n.min(STRETCH - first));
                 // Pattern by pattern, one more symbol at a time.
                 let mut sums = [(Complex32::default(), 0f32); 512];
                 let mut count = 1;
                 for group in from..from + n {
-                    let k = symbol_of(group);
+                    let k = symbol_of::<S>(group);
                     for h in (0..count).rev() {
                         let (sum, expected) = sums[h];
-                        for (bits, tone) in GRAY.iter().enumerate() {
-                            sums[h * 8 + bits] = (sum + self.tones[k][*tone], expected + self.expected[k][*tone]);
+                        for (bits, tone) in S::GRAY.iter().enumerate() {
+                            sums[h * S::TONES + bits] = (sum + self.tones[k][*tone], expected + self.expected[k][*tone]);
                         }
                     }
-                    count *= 8;
+                    count *= S::TONES;
                 }
                 for (fit, (sum, expected)) in fits.iter_mut().zip(&sums[..count]) {
                     *fit = bessel.ln(2.0 * sum.norm_sqr().sqrt()) - expected;
@@ -192,7 +201,7 @@ impl Heard {
             fits.iter_mut().for_each(|f| *f = exp(*f - top));
             // From the last bit to the first: add up those with a 1, then put both kinds together.
             let mut count = fits.len();
-            for b in (from * 3..(from + n) * 3).rev() {
+            for b in (from * S::BITS..(from + n) * S::BITS).rev() {
                 count /= 2;
                 let (mut zeros, mut ones) = ([0f32; 4], [0f32; 4]);
                 for i in 0..count {
@@ -206,6 +215,11 @@ impl Heard {
                 out[b] = ((ones + doubt) / (zeros + doubt)).ln();
             }
         });
+        let scramble = S::scramble();
+        if scramble.0 != 0 {
+            // The bits as they were before they were turned over.
+            out.iter_mut().enumerate().filter(|(b, _)| bit(&scramble, *b)).for_each(|(_, s)| *s = -*s);
+        }
         out
     }
 
@@ -213,23 +227,29 @@ impl Heard {
     #[inline(always)]
     pub fn scores(&self, n: usize, bessel: &Bessel) -> Vec<Score> {
         let mut out = vec![];
+        let scramble = S::scramble();
         self.blocks(n, bessel, |from, n, fits| {
             evidence(fits);
-            out.push(Score { first: from, n, values: fits.to_vec() });
+            let turned = (from * S::BITS..(from + n) * S::BITS).fold(0, |h, b| h << 1 | usize::from(bit(&scramble, b)));
+            let values = (0..fits.len()).map(|h| fits[h ^ turned]).collect();
+            out.push(Score { first: from, n, bits: S::BITS, values });
         });
         out
     }
 
-    /// How much better this message explains what was received than chance does, as a natural logarithm.
-    pub fn evidence(&self, tones: &Tones, bessel: &Bessel) -> f32 {
-        (0..DATA)
-            .map(symbol_of)
-            .map(|k| {
-                let mut fits: [f32; 8] = std::array::from_fn(|t| bessel.ln(2.0 * self.tones[k][t].norm()) - self.expected[k][t]);
-                evidence(&mut fits);
-                fits[tones[k]]
-            })
-            .sum()
+    /// How much better this message explains what was received than chance does, as a natural logarithm, when `n`
+    /// symbols at a time are heard as one. Only from this group of bits on.
+    pub fn evidence(&self, tones: &Tones, first: usize, n: usize, bessel: &Bessel) -> f32 {
+        let mut out = 0.0;
+        self.blocks(n, bessel, |from, n, fits| {
+            if from < first {
+                return;
+            }
+            evidence(fits);
+            let bits = |k: usize| S::GRAY.iter().position(|t| *t == tones[k]).unwrap_or(0);
+            out += fits[(from..from + n).map(symbol_of::<S>).fold(0, |h, k| h << S::BITS | bits(k))];
+        });
+        out
     }
 }
 
@@ -246,14 +266,16 @@ fn evidence(fits: &mut [f32]) {
 pub struct Score {
     first: usize,
     n: usize,
+    /// Bits in each group.
+    bits: usize,
     values: Vec<f32>,
 }
 
 impl Score {
-    /// What this block says about a message, given as its 58 groups of three bits.
+    /// What this block says about a message, given as its groups of bits.
     #[inline(always)]
     pub fn of(&self, groups: &Groups) -> f32 {
-        let pattern = groups[self.first..self.first + self.n].iter().fold(0, |h, g| h << 3 | *g as usize);
+        let pattern = groups[self.first..self.first + self.n].iter().fold(0, |h, g| h << self.bits | *g as usize);
         self.values[pattern]
     }
 }

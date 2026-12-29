@@ -1,59 +1,61 @@
 //! Finds the places where there could be a message: first roughly in the whole band, then one place exactly.
 //! Both look for the tones that are the same in every message.
 
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 use rustfft::num_complex::Complex32;
 use rustfft::{Fft, FftPlanner};
 
-use super::signal::{CUT_RATE, Place, SPS, SYNC, SYNC_AT, turn};
+use super::shape::{SPS, Shape};
+use super::signal::{Place, turn};
 
 /// Nothing is looked for above this.
 const HIGHEST_HZ: f32 = 5900.0;
-/// How wide a message is.
-const WIDE_HZ: f32 = 50.0;
-/// The rough picture: 25 pictures a second, one for every 3.125 Hz.
-const STEP: usize = 480;
-const SYMBOL: usize = 1920;
-const WINDOW: usize = 3840;
-const BIN_HZ: f32 = 3.125;
-const BINS: usize = WINDOW / 2;
-/// Messages start between 2.1 seconds before and 3.6 seconds after the start of the period.
-const FIRST_START: i32 = -52;
-const STARTS: usize = 144;
-/// A place must be this much better than most frequencies are at their best.
-const BETTER: f32 = 1.0;
-/// One group of sync tones alone counts for less than two or three.
-const ALONE: f32 = 0.8;
-/// The exact search goes over frequencies in steps of this.
-const FINE_HZ: f32 = 0.05;
+/// In the rough picture there is a row for every quarter of a symbol, and a step for every half tone.
+const PER_SYMBOL: usize = 4;
+const PER_TONE: usize = 2;
+/// The exact search goes over frequencies in steps of this part of a tone.
+const FINE: f32 = 0.008;
 const FINE_STEPS: i32 = 120;
 
-pub struct Finder {
+/// First all real parts, then the others.
+type Wave = ([f32; SPS], [f32; SPS]);
+
+pub struct Finder<S> {
     fft: Arc<dyn Fft<f32>>,
-    /// The seven sync tones, backwards, for each step of frequency: first all real parts, then the others.
-    tones: Vec<[([f32; SPS], [f32; SPS]); 7]>,
+    /// The sync tones, backwards, for each step of frequency: all groups that differ, one after the other.
+    tones: Vec<Vec<Wave>>,
+    shape: PhantomData<S>,
 }
 
-impl Finder {
-    pub fn new() -> Finder {
-        let tone = |step: i32, n: usize| {
-            let by = SYNC[n] as f64 / SPS as f64 + (step as f32 * FINE_HZ / CUT_RATE) as f64;
-            let at = |i: usize| turn(-std::f64::consts::TAU * i as f64 * by);
+impl<S: Shape> Finder<S> {
+    /// Steps in one row of the rough picture.
+    const BINS: usize = S::SYMBOL * PER_TONE / 2;
+    const BIN_HZ: f32 = S::TONE_HZ / PER_TONE as f32;
+
+    pub fn new() -> Finder<S> {
+        let tone = |step: i32, (n, tone): (usize, &usize)| -> Wave {
+            let off = (step as f32 * FINE * S::TONE_HZ / S::CUT_RATE) as f64;
+            let by = *tone as f64 / SPS as f64 + off;
+            // Each tone goes on where the one before it stopped.
+            let at = |i: usize| turn(-std::f64::consts::TAU * (i as f64 * by + (n * SPS) as f64 * off));
             (std::array::from_fn(|i| at(i).re), std::array::from_fn(|i| at(i).im))
         };
-        let tones = (-FINE_STEPS..=FINE_STEPS).map(|step| std::array::from_fn(|n| tone(step, n))).collect();
-        Finder { fft: FftPlanner::new().plan_fft_forward(WINDOW), tones }
+        let all = |step: i32| S::SYNC.iter().flat_map(|group| group.iter().enumerate()).map(|t| tone(step, t)).collect();
+        let tones = (-FINE_STEPS..=FINE_STEPS).map(all).collect();
+        Finder { fft: FftPlanner::new().plan_fft_forward(2 * Self::BINS), tones, shape: PhantomData }
     }
 
     /// How strong each frequency is at each moment, one row for each moment.
     fn picture(&self, sound: &[f32]) -> Vec<f32> {
-        let rows = (sound.len() - SYMBOL) / STEP + 1;
-        let mut out = vec![0f32; rows * BINS];
-        let mut work = vec![Complex32::default(); WINDOW];
+        let (step, bins, window) = (S::SYMBOL / PER_SYMBOL, Self::BINS, 2 * Self::BINS);
+        let rows = (sound.len() - S::SYMBOL) / step + 1;
+        let mut out = vec![0f32; rows * bins];
+        let mut work = vec![Complex32::default(); window];
         // Two moments in one go: one as the real part, one as the other.
-        for (pair, two) in out.chunks_mut(2 * BINS).enumerate() {
-            let at = |row: usize| sound.get(row * STEP..row * STEP + SYMBOL);
+        for (pair, two) in out.chunks_mut(2 * bins).enumerate() {
+            let at = |row: usize| sound.get(row * step..row * step + S::SYMBOL);
             work.fill(Complex32::default());
             for (w, s) in work.iter_mut().zip(at(2 * pair).unwrap_or(&[])) {
                 w.re = *s;
@@ -62,9 +64,9 @@ impl Finder {
                 w.im = *s;
             }
             self.fft.process(&mut work);
-            let (a, b) = two.split_at_mut(BINS);
-            for k in 1..BINS {
-                let (u, v) = (work[k], work[WINDOW - k].conj());
+            let (a, b) = two.split_at_mut(bins);
+            for k in 1..bins {
+                let (u, v) = (work[k], work[window - k].conj());
                 a[k] = (u + v).norm_sqr();
                 if let Some(b) = b.get_mut(k) {
                     *b = (u - v).norm_sqr();
@@ -76,26 +78,26 @@ impl Finder {
 
     /// The best places in the band, the best one first.
     pub fn places(&self, sound: &[f32], from_hz: f32, to_hz: f32, most: usize) -> Vec<Place> {
-        let first = (from_hz.max(BIN_HZ) / BIN_HZ) as usize;
-        let last = ((to_hz.min(HIGHEST_HZ) - WIDE_HZ) / BIN_HZ) as usize;
+        let first = (from_hz.max(Self::BIN_HZ) / Self::BIN_HZ) as usize;
+        let last = ((to_hz.min(HIGHEST_HZ) - S::TONES as f32 * S::TONE_HZ) / Self::BIN_HZ) as usize;
         let picture = self.picture(sound);
-        let rows: Vec<&[f32]> = picture.as_chunks::<BINS>().0.iter().map(|row| row.as_slice()).collect();
+        let rows: Vec<&[f32]> = picture.chunks(Self::BINS).collect();
         let mut found: Vec<(f32, usize, i32)> = vec![];
         let mut bests = vec![];
-        let mut scores = [0f32; STARTS];
+        let mut scores = vec![0f32; S::STARTS];
         for k in first..last.max(first + 1) {
             for (l, score) in scores.iter_mut().enumerate() {
-                *score = score_at(&rows, k, FIRST_START + l as i32);
+                *score = score_at::<S>(&rows, k, S::FIRST_START + l as i32);
             }
-            let top = |l: &usize| scores[*l] >= scores[l.saturating_sub(1)] && scores[*l] >= scores[(l + 1).min(STARTS - 1)];
-            let mut tops: Vec<usize> = (0..STARTS).filter(top).collect();
+            let top = |l: &usize| scores[*l] >= scores[l.saturating_sub(1)] && scores[*l] >= scores[(l + 1).min(S::STARTS - 1)];
+            let mut tops: Vec<usize> = (0..S::STARTS).filter(top).collect();
             tops.sort_by(|a, b| scores[*b].total_cmp(&scores[*a]));
             bests.push(scores[tops[0]]);
-            found.extend(tops.iter().take(4).map(|l| (scores[*l], k, FIRST_START + *l as i32)));
+            found.extend(tops.iter().take(4).map(|l| (scores[*l], k, S::FIRST_START + *l as i32)));
         }
         bests.sort_by(f32::total_cmp);
         let usual = bests[bests.len() * 2 / 5];
-        found.retain(|f| f.0 > BETTER * usual);
+        found.retain(|f| f.0 > S::BETTER * usual);
         found.sort_by(|a, b| b.0.total_cmp(&a.0));
         let mut kept: Vec<(usize, i32)> = vec![];
         for (_, k, start) in found {
@@ -106,7 +108,7 @@ impl Finder {
                 }
             }
         }
-        kept.into_iter().map(|(k, start)| Place { start: start * (SPS as i32 / 4), hz: k as f32 * BIN_HZ }).collect()
+        kept.into_iter().map(|(k, start)| Place { start: start * (SPS / PER_SYMBOL) as i32, hz: k as f32 * Self::BIN_HZ }).collect()
     }
 
     /// The exact places near a rough one, as start and how much higher in Hz: at most `most`, and clearly
@@ -117,7 +119,7 @@ impl Finder {
         let mut grid = Vec::with_capacity(13 * 9);
         for i in -6..=6 {
             for j in -4..=4 {
-                let (s, hz) = (start + i * 2, j as f32 * 0.7);
+                let (s, hz) = (start + i * 2, j as f32 * 0.112 * S::TONE_HZ);
                 grid.push((s, hz, self.sync(&cut, s, hz)));
             }
         }
@@ -127,20 +129,20 @@ impl Finder {
             if out.len() >= most || *power < 0.6 * grid[0].2 {
                 break;
             }
-            if out.iter().any(|o| (o.0 - s).abs() <= 4 && (o.1 - hz).abs() <= 1.1) {
+            if out.iter().any(|o| (o.0 - s).abs() <= 4 && (o.1 - hz).abs() <= 0.176 * S::TONE_HZ) {
                 continue;
             }
             let mut best = (*s, *hz, *power);
             for i in -1..=1 {
                 for j in -2..=2 {
-                    let (s, hz) = (s + i, hz + j as f32 * 0.25);
+                    let (s, hz) = (s + i, hz + j as f32 * 0.04 * S::TONE_HZ);
                     let power = self.sync(&cut, s, hz);
                     if power > best.2 {
                         best = (s, hz, power);
                     }
                 }
             }
-            if !out.iter().any(|o| o.0 == best.0 && (o.1 - best.1).abs() < 0.3) {
+            if !out.iter().any(|o| o.0 == best.0 && (o.1 - best.1).abs() < 0.048 * S::TONE_HZ) {
                 out.push((best.0, best.1));
             }
         }
@@ -149,10 +151,13 @@ impl Finder {
 
     /// How strong the sync tones are if the signal is here.
     fn sync(&self, cut: &Parts, start: i32, hz: f32) -> f32 {
-        let step = ((hz / FINE_HZ).round() as i32).clamp(-FINE_STEPS, FINE_STEPS) + FINE_STEPS;
+        let step = ((hz / (FINE * S::TONE_HZ)).round() as i32).clamp(-FINE_STEPS, FINE_STEPS) + FINE_STEPS;
         let mut total = 0.0;
-        for (n, (re, im)) in self.tones[step as usize].iter().enumerate() {
-            for at in SYNC_AT {
+        let tones = &self.tones[step as usize];
+        let many = S::SYNC[0].len();
+        for (g, at) in S::SYNC_AT.iter().enumerate() {
+            let mut group = (0f32, 0f32);
+            for (n, (re, im)) in tones[g % S::SYNC.len() * many..][..many].iter().enumerate() {
                 let Ok(from) = usize::try_from(start + ((at + n) * SPS) as i32) else { continue };
                 let (Some(x), Some(y)) = (cut.0.get(from..from + SPS), cut.1.get(from..from + SPS)) else { continue };
                 let (mut a, mut b) = ([0f32; 8], [0f32; 8]);
@@ -163,8 +168,14 @@ impl Finder {
                         b[i] += x[i] * im[i] + y[i] * re[i];
                     }
                 }
-                total += a.iter().sum::<f32>().powi(2) + b.iter().sum::<f32>().powi(2);
+                let (a, b) = (a.iter().sum::<f32>(), b.iter().sum::<f32>());
+                if S::TOGETHER {
+                    group = (group.0 + a, group.1 + b);
+                } else {
+                    total += a.powi(2) + b.powi(2);
+                }
             }
+            total += group.0.powi(2) + group.1.powi(2);
         }
         total
     }
@@ -173,20 +184,22 @@ impl Finder {
 type Parts = (Vec<f32>, Vec<f32>);
 
 /// How much stronger the sync tones are than the other tones at the same moments, if a message with this lowest
-/// tone starts at this row. All three groups, or the first or last two, or one alone: the rest may be lost.
-fn score_at(rows: &[&[f32]], bin: usize, start: i32) -> f32 {
-    let (mut own, mut others) = ([0f32; 3], [0f32; 3]);
-    for (g, at) in SYNC_AT.iter().enumerate() {
-        for (n, tone) in SYNC.iter().enumerate() {
-            let Some(row) = usize::try_from(start + (at + n) as i32 * 4).ok().and_then(|t| rows.get(t)) else { continue };
-            let row = &row[bin..bin + 15];
-            let all = row[0] + row[2] + row[4] + row[6] + row[8] + row[10] + row[12];
-            own[g] += row[2 * tone];
-            others[g] += (all - row[2 * tone]) / 6.0;
+/// tone starts at this row. All groups, or all but the first or the last, or one alone: the rest may be lost.
+fn score_at<S: Shape>(rows: &[&[f32]], bin: usize, start: i32) -> f32 {
+    let (mut own, mut others) = ([0f32; 4], [0f32; 4]);
+    for (g, at) in S::SYNC_AT.iter().enumerate() {
+        for (n, tone) in S::SYNC[g % S::SYNC.len()].iter().enumerate() {
+            let row = usize::try_from(start + ((at + n) * PER_SYMBOL) as i32);
+            let Some(row) = row.ok().and_then(|t| rows.get(t)) else { continue };
+            let row = &row[bin..bin + PER_TONE * S::TONES - 1];
+            let all = (0..S::SYNC_TONES).map(|t| row[PER_TONE * t]).sum::<f32>();
+            own[g] += row[PER_TONE * tone];
+            others[g] += (all - row[PER_TONE * tone]) / (S::SYNC_TONES - 1) as f32;
         }
     }
     let ratio = |a: f32, b: f32| if b > 0.0 { a / b } else { 0.0 };
     let groups = |g: std::ops::Range<usize>| ratio(own[g.clone()].iter().sum(), others[g].iter().sum());
-    let alone = groups(0..1).max(groups(1..2)).max(groups(2..3));
-    groups(0..3).max(groups(1..3)).max(groups(0..2)).max(ALONE * alone)
+    let n = S::SYNC_AT.len();
+    let alone = (0..n).map(|g| groups(g..g + 1)).fold(0.0, f32::max);
+    groups(0..n).max(groups(1..n)).max(groups(0..n - 1)).max(S::ALONE * alone)
 }
