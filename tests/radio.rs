@@ -143,6 +143,11 @@ fn the_band_goes_both_ways() {
     // WSPR on another band in every period, but not before the period is over.
     engine.choose_mode(Mode::Wspr);
     engine.change(|c| (c.beacon.hop, c.beacon.bands) = (true, vec!["40m".into(), "30m".into()]));
+    // The program does that by itself too, by the real clock, in the last seconds of a period. Two clocks would each choose
+    // a band of their own, so this waits until that is over.
+    while now() - Mode::Wspr.period_of(now()) > 100_000 {
+        std::thread::sleep(Duration::from_millis(100));
+    }
     let begin = Mode::Wspr.period_of(now());
     for i in 0..3 {
         let period = begin + i * Mode::Wspr.period_ms();
