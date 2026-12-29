@@ -27,6 +27,57 @@ It never goes to the device that you chose for sending. Is your radio on this PC
 Het gaat nooit naar het apparaat dat je voor zenden koos. Zit je radio op een andere manier aan deze pc, zoals via ShackPatch? Kijk dan of dit niet het apparaat daarvan is.
 The sound for a caller was not heard: {}.
 Het geluid voor een roepend station was niet te horen: {}.
+# The question before an answer to a CQ for others
+Europe
+Europa
+North America
+Noord-Amerika
+South America
+Zuid-Amerika
+Asia
+Azië
+Africa
+Afrika
+Oceania
+Oceanië
+Antarctica
+Antarctica
+calls "CQ {}"
+roept "CQ {}"
+Mostly that is for stations far away, and this one is in your own country. The word has no fixed meaning.
+Meestal is dat voor stations ver weg, en dit zit in je eigen land. Het woord heeft geen vaste betekenis.
+Mostly that is for stations far away, and this one is on your own continent. The word has no fixed meaning.
+Meestal is dat voor stations ver weg, en dit zit in je eigen werelddeel. Het woord heeft geen vaste betekenis.
+That is for stations in {}.
+Dat is voor stations in {}.
+Probably that is for stations in {}.
+Waarschijnlijk is dat voor stations in {}.
+Probably that is for one state or province in North America.
+Waarschijnlijk is dat voor één staat of provincie in Noord-Amerika.
+Probably that is for one state or province in North America, or for {}.
+Waarschijnlijk is dat voor één staat of provincie in Noord-Amerika, of voor {}.
+The station is in a park or in nature, for a program that counts those. Mostly everybody may answer.
+Het station zit in een park of in de natuur, voor een programma dat die telt. Meestal mag iedereen antwoorden.
+The station is on a mountain, for a program that counts those. Mostly everybody may answer.
+Het station zit op een berg, voor een programma dat die telt. Meestal mag iedereen antwoorden.
+The station is on an island, for a program that counts those. Mostly everybody may answer.
+Het station zit op een eiland, voor een programma dat die telt. Meestal mag iedereen antwoorden.
+The station has little power. Mostly everybody may answer.
+Het station heeft weinig vermogen. Meestal mag iedereen antwoorden.
+The station is in a contest that you did not choose. The messages are other ones there. You choose it in Settings, Contest, expedition.
+Het station doet mee aan een contest die je niet gekozen hebt. De berichten zijn daar anders. Je kiest die in Instellingen, Contest, expeditie.
+Mostly that says where it listens: at {} kHz of this band, and not here.
+Meestal zegt dat waar het luistert: op {} kHz van deze band, en niet hier.
+This program does not know for whom that is.
+Dit programma weet niet voor wie dat is.
+Answer anyway
+Toch antwoorden
+Not now
+Nu niet
+In Settings, Contacts you can turn this question off.
+In Instellingen, Verbindingen kun je deze vraag uitzetten.
+Ask first when a CQ is for others, such as CQ DX or CQ NA
+Eerst vragen als een CQ voor anderen is, zoals CQ DX of CQ NA
 # The main screen
 Stop after this contact
 Stop na dit contact

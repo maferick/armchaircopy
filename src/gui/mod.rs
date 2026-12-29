@@ -2,6 +2,7 @@
 
 mod callers;
 mod contact;
+mod directed;
 mod files;
 mod guide;
 mod heard;
@@ -73,7 +74,9 @@ type Work = Box<dyn FnOnce(&Arc<Engine>, Ms)>;
 
 /// What the user did. Done after the screen is drawn, because drawing keeps the station locked.
 enum Do {
+    /// Unless its CQ is for others: then there is a question first.
     Answer(Ms, Heard),
+    Anyway(Ms, Heard),
     CallCq,
     Stop,
     Sending(bool),
@@ -90,6 +93,8 @@ pub struct Window {
     page: Page,
     /// The message that was clicked, and its period.
     selected: Option<(Ms, Heard)>,
+    /// This station calls others, and the user has to say whether they answer it anyway.
+    asking: Option<String>,
     list: List,
     only_cq: bool,
     /// Only who has something new for the user, or calls them.
@@ -168,6 +173,7 @@ impl Window {
             view: View::Main,
             page: Page::Station,
             selected: None,
+            asking: None,
             list: List::Callers,
             only_cq: false,
             only_new: false,
@@ -295,9 +301,17 @@ impl Window {
     }
 
     fn act(&mut self, ctx: &egui::Context, what: Do) {
+        if let Do::Answer(at, h) = &what
+            && self.asks_first(*at, h)
+        {
+            return;
+        }
         let (e, now) = (&self.engine, self.now());
         match what {
-            Do::Answer(at, h) => e.answer(at, &h),
+            Do::Answer(at, h) | Do::Anyway(at, h) => {
+                self.asking = None;
+                e.answer(at, &h);
+            }
             Do::CallCq => e.lock().call_cq(now),
             Do::Stop => e.lock().stop(now),
             Do::Sending(on) => e.lock().set_sending(on, now),
@@ -602,11 +616,14 @@ impl Window {
         if key(Key::Escape) {
             if s.sequence.step().is_some() || s.on_air.is_some() || s.fox.on {
                 self.todo.push(Do::Stop);
+            } else if self.asking.is_some() {
+                // Only the question goes away.
             } else if self.view != View::Main {
                 self.view = View::Main;
             } else {
                 self.selected = None;
             }
+            self.asking = None;
         }
         if key(Key::S) {
             self.todo.push(Do::Sending(!s.switch.is_on()));
@@ -639,10 +656,14 @@ impl Window {
             }
         }
         if s.sequence.step().is_none() && !s.recording {
+            // A key that is held down does not answer the question by itself.
+            let again = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key: Key::Enter, repeat: true, .. })));
             if key(Key::Enter)
+                && !again
                 && let Some((at, h)) = self.selected.clone()
             {
-                self.todo.push(Do::Answer(at, h));
+                let asked = self.asking.is_some() && self.asking.as_deref() == h.message.from();
+                self.todo.push(if asked { Do::Anyway(at, h) } else { Do::Answer(at, h) });
             }
             if key(Key::C) && !s.set.here().is_empty() {
                 self.todo.push(Do::CallCq);
@@ -958,6 +979,48 @@ mod tests {
         h.window.engine.lock().erase();
         h.frame(vec![]);
         assert_eq!(held(&h), None);
+    }
+
+    #[test]
+    fn a_question_before_a_cq_for_others() {
+        let mut h = Hands::new();
+        let at = Mode::Ft8.period_of(time::now()) - 15_000;
+        h.window.stopped_at = Some(at + 14_500);
+        let with = |h: &Hands| h.window.engine.lock().sequence.with().map(|w| w.call.clone());
+        let step = |h: &Hands| h.window.engine.lock().sequence.step();
+        hear(&h, at, &["CQ NA GM4ABC IO85"]);
+        h.key(Modifiers::NONE, Key::ArrowDown);
+        h.key(Modifiers::NONE, Key::Enter);
+        assert_eq!((h.window.asking.as_deref(), step(&h)), (Some("GM4ABC"), None));
+        // Away with it, and the station is still chosen.
+        h.key(Modifiers::NONE, Key::Escape);
+        assert!(h.window.asking.is_none() && h.window.selected.is_some() && step(&h).is_none());
+        // A key that is held down is no answer.
+        let enter = |pressed| Event::Key { key: Key::Enter, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+        [true, true, true, false].into_iter().for_each(|down| h.frame(vec![enter(down)]));
+        assert_eq!((h.window.asking.as_deref(), step(&h)), (Some("GM4ABC"), None));
+        h.key(Modifiers::NONE, Key::Enter);
+        assert_eq!((h.window.asking.as_deref(), with(&h).as_deref()), (None, Some("GM4ABC")));
+        h.key(Modifiers::NONE, Key::Escape);
+        // Now it calls everybody, so the question is gone.
+        h.key(Modifiers::NONE, Key::ArrowDown);
+        h.key(Modifiers::NONE, Key::Enter);
+        assert!(h.window.asking.is_some());
+        hear(&h, at + 30_000, &["CQ GM4ABC IO85"]);
+        h.window.stopped_at = Some(at + 44_500);
+        h.frame(vec![]);
+        h.frame(vec![]);
+        assert!(h.window.asking.is_none());
+        h.key(Modifiers::NONE, Key::Enter);
+        assert_eq!(with(&h).as_deref(), Some("GM4ABC"));
+        h.key(Modifiers::NONE, Key::Escape);
+        // The user wants no questions.
+        hear(&h, at + 60_000, &["CQ NA GM4ABC IO85"]);
+        h.window.stopped_at = Some(at + 74_500);
+        h.window.engine.pretend(Config { ask_directed: false, ..h.config() });
+        h.key(Modifiers::NONE, Key::ArrowDown);
+        h.key(Modifiers::NONE, Key::Enter);
+        assert_eq!((h.window.asking.as_deref(), with(&h).as_deref()), (None, Some("GM4ABC")));
     }
 
     #[test]

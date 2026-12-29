@@ -290,6 +290,8 @@ pub struct Config {
     /// Sending goes off when nobody touched the program for so many minutes. 0: never.
     pub alone_min: u32,
     pub off_after_bye: bool,
+    /// A question first when the CQ is for others, such as "CQ DX".
+    pub ask_directed: bool,
     /// A click on a station also switches sending on.
     pub click_sends: bool,
     pub macros: Vec<String>,
@@ -436,6 +438,7 @@ impl Default for Config {
             hear_hounds: false,
             alone_min: 10,
             off_after_bye: false,
+            ask_directed: true,
             click_sends: false,
             macros: vec!["TNX 73 GL".into()],
             morse_after_bye: false,

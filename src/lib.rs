@@ -8,6 +8,7 @@ pub mod contact;
 pub mod contest;
 pub mod country;
 pub mod decoder;
+pub mod directed;
 pub mod engine;
 pub mod fetch;
 pub mod fox;

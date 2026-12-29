@@ -89,7 +89,7 @@ impl Window {
                 self.beacon(ui, s, config);
             } else if s.is_fox() {
                 self.fox(ui, s, config);
-            } else {
+            } else if !self.question(ui, s) || s.sequence.step().is_some() {
                 self.progress(ui, s, config);
             }
             self.extras(ui, s, config);

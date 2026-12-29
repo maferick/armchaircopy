@@ -92,6 +92,11 @@ impl Countries {
         })
     }
 
+    /// The country whose call signs begin with exactly this.
+    pub fn starting(&self, start: &str) -> Option<&Arc<Country>> {
+        self.starts.get(start)
+    }
+
     /// `extra`: also the ones that only count for some awards.
     pub fn of(&self, call: &str, extra: bool) -> Option<&Arc<Country>> {
         if let Some(c) = self.exact.get(call) {

@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
 
 use armchaircopy::config::{Beacon, Colors, Config, Curve, Fall, Language, Look, SendTo, SourceKind};
@@ -239,6 +239,12 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     s.hear(t + 4 * Mode::Ft8.period_ms(), &last, 0.0);
     s.window.stopped_at = Some(t + 5 * Mode::Ft8.period_ms() + 1700);
     s.picture("main")?;
+    // Scotland calls for stations far away.
+    let far = s.window.engine.lock().periods.iter().rev().find_map(|p| Some((p.at, p.heard.iter().find(|h| h.text == "CQ DX GM4ABC IO85")?.clone()))).context("nobody calls DX")?;
+    let was = s.window.selected.take();
+    ensure!(s.window.asks_first(far.0, &far.1), "there is no question");
+    s.picture("cq-for-others")?;
+    (s.window.selected, s.window.asking) = (was, None);
     // The mouse is over the list, so what comes in waits.
     let heard = |text: &str, snr| Heard::new(Decode { text: text.into(), dt: 0.1, hz: 1700.0, snr });
     s.meanwhile = Some((pos2(300.0, 480.0), t + 5 * Mode::Ft8.period_ms(), vec![heard("CQ JA1XYZ PM95", -7.0), heard("PA0BWL KA1ABC FN42", -12.0)]));
@@ -522,6 +528,7 @@ mod tests {
             "main",
             "main-light",
             "list-holds",
+            "cq-for-others",
             "all-messages",
             "deep-messages",
             "deep-setting",

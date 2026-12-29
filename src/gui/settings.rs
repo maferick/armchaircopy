@@ -99,7 +99,7 @@ const GROUPS: [Group; 54] = [
     g(Page::Sending, "Safety", "watchdog timer disable tx after 73 stop after this contact one last double-click call sets tx enable", safety),
     g(Page::Sending, "Your call sign in Morse", "cw id after 73 interval", morse),
     g(Page::Sending, "WSPR", "beacon tx pct percent next power dbm prefer type 1 messages band hopping schedule bands", slow::wspr),
-    g(Page::Contacts, "How a contact goes", "auto seq sequence call 1st cq max dist none rr73 rrr tx1 even odd tries", contacts),
+    g(Page::Contacts, "How a contact goes", "auto seq sequence call 1st cq max dist none rr73 rrr tx1 even odd tries directed cq dx na pota warn question", contacts),
     g(Page::Contacts, "Whom you call", "cq dx test directed", cq_for),
     g(Page::Contacts, "Your own texts", "macros free text tx5", macros),
     g(Page::Contacts, "F1 to F6", "alternate f1-f6 bindings keys function", function_keys),
@@ -1057,6 +1057,7 @@ fn contacts(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     tick(ui, &mut rr73, "End with RR73, one message shorter than RRR and 73");
     r.rrr = !rr73;
     tick(ui, &mut r.skip_locator, "Answer a CQ with the report at once, without your locator");
+    tick(ui, &mut c.ask_directed, "Ask first when a CQ is for others, such as CQ DX or CQ NA");
 }
 
 fn cq_for(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
