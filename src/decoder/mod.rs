@@ -11,7 +11,7 @@ mod own;
 mod slow;
 
 pub use ft8lib::Ft8Lib;
-pub use own::{Choice, Deeper, Late, Own, Rest, Way, calm_down};
+pub use own::{Deeper, Late, Own, Rest, calm_down};
 pub use slow::Slow;
 
 use serde::{Deserialize, Serialize};
@@ -97,20 +97,20 @@ pub trait Decoder: Send {
 
 /// Looks at a period once more, when its ordinary messages are on the screen already.
 ///
-/// It gets a thread of its own that everything else goes before. When the next period has to be decoded, `stop`
-/// says so. Nothing waits for it then, but it should be ready soon, because it cannot take the next period before.
+/// It gets a thread of its own that everything else goes before. When the next period has to be decoded, or when it
+/// takes too long, `stop` says so. It should be ready soon then, because it cannot take the next period before.
 pub trait LookAgain: Send {
     /// Gives messages to `say` as soon as it has them, the likeliest first: what was given stays, also when it is
     /// stopped. Each message only once, and none that the ordinary look found. Gives whether it came to the end.
-    fn look(&mut self, rest: Rest, way: Way, stop: &(dyn Fn() -> bool + Sync), say: &mut dyn FnMut(Vec<Late>)) -> bool;
+    fn look(&mut self, rest: Rest, stop: &(dyn Fn() -> bool + Sync), say: &mut dyn FnMut(Vec<Late>)) -> bool;
 
     /// Forgets what it learned from earlier periods.
     fn forget(&mut self);
 
     /// The same, for who can wait: everything together.
-    fn all(&mut self, rest: Rest, way: Way, stop: &(dyn Fn() -> bool + Sync)) -> (Vec<Late>, bool) {
+    fn all(&mut self, rest: Rest, stop: &(dyn Fn() -> bool + Sync)) -> (Vec<Late>, bool) {
         let mut all = vec![];
-        let whole = self.look(rest, way, stop, &mut |l| all.extend(l));
+        let whole = self.look(rest, stop, &mut |l| all.extend(l));
         (all, whole)
     }
 }

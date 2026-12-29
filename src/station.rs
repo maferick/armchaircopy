@@ -9,7 +9,7 @@ use crate::clock::{ClockCheck, Verdict};
 use crate::config::Config;
 use crate::contact::{Heard, News, Sequence, Step};
 use crate::country::Countries;
-use crate::decoder::{Way, tones_of};
+use crate::decoder::tones_of;
 use crate::contest::{self, Activity, Score};
 use crate::fox::{self, APART_HZ, Fox, Plan};
 use crate::log::{Entry, Log};
@@ -53,9 +53,9 @@ pub struct Second {
     pub at: Ms,
     pub new: usize,
     pub took: Duration,
-    /// It came to the end. Otherwise the next period began.
+    /// It came to the end. Otherwise it took too long, or the next period began.
     pub whole: bool,
-    pub way: Way,
+    pub out_of_time: bool,
 }
 
 /// Something that others want to know: programs on the network, the text file, and the reports.

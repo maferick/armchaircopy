@@ -11,7 +11,7 @@ use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rec
 use armchaircopy::config::{Beacon, Colors, Config, Curve, Fall, Language, Look, SendTo, SourceKind};
 use armchaircopy::contact::Heard;
 use armchaircopy::contest::Activity;
-use armchaircopy::decoder::{Ask, Decode, Decoder, Deeper, Depth, LookAgain, RATE, Way, best};
+use armchaircopy::decoder::{Ask, Decode, Decoder, Deeper, Depth, LookAgain, RATE, best};
 use armchaircopy::engine::{Engine, Options};
 use armchaircopy::station::Second;
 use armchaircopy::log::{Entry, Log};
@@ -139,9 +139,9 @@ impl Studio {
         s.heard(at, heard, at + mode.decode_at());
         if let Some(rest) = self.decoder.rest() {
             let start = std::time::Instant::now();
-            let (late, whole) = self.deeper.all(rest, Way::Full, &|| false);
+            let (late, whole) = self.deeper.all(rest, &|| false);
             let new = s.heard_late(at, late.into_iter().map(|l| Heard::new(l.decode)).collect(), at + mode.decode_at() + 500);
-            s.second = Some(Second { at, new, took: start.elapsed(), whole, way: Way::Full });
+            s.second = Some(Second { at, new, took: start.elapsed(), whole, out_of_time: false });
         }
     }
 

@@ -6,7 +6,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use rustfft::num_complex::Complex32;
 
@@ -17,47 +16,27 @@ use super::repair::Word;
 use super::repeat::{self, Left};
 use super::shape::{Ft8, Shape};
 use super::signal::{Place, symbols};
-use super::{Changed, Found, HAS_CHANGED, Looked, Team, Tools, cost, texts};
+use super::{Changed, Finder, Found, HAS_CHANGED, Looked, Team, Tools, cost, texts};
 use crate::decoder::{Ask, Decode, LookAgain};
 
 /// What it takes to believe a message here: more than in the ordinary look, because so many places are tried.
 pub const SURE_ENOUGH: f32 = 10.0;
 /// What a message costs extra for being read this way.
 pub const EXTRA: f32 = 2.0;
-/// Exact places to try in the end, for every place where nothing was read.
-const EXACT: usize = 6;
+/// Places to try in the band, and in each sum of periods.
+const PLACES: usize = 1200;
+const PLACES_TOGETHER: usize = 400;
+/// Exact places to try for each of them: at first, and in the end where nothing was read.
+const EXACT: usize = 2;
+const MORE_EXACT: usize = 6;
+/// Ways to line up the phase at each exact place.
+const LINE_UPS: usize = 3;
 /// A signal is taken out again when another one was read this near, in Hz.
 const NEXT_TO: f32 = 56.0;
 /// Nothing can be read that is weaker than this, in dB, also not from three periods together.
 const WEAKEST: f32 = -28.0;
 /// Repeats from so many turns of the same station ago.
 pub const EARLIER: i64 = 2;
-
-/// How far to go. The light way is for a slow PC.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Way {
-    #[default]
-    Light,
-    Full,
-}
-
-impl Way {
-    /// Places to try in a round, exact places for each, and ways to line up the phase.
-    fn effort(self) -> (usize, usize, usize) {
-        match self {
-            Way::Light => (500, 1, 2),
-            Way::Full => (1200, 2, 3),
-        }
-    }
-
-    /// Places to try in each sum of periods.
-    pub fn repeat_places(self) -> usize {
-        match self {
-            Way::Light => 150,
-            Way::Full => 400,
-        }
-    }
-}
 
 /// A period that the ordinary look is ready with.
 pub struct Rest {
@@ -93,7 +72,6 @@ impl Deeper {
     pub fn with(threads: usize) -> Deeper {
         Deeper { spreads: Spread::all(), memory: Memory::default(), left: vec![], team: Team { threads: threads.max(1), calm: true } }
     }
-
 }
 
 impl LookAgain for Deeper {
@@ -101,9 +79,8 @@ impl LookAgain for Deeper {
         (self.memory, self.left) = (Memory::default(), vec![]);
     }
 
-    fn look(&mut self, rest: Rest, way: Way, stop: &(dyn Fn() -> bool + Sync), say: &mut dyn FnMut(Vec<Late>)) -> bool {
+    fn look(&mut self, rest: Rest, stop: &(dyn Fn() -> bool + Sync), say: &mut dyn FnMut(Vec<Late>)) -> bool {
         let Rest { looked: Looked { mut spectrum, mut found, mut taken, seconds }, ask, tools, .. } = rest;
-        let (most, exact, line_ups) = way.effort();
         // Sound from another time has nothing to do with what was heard before, and is not to be remembered.
         let kept = ask.when.is_none().then(|| std::mem::take(&mut self.memory));
         self.memory.begin::<Ft8>(&ask);
@@ -149,7 +126,7 @@ impl LookAgain for Deeper {
                 // The clearest first.
                 spots.sort_by(|a, b| b.lock().unwrap().signal().total_cmp(&a.lock().unwrap().signal()));
             };
-            let more_exact = step == STEPS && !together && exact < EXACT && tried.values().any(|t| !t.1);
+            let more_exact = step == STEPS && !together && tried.values().any(|t| !t.1);
             if new_sound || more_exact {
                 let (places, exacts) = if new_sound {
                     new_sound = false;
@@ -161,20 +138,26 @@ impl LookAgain for Deeper {
                     spots.retain(|s| !is_new(s.lock().unwrap().rough.hz));
                     together = !self.left.is_empty();
                     picture = tools.level_picture(&spectrum);
-                    let mut places = tools.finder.places_in(&picture, band.0, band.1, most);
+                    let mut places = tools.finder.places_in(&picture, band.0, band.1, PLACES);
+                    // Where a station was taken out, another one may have been underneath.
+                    for p in found.iter().filter(|f| is_new(f.place.hz)).map(|f| Finder::<Ft8>::roughly(&f.place)) {
+                        if !places.iter().any(|q| key(q) == key(&p)) {
+                            places.push(p);
+                        }
+                    }
                     places.retain(|p| !tried.contains_key(&key(p)));
                     tried.extend(places.iter().map(|p| (key(p), (*p, false))));
-                    (places, 0..exact)
+                    (places, 0..EXACT)
                 } else {
                     let rest = tried.values().filter(|t| !t.1).map(|t| t.0).collect();
                     tried.values_mut().for_each(|t| t.1 = true);
-                    (rest, exact..EXACT)
+                    (rest, EXACT..MORE_EXACT)
                 };
                 let look = |p: &Place| {
                     if is_read(p) {
                         return None;
                     }
-                    let mut spot = tools.first_look(&spectrum, p, exacts.clone(), line_ups, spreads)?;
+                    let mut spot = tools.first_look(&spectrum, p, exacts.clone(), spreads)?;
                     let found = go_on(&mut spot);
                     Some((spot, found))
                 };
@@ -185,7 +168,7 @@ impl LookAgain for Deeper {
             } else if together && step >= 3 {
                 together = false;
                 let period = period.unwrap_or(0);
-                let mut jobs = tools.repeat_places(&picture, &self.left, period, band, way.repeat_places(), team);
+                let mut jobs = tools.repeat_places(&picture, &self.left, period, band, PLACES_TOGETHER, team);
                 jobs.retain(|(set, p)| tried_together.insert((set.len(), period - set[0].period, key(p))));
                 let look = |(set, p): &(Vec<&Left>, Place)| {
                     if is_read(p) {
@@ -263,40 +246,6 @@ impl Default for Deeper {
     }
 }
 
-/// A look that takes longer than this comes too late for much use.
-const LONG: Duration = Duration::from_secs(8);
-/// The full way is only tried when it probably takes less than this.
-const FITS: Duration = Duration::from_secs(5);
-/// So much longer the full way takes. Measured: a little over two times.
-const LONGER: u32 = 3;
-/// After the full way was too much, the light way is used for so many periods: five minutes.
-const LIGHT_FOR: u32 = 20;
-
-/// Finds out by itself which way fits this PC, from how long it took.
-#[derive(Debug, Default)]
-pub struct Choice {
-    full: bool,
-    light_for: u32,
-}
-
-impl Choice {
-    pub fn way(&self) -> Way {
-        if self.full { Way::Full } else { Way::Light }
-    }
-
-    /// A look took so long, and came to the end or not.
-    pub fn took(&mut self, time: Duration, whole: bool) {
-        if self.full {
-            if !whole || time > LONG {
-                (self.full, self.light_for) = (false, LIGHT_FOR);
-            }
-        } else {
-            self.light_for = self.light_for.saturating_sub(1);
-            self.full = whole && self.light_for == 0 && time * LONGER < FITS;
-        }
-    }
-}
-
 /// To find a place again.
 fn key(p: &Place) -> (i32, u32) {
     (p.start, p.hz.to_bits())
@@ -344,7 +293,7 @@ impl Spot {
 
 impl Tools<Ft8> {
     /// Follows the phase at a place, just enough to see whether there is a signal.
-    fn first_look(&self, spectrum: &[Complex32], place: &Place, exact: Range<usize>, line_ups: usize, spreads: &[Spread]) -> Option<Spot> {
+    fn first_look(&self, spectrum: &[Complex32], place: &Place, exact: Range<usize>, spreads: &[Spread]) -> Option<Spot> {
         let cut = self.transforms.cut(spectrum, place.hz, false);
         let mut spot = Spot::new(*place, false);
         for (start, off) in self.finder.exactly(&cut, place.start, exact.end).into_iter().skip(exact.start) {
@@ -352,7 +301,7 @@ impl Tools<Ft8> {
             let Some(noise) = Noise::new::<Ft8>(&symbols).filter(|n| n.right >= Ft8::LEAST_RIGHT) else { continue };
             let sure = Heard::<Ft8>::new(&symbols, &noise, Fading(1000.0, 4)).bits(2, &self.bessel);
             let cells = Cells::new(&symbols, &noise);
-            let looks = cells.line_up(&deep::likely(Some(&sure)), line_ups).into_iter();
+            let looks = cells.line_up(&deep::likely(Some(&sure)), LINE_UPS).into_iter();
             spot.add(Place { start, hz: place.hz + off }, looks.flat_map(|(hz, seconds)| Look::first(&[cells.turned(hz, seconds)], spreads)).collect());
         }
         spot.with_a_signal()
@@ -388,37 +337,5 @@ impl Tools<Ft8> {
             _ if *together => None,
             _ => self.read(spectrum, rough, memory, in_contest, SURE_ENOUGH).ok(),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_way_that_fits_the_pc() {
-        let ms = Duration::from_millis;
-        // This PC, and one that is four times slower: the full way from the second period on.
-        for (light, full) in [(230, 480), (920, 1920)] {
-            let mut c = Choice::default();
-            assert_eq!(c.way(), Way::Light);
-            c.took(ms(light), true);
-            assert_eq!(c.way(), Way::Full);
-            c.took(ms(full), true);
-            assert_eq!(c.way(), Way::Full);
-        }
-        // Too slow for it.
-        let mut c = Choice::default();
-        (0..50).for_each(|_| c.took(ms(4000), true));
-        assert_eq!(c.way(), Way::Light);
-        // Something else keeps the PC busy: the light way for a while.
-        let mut c = Choice::default();
-        c.took(ms(300), true);
-        c.took(ms(9000), false);
-        for _ in 0..20 {
-            assert_eq!(c.way(), Way::Light);
-            c.took(ms(300), true);
-        }
-        assert_eq!(c.way(), Way::Full);
     }
 }

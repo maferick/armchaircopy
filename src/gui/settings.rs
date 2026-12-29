@@ -10,7 +10,7 @@ use armchaircopy::clock::Verdict;
 use armchaircopy::config::{Band, Colors, Config, Curve, Keep, Language, Look, SendTo, SourceKind, Texts};
 use armchaircopy::contact::{Respond, Turn, is_wanted};
 use armchaircopy::network::{is_group, networks};
-use armchaircopy::decoder::{Depth, Way, tones_of};
+use armchaircopy::decoder::{Depth, tones_of};
 use armchaircopy::engine::{Fetch, is_copy_name};
 use armchaircopy::log::PROPAGATION;
 use armchaircopy::message::{is_call, is_locator, is_whole_call};
@@ -896,13 +896,12 @@ fn deeper(_: &mut Window, ui: &mut Ui, s: &Station, c: &mut Config) {
     tick(ui, &mut c.deeper, "Look a second time for very weak messages");
     muted(ui, "This is an experiment, and only for FT8. The messages that you always get come at the same moment as without it. A little later a few more can join them, with a small clock in front. An answer to those can go out one round later.");
     muted(ui, "Now and then one is wrong, so look twice at a strange call sign. Late messages never go to PSK Reporter or to other programs, only to your list and your text file.");
-    muted(ui, "It works when the PC has time to spare, stops when the next period needs the decoder, and finds out by itself how far it can go.");
+    muted(ui, "It works when the PC has time to spare, and the likeliest messages come first. It stops after 8 seconds, or when the next period needs the decoder.");
     if let Some(l) = s.second.as_ref().filter(|_| c.deeper) {
         let seconds = format!("{:.1}", l.took.as_secs_f32());
-        ui.label(rich(match (l.whole, l.way) {
-            (false, _) => format!("Last time it was stopped after {seconds} seconds."),
-            (true, Way::Full) => format!("Last time it took {seconds} seconds, and went all the way."),
-            (true, Way::Light) => format!("Last time it took {seconds} seconds, and went a part of the way."),
+        ui.label(rich(match l.whole {
+            false => format!("Last time it was stopped after {seconds} seconds."),
+            true => format!("Last time it took {seconds} seconds."),
         }));
     }
 }

@@ -1990,14 +1990,12 @@ This is an experiment, and only for FT8. The messages that you always get come a
 Dit is een proef, en alleen voor FT8. De berichten die je altijd krijgt komen op hetzelfde moment als zonder deze keuze. Iets later kunnen er een paar bij komen, met een klokje ervoor. Een antwoord daarop kan een ronde later uitgaan.
 Now and then one is wrong, so look twice at a strange call sign. Late messages never go to PSK Reporter or to other programs, only to your list and your text file.
 Een enkele keer is er een fout, dus kijk twee keer naar een vreemde roepnaam. Late berichten gaan nooit naar PSK Reporter of naar andere programma's, alleen naar je lijst en je tekstbestand.
-It works when the PC has time to spare, stops when the next period needs the decoder, and finds out by itself how far it can go.
-Het werkt als de pc tijd over heeft, stopt als de volgende periode de decoder nodig heeft, en zoekt zelf uit hoe ver het kan gaan.
+It works when the PC has time to spare, and the likeliest messages come first. It stops after 8 seconds, or when the next period needs the decoder.
+Het werkt als de pc tijd over heeft, en de kansrijkste berichten komen eerst. Het stopt na 8 seconden, of als de volgende periode de decoder nodig heeft.
 Last time it was stopped after {} seconds.
 De vorige keer is het gestopt na {} seconden.
-Last time it took {} seconds, and went all the way.
-De vorige keer duurde het {} seconden, en het ging helemaal tot het eind.
-Last time it took {} seconds, and went a part of the way.
-De vorige keer duurde het {} seconden, en het ging een deel van de weg.
+Last time it took {} seconds.
+De vorige keer duurde het {} seconden.
 The deep decode found this a little later than the others, so an answer can go out one round later. It is very weak, so look twice at a strange call sign.
 Diep decoderen vond dit iets later dan de andere, dus een antwoord kan een ronde later uitgaan. Het is heel zwak, dus kijk twee keer naar een vreemde roepnaam.
 Deep decode: stopped, because the next period began

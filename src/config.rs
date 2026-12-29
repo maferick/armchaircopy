@@ -729,6 +729,10 @@ mod tests {
         std::fs::write(&path, "{\"call\":\"K1ABC\",\"send_hz\":99999}").unwrap();
         let (old, note) = Config::load(&path);
         assert!(old.call == "K1ABC" && old.send_hz == HIGHEST_SEND_HZ && note.is_none() && !old.id.is_empty());
+        // From version 0.2.0, and with something that this version does not know.
+        std::fs::write(&path, "{\"call\":\"K1ABC\",\"deeper\":true,\"way\":\"light\"}").unwrap();
+        let (old, note) = Config::load(&path);
+        assert!(old.call == "K1ABC" && old.deeper && note.is_none());
         std::fs::write(&path, "{\"call\":").unwrap();
         assert!(Config::load(&path).1.is_some() && !path.exists());
         std::fs::remove_file(path.with_extension("damaged.json")).unwrap();

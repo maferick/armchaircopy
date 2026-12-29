@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use armchaircopy::decoder::{Ask, Decode, Decoder, Deeper, Depth, Ft8Lib, LookAgain, Own, RATE, Way};
+use armchaircopy::decoder::{Ask, Decode, Decoder, Deeper, Depth, Ft8Lib, LookAgain, Own, RATE};
 use armchaircopy::mode::Mode;
 use armchaircopy::tones::sound_of;
 
@@ -199,6 +199,15 @@ fn looks_again_where_a_station_was() {
     assert!(n >= 20);
 }
 
+/// Stations with a clock that is far off, further than WSJT-X looks.
+#[test]
+fn a_clock_that_is_far_off() {
+    let sent = [("CQ G4ABC IO91", -2.55, 600.0, -8.0), ("CQ PA0BWL AA00", 2.8, 1200.0, -8.0), ("CQ K1ABC FN42", 3.1, 1800.0, -5.0)];
+    let found = Own::patient().decode(&period(Mode::Ft8, &sent, 31), &ask(Mode::Ft8, Depth::Deep));
+    show(&found);
+    assert!(found.len() == 3 && sent.iter().all(|s| found.iter().any(|d| d.text == s.0 && (d.dt - s.1).abs() < 0.05)));
+}
+
 /// It knows the call signs of the contact of now.
 #[test]
 fn our_decoder_uses_what_it_knows() {
@@ -299,7 +308,7 @@ fn the_deep_decode_changes_nothing_about_the_others() {
         assert!(off.rest().is_none(), "nothing is kept when it is off");
         let with = on.decode(&sound, &Ask { deeper: true, ..usual });
         assert_eq!(without, with);
-        let (more, whole) = deeper.all(on.rest().unwrap(), Way::Full, &|| false);
+        let (more, whole) = deeper.all(on.rest().unwrap(), &|| false);
         assert!(on.rest().is_none() && whole);
         for l in more {
             assert!(l.sure >= 10.0 && with.iter().all(|d| d.text != l.decode.text), "{l:?}");
@@ -320,7 +329,7 @@ fn the_deep_decode_finds_nothing_in_noise_and_silence() {
     let (mut d, mut deeper) = (Own::patient(), Deeper::new());
     let mut look = |sound: &[f32], i: i64| {
         d.decode(sound, &Ask { deeper: true, when: Some(FIRST + i * 30_000), ..ask(Mode::Ft8, Depth::Deep) });
-        deeper.all(d.rest().unwrap(), Way::Full, &|| false).0
+        deeper.all(d.rest().unwrap(), &|| false).0
     };
     for i in 0..12 {
         assert_eq!(look(&period(Mode::Ft8, &[], 7919 * (i as u64 + 1)), i), []);
@@ -338,7 +347,7 @@ fn the_deep_decode_stops_when_it_has_to() {
     for ms in [0, 20, 60] {
         d.decode(&sound, &asked);
         let start = Instant::now();
-        let (_, whole) = deeper.all(d.rest().unwrap(), Way::Full, &|| start.elapsed() >= Duration::from_millis(ms));
+        let (_, whole) = deeper.all(d.rest().unwrap(), &|| start.elapsed() >= Duration::from_millis(ms));
         let over = start.elapsed().saturating_sub(Duration::from_millis(ms));
         println!("told to stop after {ms} ms, and ready {over:?} later");
         assert!(!whole && over < Duration::from_millis(1500), "{over:?}");

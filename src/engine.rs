@@ -17,7 +17,7 @@ use crate::config::{Config, Keep, SendTo, SourceKind, Telling, Texts};
 use crate::contact::Heard;
 use crate::contest::Activity;
 use crate::country::{self, Countries};
-use crate::decoder::{Ask, Choice, Decoder, Depth, Late, LookAgain, RATE, Rest, best, best_again, calm_down};
+use crate::decoder::{Ask, Decoder, Depth, Late, LookAgain, RATE, Rest, best, best_again, calm_down};
 use crate::log::Log;
 use crate::message::{Message, is_call, is_locator, is_whole_call};
 use crate::mode::Mode;
@@ -46,6 +46,8 @@ pub const SILENT_DB: f32 = -75.0;
 const SAVE_AFTER: Duration = Duration::from_millis(400);
 /// How often to see whether another copy of the program wrote in the log.
 const LOOK_AT_LOG: Duration = Duration::from_secs(3);
+/// The second look at a period stops after this. The likeliest messages come first, so a slow PC only misses the last few.
+const LOOKS_FOR: Duration = Duration::from_secs(8);
 
 enum Job {
     Decode { turn: u64, period: Ms, mode: Mode, sound: Vec<f32> },
@@ -908,7 +910,6 @@ impl Engine {
     /// Looks a second time in each period, for what is weaker still, when nothing else needs the processor.
     fn look_again(self: Arc<Self>, jobs: &Receiver<Later>) {
         calm_down();
-        let mut choice = Choice::default();
         for job in jobs {
             let (turn, look, period, rest) = match job {
                 Later::Look { turn, look, period, rest } => (turn, look, period, rest),
@@ -917,9 +918,9 @@ impl Engine {
                     continue;
                 }
             };
-            let stop = || !self.is_now(turn) || self.look.load(Relaxed) != look;
+            let start = Instant::now();
+            let stop = || !self.is_now(turn) || self.look.load(Relaxed) != look || start.elapsed() >= LOOKS_FOR;
             self.looking.store(true, Relaxed);
-            let (start, way) = (Instant::now(), choice.way());
             // Somebody may have chosen something else meanwhile.
             let wanted = |s: &Station| self.is_now(turn) && s.set.mode == Mode::Ft8 && s.set.deeper;
             let mut new = 0;
@@ -932,13 +933,13 @@ impl Engine {
                 }
             };
             // When the PC is far too slow, the next period is there already.
-            let whole = !stop() && self.looks_again.lock().unwrap().get_or_insert_with(best_again).look(*rest, way, &stop, &mut say);
+            let whole = !stop() && self.looks_again.lock().unwrap().get_or_insert_with(best_again).look(*rest, &stop, &mut say);
             let took = start.elapsed();
             self.looking.store(false, Relaxed);
             let mut s = self.lock();
-            if wanted(&s) && (whole || self.in_the_way.load(Relaxed)) {
-                choice.took(took, whole);
-                s.second = Some(Second { at: period, new, took, whole, way });
+            let out_of_time = !whole && took >= LOOKS_FOR;
+            if wanted(&s) && (whole || out_of_time || self.in_the_way.load(Relaxed)) {
+                s.second = Some(Second { at: period, new, took, whole, out_of_time });
             }
             drop(s);
             self.changed();

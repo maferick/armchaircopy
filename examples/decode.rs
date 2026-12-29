@@ -1,7 +1,7 @@
 //! Decodes recordings (WAV, 12000 Hz, mono) as periods that follow each other, and prints what is in them:
-//! cargo run --release --example decode -- [--mode=FT4] [--ft8lib] [--fast | --normal] [--patient] [--contest] [--deeper | --deeper=light] [--high=4000] file.wav ...
+//! cargo run --release --example decode -- [--mode=FT4] [--ft8lib] [--fast | --normal] [--patient] [--contest] [--deeper [--limit=0.5]] [--high=4000] file.wav ...
 
-use armchaircopy::decoder::{Ask, Decoder, Deeper, Depth, Ft8Lib, LookAgain, Own, RATE, Slow, Way};
+use armchaircopy::decoder::{Ask, Decoder, Deeper, Depth, Ft8Lib, LookAgain, Own, RATE, Slow};
 use armchaircopy::mode::Mode;
 
 /// Which period of the day a recording is of, if its name ends like 260829_233853.wav. Half seconds are left out
@@ -28,7 +28,8 @@ fn main() {
     };
     let depth = if is("--fast") { Depth::Fast } else if is("--normal") { Depth::Normal } else { Depth::Deep };
     // What the second look adds is marked with "late", and with how sure it is.
-    let way = if is("--deeper") { Some(Way::Full) } else { is("--deeper=light").then_some(Way::Light) };
+    // With a limit it stops after so many seconds.
+    let limit = value("--limit=").map_or(f32::MAX, |t| t.parse().expect("seconds"));
     let threads = value("--threads=").map_or(6, |t| t.parse().expect("a number"));
     let mut deeper = Deeper::with(threads);
     for (file, n) in files.iter().zip(1..) {
@@ -45,12 +46,13 @@ fn main() {
         // Without a time in its name: the next period, or in a slow mode every second one, as if the same stations send.
         let next = if mode.is_slow() { 2 * n } else { n };
         let when = Some(period_in(file, mode).unwrap_or(next) * mode.period_ms());
-        for d in decoder.decode(&sound, &Ask { mode, depth, when, from_hz, to_hz, special: is("--contest"), deeper: way.is_some(), ..Ask::default() }) {
+        for d in decoder.decode(&sound, &Ask { mode, depth, when, from_hz, to_hz, special: is("--contest"), deeper: is("--deeper"), ..Ask::default() }) {
             println!("000000 {:3.0} {:4.1} {:4.0} ~  {}", d.snr, d.dt, d.hz, d.text);
         }
         let ordinary = start.elapsed().as_secs_f32();
-        if let Some((way, rest)) = way.zip(decoder.rest()) {
-            for l in deeper.all(rest, way, &|| false).0 {
+        if let Some(rest) = decoder.rest() {
+            let start = std::time::Instant::now();
+            for l in deeper.all(rest, &|| start.elapsed().as_secs_f32() >= limit).0 {
                 let d = l.decode;
                 println!("000000 {:3.0} {:4.1} {:4.0} ~  {}  | late {:.2}", d.snr, d.dt, d.hz, d.text, l.sure);
             }

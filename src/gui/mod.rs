@@ -500,9 +500,10 @@ impl Window {
                     if let Some((_, text)) = s.note.as_ref().filter(|(at, _)| (0..60_000).contains(&(self.now() - at))) {
                         ui.add(Label::new(tr(text)).truncate());
                     } else if let Some(l) = &s.second {
+                        let cut_short = !l.whole && !l.out_of_time;
                         let text = match l.new {
-                            0 if !l.whole => "Deep decode: stopped, because the next period began".into(),
-                            n if !l.whole => format!("Deep decode: {n} more, then stopped for the next period"),
+                            0 if cut_short => "Deep decode: stopped, because the next period began".into(),
+                            n if cut_short => format!("Deep decode: {n} more, then stopped for the next period"),
                             0 => "Deep decode: nothing more".into(),
                             n => format!("Deep decode: {n} more"),
                         };

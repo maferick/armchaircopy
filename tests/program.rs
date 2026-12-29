@@ -11,7 +11,7 @@ use armchaircopy::config::{Config, Telling, Texts};
 use armchaircopy::engine::{Engine, Fetch, Options, begin_copy, is_copy_name, settings_of};
 use armchaircopy::log::Entry;
 use armchaircopy::message::Message;
-use armchaircopy::decoder::{Decode, Late, LookAgain, RATE, Rest, Way};
+use armchaircopy::decoder::{Decode, Late, LookAgain, RATE, Rest};
 use armchaircopy::mode::Mode;
 use armchaircopy::sound::{Outlet, Said, Source, wav};
 use armchaircopy::time::{Ms, now};
@@ -219,7 +219,7 @@ fn late_messages_stay_here() {
 struct Another;
 
 impl LookAgain for Another {
-    fn look(&mut self, rest: Rest, _: Way, stop: &(dyn Fn() -> bool + Sync), say: &mut dyn FnMut(Vec<Late>)) -> bool {
+    fn look(&mut self, rest: Rest, stop: &(dyn Fn() -> bool + Sync), say: &mut dyn FnMut(Vec<Late>)) -> bool {
         assert_eq!(rest.sound.len(), Mode::Ft8.samples());
         let late = |text: &str| Late { decode: Decode { text: text.into(), dt: 0.1, hz: 700.0, snr: -23.0 }, sure: 20.0 };
         // What is in the list already does not come twice.
@@ -280,6 +280,22 @@ fn late_messages_come_one_by_one() {
     assert_eq!((second.at, second.new, second.whole), (first, 2, false));
     assert_eq!(heard(first, true).len(), 2, "what was found stays");
     assert_eq!(heard(first, false), heard(first + 15_000, false));
+    drop(next);
+    r.end();
+}
+
+/// On a slow PC the second look ends by itself, and what it found stays.
+#[test]
+fn the_second_look_ends_after_a_while() {
+    let r = Run::new("ends", |c| c.deeper = true);
+    *r.engine.looks_again.lock().unwrap() = Some(Box::new(Another));
+    let first = Mode::Ft8.period_of(now()) - 60_000;
+    let (next, wait) = channel();
+    r.engine.listen_live(Box::new(OneByOne(first, wait)));
+    r.until("the end", || r.engine.lock().second.is_some());
+    let second = r.engine.lock().second.clone().unwrap();
+    assert!(second.out_of_time && !second.whole && second.new == 2, "{second:?}");
+    assert!((Duration::from_secs(8)..Duration::from_secs(10)).contains(&second.took), "{second:?}");
     drop(next);
     r.end();
 }

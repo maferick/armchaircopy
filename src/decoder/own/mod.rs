@@ -27,7 +27,7 @@ use super::{Ask, Decode, Decoder, Depth, STARTS_AT};
 use crate::mode::Mode;
 use crate::packing::calls_in;
 use find::Finder;
-pub use later::{Choice, Deeper, Late, Rest, Way};
+pub use later::{Deeper, Late, Rest};
 use listen::{Bessel, Heard, Noise};
 use memory::{Earlier, Memory};
 use repair::{Repair, Sure, Word, search, suppose_first_call};
