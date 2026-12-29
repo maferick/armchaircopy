@@ -16,6 +16,7 @@ use crate::decoder::Depth;
 use crate::mode::Mode;
 use crate::places::{self, Place, Region, band_of};
 use crate::radio::RadioSettings;
+use crate::sound::bell::Bell;
 use crate::sound::device::Side;
 use crate::packing72::is_power;
 use crate::sound::shackpatch::{LineId, Saved, new_id};
@@ -316,6 +317,8 @@ pub struct Config {
     /// At the start, the radio goes to the last frequency. Otherwise the program follows the radio.
     pub radio_goes_back: bool,
 
+    /// The sound when somebody calls.
+    pub bell: Bell,
     pub ask_time_server: bool,
     pub look: Look,
     /// How large everything on the screen is. 1 is normal.
@@ -386,7 +389,7 @@ pub const HIGHEST_SEND_HZ: f32 = 2900.0;
 pub const LOWEST_BEACON_HZ: f32 = 1405.0;
 pub const HIGHEST_BEACON_HZ: f32 = 1589.0;
 /// These belong to this PC and not to one set of settings.
-const COMMON: [&str; 7] = ["id", "station", "line", "look", "size", "language", "others"];
+const COMMON: [&str; 8] = ["id", "station", "line", "look", "size", "language", "bell", "others"];
 
 impl Default for Config {
     fn default() -> Self {
@@ -450,6 +453,7 @@ impl Default for Config {
             off_hz: 0.0,
             radio: RadioSettings::default(),
             radio_goes_back: false,
+            bell: Bell::default(),
             ask_time_server: true,
             look: Look::Windows,
             size: 1.0,
@@ -554,6 +558,16 @@ impl Config {
             Some(b) => self.band = b.into(),
             None => self.dial = places::on_band(&self.places, self.mode, self.region, &self.band, now()).unwrap_or(14_074_000),
         }
+    }
+
+    /// The playback devices that carry sound to a radio, in these settings and in the sets that are not in use. One that
+    /// was chosen before counts too: its cable may still be there.
+    pub fn radios(&self) -> Vec<String> {
+        let others = self.others.iter().filter_map(|o| o.settings.get("play_device")?.as_str());
+        let mut all: Vec<String> = others.chain([self.play_device.as_str()]).filter(|d| !d.is_empty()).map(String::from).collect();
+        all.sort();
+        all.dedup();
+        all
     }
 
     /// The locator of this moment.

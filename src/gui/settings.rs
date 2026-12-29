@@ -20,6 +20,7 @@ use armchaircopy::places::{self, Place, Region, bands, read_frequency};
 use armchaircopy::radio::fetched::{self, Hamlib};
 use armchaircopy::radio::hamlib::{self, Model};
 use armchaircopy::radio::{BEFORE_MS, Handshake, KeyBy, PRETEND, PROGRAMS, RadioMode, SoundFrom, Split};
+use armchaircopy::sound::bell::{Around, Silent};
 use armchaircopy::sound::device::{Side, names};
 use armchaircopy::sound::play;
 use armchaircopy::sound::shackpatch::{LineId, View as StationView};
@@ -81,11 +82,12 @@ const fn g(page: Page, title: &'static str, words: &'static str, show: Show) -> 
     Group { page, title, words, show }
 }
 
-const GROUPS: [Group; 53] = [
+const GROUPS: [Group; 54] = [
     g(Page::Station, "Your station", "my call sign grid locator iaru region", Window::your_station),
     g(Page::Station, "Somebody else at the radio", "operator op call guest", operator),
     g(Page::Station, "Several sets of settings", "configurations switch clone copy rename delete reset portable contest", sets),
     g(Page::Sound, "Sound of the radio", "audio input soundcard device left right shackpatch microphone line", Window::sound),
+    g(Page::Sound, "A sound when somebody calls you", "alert alarm bell beep ring notify notification audible warning speaker loudspeaker headphones audio output device", bell),
     g(Page::Sound, "Start", "monitor off at startup", start),
     g(Page::Sound, "How hard to look for messages", "decode depth fast normal deep decoder", depth),
     g(Page::Sound, "Deep decode (experimental)", "second later pass weak late messages clock phase repeats experiment", deeper),
@@ -145,6 +147,9 @@ pub struct Draft {
     pub recording: String,
     pub devices: Vec<String>,
     pub outputs: Vec<String>,
+    /// The playback device that Windows uses, and those of the radios of the other copies of the program.
+    usual_output: Option<String>,
+    radios: Vec<String>,
     /// The networks of this PC, with the address there.
     pub networks: Vec<(String, String)>,
     /// The place in the list whose dates are being typed, and those.
@@ -268,9 +273,12 @@ impl Window {
             if pretend.is_some() {
                 d.pretend = pretend;
                 d.networks = vec![("Ethernet".into(), "10.0.0.5".into()), ("Wi-Fi".into(), "10.0.1.5".into())];
+                d.outputs = vec!["Speakers (Realtek Audio)".into(), "USB Audio CODEC".into()];
+                d.usual_output = d.outputs.first().cloned();
                 (d.hamlib, d.models) = (std::mem::take(&mut self.draft.hamlib), std::mem::take(&mut self.draft.models));
             } else {
                 (d.devices, d.outputs, d.ports) = (names(), play::names(), hamlib::ports());
+                (d.usual_output, d.radios) = (play::usual(), self.engine.radios());
                 d.networks = networks().into_iter().filter(|(_, ip)| !ip.is_loopback()).map(|(n, ip)| (n, ip.to_string())).collect();
                 d.hamlibs = self.engine.hamlibs.load(Relaxed);
                 let (to, from) = channel();
@@ -917,6 +925,43 @@ fn sets(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
 
 fn start(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     tick(ui, &mut c.listen_at_start, "Listen as soon as the program starts");
+}
+
+fn bell(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    let warn = pal(ui.ctx()).warn_text;
+    tick(ui, &mut c.bell.on, "Play a short sound when somebody calls you");
+    let radios = c.radios().into_iter().chain(w.draft.radios.iter().cloned()).collect();
+    let around = Around { outputs: w.draft.outputs.clone(), usual: w.draft.usual_output.clone(), radios, ear: c.device.clone() };
+    ui.add_enabled_ui(c.bell.on, |ui| {
+        let now = c.bell.device.clone();
+        let all = around.outputs.iter().filter(|o| **o == now || !around.is_radio(o)).map(|o| (o.clone(), o.clone()));
+        named(ui, "Play it on", |ui| pick(ui, "bell", &mut c.bell.device, "", [(String::new(), "The program chooses".to_string())].into_iter().chain(all)));
+        match around.device_for(&c.bell) {
+            Ok(d) => {
+                if c.bell.device.is_empty() {
+                    muted(ui, format!("Now that is \"{d}\"."));
+                }
+                ui.horizontal(|ui| {
+                    if ui.button(tr("Play it once")).clicked() {
+                        w.work(|e, _| e.ring());
+                    }
+                    small(ui, "Do not do this if that device goes to a radio.", pal(ui.ctx()).muted);
+                });
+            }
+            Err(why) => small(
+                ui,
+                match why {
+                    Silent::Radio(d) => format!("It stays silent: \"{d}\" carries your sound to the radio, so this would go on the air. Choose another one."),
+                    Silent::OnlyRadio => "It stays silent: every device here is that of the radio, or looks like it, and then this would go on the air. Do you have speakers or headphones? Choose them here.".into(),
+                    Silent::Gone(d) => format!("It stays silent: \"{d}\" is not there now."),
+                    Silent::NoDevice => "It stays silent: this PC has no device to play sound on.".into(),
+                },
+                warn,
+            ),
+        }
+        tick(ui, &mut c.bell.known, "Also for a station that is in your log already on this band");
+    });
+    muted(ui, "It never goes to the device that you chose for sending. Is your radio on this PC in another way, such as through ShackPatch? Then look whether this is not its device.");
 }
 
 fn depth(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {

@@ -1,6 +1,7 @@
 //! Where the sound comes from. All sources look the same to the rest of the program: pieces of mono sound
 //! that say when they were made.
 
+pub mod bell;
 pub mod device;
 pub mod play;
 pub mod shackpatch;

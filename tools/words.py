@@ -16,7 +16,7 @@ IDS = re.compile(r'(?:from_id_salt|push_id|typed|pick|unique|Grid::new|Panel::\w
 NO_SCREEN = {"pictures.rs", "measure.rs", "painter.rs", "files.rs", "guide.rs", "theme.rs", "words.rs"}
 # Names, keys, and hints that are the same in every language.
 NOT_SHOWN = re.compile(
-    r"Armchair Copy|Armchair Copy - \{\}|armchaircopy|AA00aa|Ethernet|Wi-Fi|typed|reset|set|region|device|play|send pc|key port|box|Hz|S, Alt\+N|"
+    r"Speakers \(Realtek Audio\)|USB Audio CODEC|Armchair Copy|Armchair Copy - \{\}|armchaircopy|AA00aa|Ethernet|Wi-Fi|typed|reset|set|region|device|play|send pc|key port|box|Hz|S, Alt\+N|"
     r"(?:Page Up, Page Down)|(?:(?:Alt|Ctrl|Shift)\+)+\S+(?:, F12)?|\.log|\.qrg\.json|70cm|23cm|\{\} (?:km|mi)|waterfall|it was made above|cannot open the window: \{\}| ppm| ms|\{\} \{\} for other modes were left out\.|\{\} in your log"
 )
 

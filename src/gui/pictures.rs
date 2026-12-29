@@ -19,6 +19,7 @@ use armchaircopy::sending::Output;
 use armchaircopy::radio::fetched::Hamlib;
 use armchaircopy::radio::hamlib::Model;
 use armchaircopy::radio::{KeyBy, RadioSettings, Split};
+use armchaircopy::sound::bell::Bell;
 use armchaircopy::sound::shackpatch::{LineId, Net, Pc, PcLine, Setup, Station, ToShackPatch, View as StationView};
 use armchaircopy::mode::{Mode, Wide};
 use armchaircopy::time::{Ms, parse};
@@ -304,6 +305,8 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     }
     s.window.draft.find = "watchdog".into();
     s.picture("settings-search")?;
+    s.window.draft.find = "bell".into();
+    s.picture("settings-bell")?;
     s.window.draft.find.clear();
     s.window.page = Page::Sound;
     (s.window.draft.loaded, s.window.draft.pretend) = (
@@ -322,6 +325,11 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     // And without Hamlib.
     s.window.draft.hamlib = Some(Hamlib::Missing);
     s.picture("settings-hamlib")?;
+    // The user wants the sound of a caller on the interface of the radio.
+    let c = s.window.engine.config();
+    s.set(Config { bell: Bell { device: "USB Audio CODEC".into(), ..Bell::default() }, ..c });
+    s.window.draft.find = "bell".into();
+    s.picture("settings-bell-silent")?;
 
     // The first start: nothing is filled in yet.
     let mut s = Studio::new(folder, language);
@@ -513,9 +521,11 @@ mod tests {
             "settings-look",
             "settings-keys",
             "settings-search",
+            "settings-bell",
             "settings-join",
             "settings-radio",
             "settings-hamlib",
+            "settings-bell-silent",
             "first-start",
             "clock-warning",
             "contact-sending-off",

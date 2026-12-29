@@ -76,6 +76,12 @@ pub fn names() -> Vec<String> {
     outputs().map(|all| all.into_iter().map(|(n, _)| n).collect()).unwrap_or_default()
 }
 
+/// The one that Windows uses for everything, with the name that it has in [`names`].
+pub fn usual() -> Option<String> {
+    let id = cpal::default_host().default_output_device()?.id().ok()?;
+    outputs().ok()?.into_iter().find(|(_, d)| d.id().is_ok_and(|i| i == id)).map(|(n, _)| n)
+}
+
 impl Playback {
     pub fn new(name: &str, side: Side) -> Playback {
         let trouble = Mutex::new(Some(format!("\"{name}\" is not open yet")));

@@ -26,6 +26,7 @@ use crate::radio::fetched::{self, Hamlib};
 use crate::radio::{Keyed, Radio, RadioSettings};
 use crate::recorder::Recorder;
 use crate::sending::{Files, Output, Pretend};
+use crate::sound::bell::{Around, Nothing, Speaker, ThisPc, chime};
 use crate::sound::device::Recording;
 use crate::sound::play::Playback;
 use crate::sound::shackpatch::{self, Listening, Net, Saved, Setup, ToShackPatch};
@@ -169,6 +170,8 @@ pub struct Engine {
     before: Mutex<Option<(Mode, u64)>>,
     spot_server: Option<String>,
     wspr_server: Option<String>,
+    /// What makes the sound when somebody calls. In a test run there is none.
+    pub speaker: Mutex<Box<dyn Speaker>>,
     /// Another program asked something, so the window can draw attention. And to close it.
     pub attention: AtomicBool,
     pub front: AtomicBool,
@@ -224,7 +227,7 @@ pub fn begin_copy(folder: &Path, copy: &str) -> Result<()> {
     }
     let (c, _) = Config::load(&settings_of(folder, ""));
     let telling = Telling { name: format!("Armchair Copy {copy}"), ..Telling::default() };
-    Config { call: c.call, locator: c.locator, operator: c.operator, region: c.region, look: c.look, size: c.size, language: c.language, marks: c.marks, telling, ..Config::default() }.save(&to)
+    Config { call: c.call, locator: c.locator, operator: c.operator, region: c.region, look: c.look, size: c.size, language: c.language, bell: c.bell, marks: c.marks, telling, ..Config::default() }.save(&to)
 }
 
 impl Engine {
@@ -278,6 +281,7 @@ impl Engine {
             before: Mutex::default(),
             spot_server: o.spot_server.or_else(|| (!o.test).then(|| SERVER.into())),
             wspr_server: o.wspr_server.or_else(|| (!o.test).then(|| wsprnet::SERVER.into())),
+            speaker: Mutex::new(if o.test { Box::new(Nothing) } else { Box::new(ThisPc) }),
             attention: AtomicBool::new(false),
             front: AtomicBool::new(false),
             close: AtomicBool::new(false),
@@ -1125,6 +1129,11 @@ impl Engine {
                 }
             }
             Event::Erased => say(Out::Clear),
+            Event::Calls(_) => {
+                if c.bell.on {
+                    self.ring();
+                }
+            }
         }
         Ok(())
     }
@@ -1153,6 +1162,39 @@ impl Engine {
             s.say(now(), text);
             drop(s);
             me.changed();
+        });
+    }
+
+    /// The playback devices that carry sound to a radio, also in the settings of the other copies of the program.
+    pub fn radios(&self) -> Vec<String> {
+        let mut all = self.config().radios();
+        for copy in self.other_copies().iter().map(String::as_str).chain([""]) {
+            let file = settings_of(&self.folder(), copy);
+            let read = || serde_json::from_slice::<Config>(&std::fs::read(&file).ok()?).ok();
+            if file != self.path && let Some(c) = read() {
+                all.extend(c.radios());
+            }
+        }
+        all
+    }
+
+    /// What there is to hear the sound of a caller with.
+    pub fn around(&self, (outputs, usual): (Vec<String>, Option<String>)) -> Around {
+        Around { outputs, usual, radios: self.radios(), ear: self.config().device }
+    }
+
+    /// The sound when somebody calls, on a device that is not of the radio. Without one, nothing happens.
+    pub fn ring(self: &Arc<Self>) {
+        let me = self.clone();
+        std::thread::spawn(move || {
+            // The one before is still heard.
+            let Ok(mut speaker) = me.speaker.try_lock() else { return };
+            let around = me.around(speaker.outputs());
+            let Ok(device) = around.device_for(&me.config().bell) else { return };
+            if let Err(e) = speaker.play(device, chime()) {
+                me.lock().say(now(), format!("The sound for a caller was not heard: {e:#}."));
+                me.changed();
+            }
         });
     }
 

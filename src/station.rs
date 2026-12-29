@@ -13,7 +13,7 @@ use crate::decoder::tones_of;
 use crate::contest::{self, Activity, Score};
 use crate::fox::{self, APART_HZ, Fox, Plan};
 use crate::log::{Entry, Log};
-use crate::message::{Message, Says, base, is_grid, is_whole_call, report, text_is_for};
+use crate::message::{Message, Says, base, is_grid, is_whole_call, report, same_station, text_is_for};
 use crate::mode::Mode;
 use crate::sending::{Output, Switch, What, send};
 use crate::time::Ms;
@@ -26,6 +26,8 @@ const KEEP_MS: Ms = 2 * 3_600_000;
 const WAIT_MS: Ms = 1000;
 /// A tone for tuning stops by itself after this. The guard of the radio would not allow much more.
 pub const TUNE_S: f64 = 12.0;
+/// Whoever calls again within this time was announced already.
+const CALLS_AGAIN_MS: Ms = 10 * 60_000;
 /// From the click to the tone.
 const SOON_MS: Ms = 300;
 
@@ -66,6 +68,8 @@ pub enum Event {
     /// A station that says it is the real expedition, with the code for this moment.
     Proof { at: Ms, call: String, code: String },
     Logged(Box<Entry>),
+    /// Somebody calls this station, for the first time in a while.
+    Calls(String),
     Erased,
 }
 
@@ -112,6 +116,8 @@ pub struct Station {
     open: Option<Ms>,
     /// Nothing starts late in this period, because what it answers came late itself.
     hold: Option<Ms>,
+    /// When each station last said something to this one.
+    said_here: HashMap<String, Ms>,
     /// The last second look, if there are any.
     pub second: Option<Second>,
     pub on_air: Option<OnAir>,
@@ -158,6 +164,7 @@ impl Station {
             looked: None,
             open: None,
             hold: None,
+            said_here: HashMap::new(),
             second: None,
             on_air: None,
             last_sent: None,
@@ -336,6 +343,7 @@ impl Station {
         heard.iter_mut().for_each(|h| self.look_up(h));
         if !self.recording {
             (self.decoded, self.open) = (Some(at), Some(at));
+            self.who_calls(&heard, at);
             // By the moon a signal takes 2.7 seconds. Then it says nothing about the clock.
             if !matches!(self.set.mode, Mode::Jt65(_) | Mode::Jt4(_)) {
                 self.clock.heard(at, heard.iter().map(|h| (&h.message, h.dt)));
@@ -366,6 +374,26 @@ impl Station {
         self.period(at).heard = heard;
         while self.periods.front().is_some_and(|p| p.at < at - KEEP_MS) {
             self.periods.pop_front();
+        }
+    }
+
+    /// Tells it when somebody calls this station. Not when that is the station of the contact of now, when they only say
+    /// goodbye, or when they called a moment ago. An expedition is called all the time.
+    fn who_calls(&mut self, heard: &[Heard], at: Ms) {
+        let mut first = None;
+        for h in heard.iter().filter(|h| h.message.is_for(&self.set.call)) {
+            let Some(from) = h.message.from().filter(|f| !same_station(f, &self.set.call)) else { continue };
+            let before = self.said_here.insert(base(from).into(), at);
+            let over = matches!(h.message, Message::To { says: Says::Bye | Says::RogerBye | Says::Roger, .. });
+            let busy = self.sequence.with().is_some_and(|w| same_station(&w.call, from));
+            let known = !self.set.bell.known && self.log.has(from, &self.set.band);
+            if !over && !busy && !known && before.is_none_or(|b| at - b > CALLS_AGAIN_MS) {
+                first.get_or_insert(from.to_string());
+            }
+        }
+        self.said_here.retain(|_, t| at - *t <= CALLS_AGAIN_MS);
+        if let Some(call) = first.filter(|_| !self.is_fox()) {
+            self.events.push(Event::Calls(call));
         }
     }
 
@@ -405,6 +433,7 @@ impl Station {
             return 0;
         }
         if !self.recording && self.open == Some(at) {
+            self.who_calls(&heard, at);
             let period = self.set.mode.period_of(now);
             let too_late = now > period + self.set.mode.starts_ms();
             if too_late {
@@ -997,6 +1026,36 @@ mod tests {
         s.call_cq(T + 60_000);
         (0..240).for_each(|i| s.tick(T + 60_000 + i * 250));
         assert!(!s.switch.is_on() && ear.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_caller_is_announced_once() {
+        let (mut s, _) = station("PA0BWL");
+        let known = |call: &str| Entry { call: call.into(), band: s.set.band.clone(), began: T, ended: T, ..Entry::default() };
+        s.log = Log::in_memory(vec![known("G4ABC")]);
+        let calls = |s: &mut Station, n: i64, texts: &[&str]| {
+            let at = T + n * PERIOD_MS;
+            s.heard(at, texts.iter().map(|t| heard(t)).collect(), at + 14_000);
+            std::mem::take(&mut s.events).into_iter().filter_map(|e| if let Event::Calls(c) = e { Some(c) } else { None }).collect::<Vec<_>>()
+        };
+        assert_eq!(calls(&mut s, 0, &["CQ K1ABC FN42", "K1ABC W9XYZ EN37"]), [""; 0]);
+        // One sound for two callers, and none for one that is in the log.
+        assert_eq!(calls(&mut s, 1, &["PA0BWL G4ABC IO91", "PA0BWL K1ABC FN42", "PA0BWL W9XYZ EN37"]), ["K1ABC"]);
+        assert_eq!(calls(&mut s, 3, &["PA0BWL K1ABC FN42", "PA0BWL GM4ABC 73"]), [""; 0]);
+        // After a long silence it is news again.
+        assert_eq!(calls(&mut s, 60, &["PA0BWL K1ABC FN42"]), ["K1ABC"]);
+        // This station called them, so an answer is no surprise.
+        s.answer(T + 60 * PERIOD_MS, &heard("CQ KA1ABC FN42"), T + 61 * PERIOD_MS - 500);
+        assert_eq!(calls(&mut s, 62, &["PA0BWL KA1ABC -11"]), [""; 0]);
+        s.stop(T + 63 * PERIOD_MS);
+        // But whoever answers a CQ is one.
+        s.call_cq(T + 63 * PERIOD_MS);
+        assert_eq!(calls(&mut s, 64, &["PA0BWL PA3XYZ AA11"]).len() + calls(&mut s, 65, &["PA0BWL PA3XYZ AA11"]).len(), 1);
+        s.stop(T);
+        s.set.bell.known = true;
+        assert_eq!(calls(&mut s, 200, &["PA0BWL G4ABC IO91"]), ["G4ABC"]);
+        s.recording = true;
+        assert_eq!(calls(&mut s, 400, &["PA0BWL K1ABC FN42"]), [""; 0]);
     }
 
     /// Two stations that hear each other's messages, except those that are lost.

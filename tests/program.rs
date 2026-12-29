@@ -5,7 +5,7 @@ mod made;
 
 use std::net::{SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
@@ -17,6 +17,7 @@ use armchaircopy::message::Message;
 use armchaircopy::decoder::{Decode, Late, LookAgain, Rest};
 use armchaircopy::mode::Mode;
 use armchaircopy::radio::fetched::{Hamlib, URL};
+use armchaircopy::sound::bell::Speaker;
 use armchaircopy::sound::{Outlet, Said, Source, wav};
 use armchaircopy::time::{Ms, now};
 
@@ -154,6 +155,70 @@ fn only_what_is_live_and_wanted_goes_on_the_map() {
     r.engine.choose_frequency(7_074_000);
     r.live(first + 15_000);
     assert!(all_from(&r.map, 2500).is_empty());
+    r.end();
+}
+
+/// Writes down what it would play, and makes no sound.
+struct Silent {
+    outputs: Vec<String>,
+    played: Arc<Mutex<Vec<(String, usize)>>>,
+}
+
+impl Speaker for Silent {
+    fn outputs(&mut self) -> (Vec<String>, Option<String>) {
+        (self.outputs.clone(), self.outputs.first().cloned())
+    }
+
+    fn play(&mut self, device: &str, sound: Vec<f32>) -> anyhow::Result<()> {
+        self.played.lock().unwrap().push((device.into(), sound.len()));
+        Ok(())
+    }
+}
+
+#[test]
+fn a_caller_is_heard_but_never_on_the_radio() {
+    let (radio, own) = ("Speakers (Rig 7000)", "Speakers (Realtek(R) Audio)");
+    // How often the sound is there, and where, when these stations call one after the other.
+    let ring = |name: &str, outputs: &[&str], change: &dyn Fn(&mut Config), after: &dyn Fn(&Run)| {
+        let r = Run::new(name, change);
+        let played = Arc::new(Mutex::new(vec![]));
+        *r.engine.speaker.lock().unwrap() = Box::new(Silent { outputs: outputs.iter().map(|o| o.to_string()).collect(), played: played.clone() });
+        after(&r);
+        let at = Mode::Ft8.period_of(now()) - 60_000;
+        for (i, text) in ["CQ K1ABC FN42", "PA0BWL K1ABC FN42", "PA0BWL K1ABC FN42", "PA0BWL W9XYZ EN37"].into_iter().enumerate() {
+            let heard = armchaircopy::contact::Heard::new(Decode { text: text.into(), dt: 0.0, hz: 1000.0, snr: -5.0 });
+            r.engine.lock().heard(at + i as Ms * 15_000, vec![heard], now());
+            r.until("the events", || r.engine.lock().events.is_empty());
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        r.end();
+        let all: Vec<(String, usize)> = played.lock().unwrap().drain(..).collect();
+        assert!(all.iter().all(|(_, n)| *n > 10_000));
+        all.into_iter().map(|(d, _)| d).collect::<Vec<_>>()
+    };
+    let nothing = |_: &Run| ();
+    // Two stations call, one of them twice.
+    assert_eq!(ring("bell", &[radio, own], &|c| c.play_device = radio.into(), &nothing), [own, own]);
+    assert_eq!(ring("bell-off", &[radio, own], &|c| c.bell.on = false, &nothing), [""; 0]);
+    assert_eq!(ring("bell-radio", &[radio], &|c| c.play_device = radio.into(), &nothing), [""; 0]);
+    // The user chose the speakers, and later made them the way to the radio.
+    let chosen = |c: &mut Config| c.bell.device = own.into();
+    assert_eq!(ring("bell-chosen", &[radio, own], &chosen, &nothing), [own, own]);
+    assert_eq!(ring("bell-later", &[radio, own], &chosen, &|r| r.engine.change(|c| c.play_device = own.into())), [""; 0]);
+    // The radio belongs to the second copy of the program, or to a set of settings that is not in use.
+    let second = |r: &Run| Config { play_device: own.into(), ..Config::default() }.save(&settings_of(&r.folder, "Hall")).unwrap();
+    assert_eq!(ring("bell-copy", &[own], &chosen, &second), [""; 0]);
+    let set = |r: &Run| {
+        r.engine.change(|c| {
+            c.play_device = own.into();
+            c.copy_as("Portable");
+            c.play_device.clear();
+        })
+    };
+    assert_eq!(ring("bell-set", &[own], &chosen, &set), [""; 0]);
+    // A test run has nothing to play it on.
+    let r = Run::new("bell-test", |_| ());
+    assert_eq!(r.engine.speaker.lock().unwrap().outputs(), (vec![], None));
     r.end();
 }
 

@@ -1,3 +1,32 @@
+# The sound when somebody calls
+A sound when somebody calls you
+Een geluid als iemand je roept
+Play a short sound when somebody calls you
+Speel een kort geluid af als iemand je roept
+Play it on
+Speel het af op
+The program chooses
+Het programma kiest
+Now that is "{}".
+Nu is dat "{}".
+Play it once
+Speel het een keer af
+Do not do this if that device goes to a radio.
+Doe dit niet als dat apparaat naar een radio gaat.
+It stays silent: "{}" carries your sound to the radio, so this would go on the air. Choose another one.
+Het blijft stil: "{}" brengt je geluid naar de radio, dus dit zou de lucht in gaan. Kies een ander.
+It stays silent: every device here is that of the radio, or looks like it, and then this would go on the air. Do you have speakers or headphones? Choose them here.
+Het blijft stil: elk apparaat hier is dat van de radio, of lijkt erop, en dan zou dit de lucht in gaan. Heb je luidsprekers of een koptelefoon? Kies die hier.
+It stays silent: "{}" is not there now.
+Het blijft stil: "{}" is er nu niet.
+It stays silent: this PC has no device to play sound on.
+Het blijft stil: deze pc heeft geen apparaat om geluid op af te spelen.
+Also for a station that is in your log already on this band
+Ook voor een station dat op deze band al in je log staat
+It never goes to the device that you chose for sending. Is your radio on this PC in another way, such as through ShackPatch? Then look whether this is not its device.
+Het gaat nooit naar het apparaat dat je voor zenden koos. Zit je radio op een andere manier aan deze pc, zoals via ShackPatch? Kijk dan of dit niet het apparaat daarvan is.
+The sound for a caller was not heard: {}.
+Het geluid voor een roepend station was niet te horen: {}.
 # The main screen
 Back
 Terug
