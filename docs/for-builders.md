@@ -1,6 +1,8 @@
 # For who builds it
 
-**The tests with radios need Hamlib, unzipped in this folder.** Without it they fail, unless `ARMCHAIR_NO_HAMLIB=1` is set to leave them out.
+**The tests with radios need Hamlib, unzipped in this folder.** The program itself gets it with a button (`src/radio/fetched.rs`): one fixed
+version, with the sums of the zip file and of what is in it. To try another version, change those. The test of that is
+`ARMCHAIR_HAMLIB_ZIP=real cargo test --release --test program hamlib -- --ignored`. Without Hamlib they fail, unless `ARMCHAIR_NO_HAMLIB=1` is set to leave them out.
 
 `cargo build --release --locked`, `cargo test`, and `cargo test -p with-shackpatch both_ways` for
 the test with ShackPatch (two minutes). `python tools/build.py` makes the program to hand out. `--pictures <folder>`
@@ -31,9 +33,11 @@ expensive repair needs 8 right known tones: with 7 it takes a fifth longer, and 
 
 **The deep decode** (`later.rs`, `deep.rs` and `repeat.rs` there) gets what the ordinary look left of a period. It follows the phase of a signal
 through the whole message, and adds up periods of a station that repeats itself. It has a memory and threads of its own, at a low priority, so
-the ordinary messages stay the same. It begins with a light way (500 places in the band), goes on to the full way (1200) when that
-probably takes less than 5 seconds, and back when that took more than 8 or had to stop. Its messages need a score of 10, the
-others 6. `--deeper` and `--deeper=light` after the `decode` example show them.
+the ordinary messages stay the same. It tries 1200 places in the band, the likeliest first, in rounds until nothing new is found, and
+looks again where it took a station out. It stops after 8 seconds or when the next period has to be decoded (`LOOKS_FOR` in
+`src/engine.rs`). Its messages need a score of 10, the others 6. `--deeper` after the `decode` example shows them, and `--limit=0.5`
+stops it after half a second. In up to three messages of a set the score can differ from run to run, because the threads do not
+always finish in the same order.
 Another decoder can take its place: provide `LookAgain` in `src/decoder/mod.rs` and name it in `best_again`. It gets the sound, the
 ordinary messages and a question that says when to stop, and hands over messages as soon as it has them. What it handed over stays when it
 is stopped. The path of the phase is worked out with a few shapes in place of a table of 79 by 79 numbers, which is some three times as
@@ -53,8 +57,8 @@ was not measured.
 | | |
 |---|---|
 | Start of the program to its first screen | 0.04 s |
-| Decoding one busy period | 0.3 s, on eight threads |
-| The deep decode of such a period, light / full | 0.3 s / 0.6 s more, on six threads |
+| Decoding one busy period | 0.2 s, on six threads |
+| The deep decode of such a period | 0.3 to 0.5 s more, on six threads |
 | Messages on the screen | 0.5 s *before* the period ends |
 | Processor, waiting / listening and decoding | 0.2 % / 5 % of one core |
 | Making one screen, normally / while decoding | 0.6 ms / 0.9 ms, at most 8 ms |
