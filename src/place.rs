@@ -3,7 +3,7 @@
 use crate::message::is_grid;
 
 /// The middle of the first four characters, as latitude and longitude in degrees.
-fn middle(locator: &str) -> Option<(f64, f64)> {
+pub fn middle(locator: &str) -> Option<(f64, f64)> {
     let four = locator.get(..4)?.to_uppercase();
     if !is_grid(&four) {
         return None;
@@ -14,12 +14,18 @@ fn middle(locator: &str) -> Option<(f64, f64)> {
     Some((lat, lon))
 }
 
+/// Kilometres between two places, each as latitude and longitude in degrees.
+pub fn km_between((la1, lo1): (f64, f64), (la2, lo2): (f64, f64)) -> f64 {
+    let (la1, la2, d) = (la1.to_radians(), la2.to_radians(), (lo2 - lo1).to_radians());
+    let h = ((la2 - la1) / 2.0).sin().powi(2) + la1.cos() * la2.cos() * (d / 2.0).sin().powi(2);
+    2.0 * 6371.0 * h.sqrt().min(1.0).asin()
+}
+
 /// Kilometres, and degrees from north, along the shortest way.
 pub fn way(from: &str, to: &str) -> Option<(f64, f64)> {
     let ((la1, lo1), (la2, lo2)) = (middle(from)?, middle(to)?);
+    let km = km_between((la1, lo1), (la2, lo2));
     let (la1, la2, d) = (la1.to_radians(), la2.to_radians(), (lo2 - lo1).to_radians());
-    let h = ((la2 - la1) / 2.0).sin().powi(2) + la1.cos() * la2.cos() * (d / 2.0).sin().powi(2);
-    let km = 2.0 * 6371.0 * h.sqrt().min(1.0).asin();
     let angle = (d.sin() * la2.cos()).atan2(la1.cos() * la2.sin() - la1.sin() * la2.cos() * d.cos());
     Some((km, angle.to_degrees().rem_euclid(360.0)))
 }

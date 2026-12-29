@@ -5,6 +5,7 @@
 //! small function that says so. Which numbers are the same as in WSJT-X is in `docs/for-builders.md`.
 
 mod deep;
+mod exists;
 mod find;
 mod listen;
 mod later;
@@ -224,7 +225,7 @@ fn cost(m: &Message, memory: &Memory, in_contest: bool) -> f32 {
         n if n < texts::FIRST_SHORT => 2.0,
         _ => 19.0,
     };
-    call(m.to) + call(m.from) + 4.0 + if m.odd && !(m.special && in_contest) { 14.0 } else { 0.0 }
+    call(m.to) + call(m.from) + 4.0 + if m.odd && !(m.special && in_contest) { 14.0 } else { 0.0 } + exists::doubt(m, memory)
 }
 
 impl<S: Shape> Tools<S> {

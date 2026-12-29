@@ -12,6 +12,7 @@ use rustfft::num_complex::Complex32;
 use super::deep::{self, Cells, Look, Spread};
 use super::listen::{Fading, Heard, Noise};
 use super::memory::Memory;
+use super::exists::doubt_when_deep;
 use super::repair::Word;
 use super::repeat::{self, Left};
 use super::shape::{Ft8, Shape};
@@ -351,7 +352,7 @@ impl Tools<Ft8> {
                 return None;
             }
             let m = texts::read(word.0, &memory.calls)?;
-            let quality = evidence.iter().sum::<f32>() - cost(&m, memory, in_contest && !*together) - EXTRA;
+            let quality = evidence.iter().sum::<f32>() - cost(&m, memory, in_contest && !*together) - doubt_when_deep(&m, memory) - EXTRA;
             (quality >= SURE_ENOUGH).then(|| Found::new::<Ft8>(word, m, quality, exact[at]))
         };
         match *step {
@@ -369,7 +370,10 @@ impl Tools<Ft8> {
             }),
             3 => looks.iter_mut().find_map(|(at, look)| look.thorough().find_map(|w| believe(*at, look, w))),
             _ if *together => None,
-            _ => self.read(spectrum, rough, memory, in_contest, SURE_ENOUGH).ok(),
+            _ => self.read(spectrum, rough, memory, in_contest, SURE_ENOUGH).ok().and_then(|f| {
+                let quality = f.quality - doubt_when_deep(&texts::read(f.word.0, &memory.calls)?, memory);
+                (quality >= SURE_ENOUGH).then_some(Found { quality, ..f })
+            }),
         }
     }
 }

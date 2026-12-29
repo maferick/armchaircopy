@@ -38,7 +38,7 @@ expensive repair needs 8 right known tones: with 7 it takes a fifth longer, and 
 through the whole message, and adds up periods of a station that repeats itself. It has a memory and threads of its own, at a low priority, so
 the ordinary messages stay the same. It tries 1200 places in the band, the likeliest first, in rounds until nothing new is found, and
 looks again where it took a station out. It stops after 8 seconds or when the next period has to be decoded (`LOOKS_FOR` in
-`src/engine.rs`). Its messages need a score of 10, the others 6. `--deeper` after the `decode` example shows them, and `--limit=0.5`
+`src/engine.rs`). Its messages need a score of 10, the others 6. In both, `own/exists.rs` takes 14 off for a call sign or a locator that cannot be, and the deep decode 31 more for one at sea. `--deeper` after the `decode` example shows them, and `--limit=0.5`
 stops it after half a second. With the same recordings and no limit, every run gives the same, on any number of threads (`in_turn` in `later.rs`).
 Another decoder can take its place: provide `LookAgain` in `src/decoder/mod.rs` and name it in `best_again`. It gets the sound, the
 ordinary messages and a question that says when to stop, and hands over messages as soon as it has them. What it handed over stays when it
@@ -104,6 +104,7 @@ What we found nowhere else is [below the table](#only-in-the-source-of-wsjt-x). 
 | The second way of repairing, `own/repair.rs` | the method: Fossorier and Lin, IEEE Transactions on Information Theory 41(5), 1995 |
 | The deep decode | our own study of how weak an FT8 signal can be. The way to follow the phase is known as expectation propagation (Minka, 2001) |
 | The quick tanh in `own/repair.rs` | the longer formula that stands in `fast_tanh` of ft8_lib as a comment. ft8_lib itself uses a shorter one |
+| Which locator squares have land, and how far each country goes, `own/exists.rs` | worked out by `tools/land.py` from the maps of [Natural Earth](https://www.naturalearthdata.com), which are in the public domain, and from the middle of each country in cty.dat |
 | The file with the log | [ADIF](https://adif.org) |
 
 ### Only in the source of WSJT-X

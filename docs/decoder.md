@@ -17,7 +17,7 @@ An FT8 message is a row of 79 tones, each one of eight pitches. 21 of them are a
 2. **Set the time and the pitch.** Shift each place a little until the known tones are at their clearest.
 3. **Listen to the tones.** For every tone, work out how likely each of the eight pitches is.
 4. **Repair the errors.** More is sent than the message needs. With that extra, wrong tones can be put right.
-5. **Believe it or not.** Weigh how well the message fits the sound against how likely it is to be chance.
+5. **Believe it or not.** Weigh how well the message fits the sound against how likely it is to be chance. A call sign that no country gives out, or a locator at sea, makes it doubt.
 6. **Take it out and look again.** Remove the station from the sound. Often there is a weaker one underneath.
 
 ## How far under the noise
@@ -56,6 +56,9 @@ loud it is there. The program also looks again where a station was taken out. To
 - *Add up repeats.* A station that calls three times says the same thing three times. In the trial, a made-up station at -25 dB was never read
   from one sending. After three, 67% was.
 
+**Can it exist?** (in the program, since version 0.4.0) By chance a call sign mostly does not fit its locator, and for real stations it nearly always does. So the program checks that, with a small map of the land. In 316 new periods played backwards the
+deep decode gave 3 wrong messages with the check, and 4 without. In 162 real periods it cost no message that could be real. Three is still not none: many messages have no locator to check.
+
 **Speed.** With the deep way, our trial went from 4.3 to 0.52 second for a busy period, with the same 1281 messages.
 In the program it takes 0.3 to 0.5 second extra on a fast PC. The likeliest places go first, so a slow PC misses only the last few.
 
@@ -72,6 +75,7 @@ In the program it takes 0.3 to 0.5 second extra on a fast PC. The likeliest plac
 | Reading two overlapping stations together | 1281 became 1291 in the trial, about 1%, and it was slow. On a crowded band 5 in 100 messages is the most that any way could win. Left out |
 | Taking strong stations out more cleanly | Two ideas, and neither gave anything |
 | A stricter limit against wrong messages | We took one for the deep decode: it costs 0.3% of the messages. Still stricter does not help, because some wrong ones look very sure |
+| A lower limit again, now that the program checks whether a call sign and locator can exist | Nothing more in 162 real periods, 2 more in the 45 kept apart, and twice as many wrong ones in sound played backwards. Left out |
 
 **Not tried:** a small neural network in the error repair, from which we expect little, and two receivers or antennas together, which may help with fading.
 
@@ -89,7 +93,7 @@ the station was answering somebody.
 - **Speed on many threads:** the newer mode of the 3.3 beta took 0.21 second for a busy period, and ours 0.31, before the fairer eye. It read 1181 messages, and ours 1234.
   The two were not put side by side again since.
 - **During your own contact** both use what they know of it. Which one does that better was not compared.
-- **Wrong messages:** the deep decode gave 4 in 392 periods played backwards, where every message is wrong. The ordinary decode gave none. So look twice at a strange call sign with a small clock in front.
+- **Wrong messages:** the deep decode gave 3 in 708 periods played backwards, where every message is wrong. Before the check of call sign and locator it was 8. The ordinary decode gave none. So look twice at a strange call sign with a small clock in front.
 
 ## What is not proven
 

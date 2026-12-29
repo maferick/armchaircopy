@@ -108,7 +108,7 @@ fn call_of(n: u32, calls: &Calls) -> Option<String> {
     })
 }
 
-fn locator(g: u32) -> String {
+pub fn locator(g: u32) -> String {
     let c = |first: u8, v: u32| (first + v as u8) as char;
     [c(b'A', g / 1800), c(b'A', g / 100 % 18), c(b'0', g / 10 % 10), c(b'0', g % 10)].iter().collect()
 }

@@ -35,7 +35,7 @@ pub struct Memory {
     period: Option<i64>,
     /// Call signs heard lately, and in which period.
     known: BTreeMap<u32, i64>,
-    locators: BTreeMap<u32, u32>,
+    pub(super) locators: BTreeMap<u32, u32>,
     earlier: Vec<Earlier>,
 }
 
@@ -95,6 +95,11 @@ impl Guesses {
 impl Memory {
     pub fn is_known(&self, call: u32) -> bool {
         self.known.contains_key(&call)
+    }
+
+    /// Whether this station said before that it is here.
+    pub fn is_known_at(&self, call: u32, locator: &str) -> bool {
+        self.locators.get(&call).is_some_and(|l| super::texts::locator(*l) == locator)
     }
 
     pub fn known(&self) -> impl Iterator<Item = u32> + '_ {

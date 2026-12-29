@@ -20,6 +20,8 @@ pub struct Country {
     pub continent: String,
     pub cq_zone: u8,
     pub itu_zone: u8,
+    /// Latitude and longitude in degrees, somewhere in the middle.
+    pub middle: (f64, f64),
     /// Counts only for some awards, such as those of the German DARC. For others it is part of this one.
     pub part_of: Option<String>,
 }
@@ -46,13 +48,15 @@ impl Countries {
         for record in text.split(';') {
             let Some((head, aliases)) = record.rsplit_once(':') else { continue };
             let f: Vec<&str> = head.split(':').map(str::trim).collect();
-            let [name, cq, itu, continent, _, _, _, prefix] = f[..] else { continue };
+            let [name, cq, itu, continent, lat, lon, _, prefix] = f[..] else { continue };
             let country = Country {
                 name: name.into(),
                 prefix: prefix.trim_start_matches('*').into(),
                 continent: continent.into(),
                 cq_zone: cq.parse().unwrap_or(0),
                 itu_zone: itu.parse().unwrap_or(0),
+                // This list counts to the west.
+                middle: (lat.parse().unwrap_or(0.0), -lon.parse().unwrap_or(0.0)),
                 part_of: None,
             };
             c.count += 1;

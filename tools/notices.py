@@ -259,6 +259,8 @@ What else was learned there is in `docs/for-builders.md`, with the usual frequen
 ## The list of countries
 
 - **cty.dat** by Jim Reisert, AD1C: MIT, https://www.country-files.com. See `assets/country`.
+- **Natural Earth**, version 5.1.2: public domain, https://www.naturalearthdata.com. From its maps we worked out which
+  locator squares have land, and how far each country goes. See `tools/land.py`.
 
 ## A crate with a condition of its own
 
