@@ -54,6 +54,23 @@ fn a_number_and_its_call_sign_in_one_period() {
     assert_eq!(found.iter().map(|d| d.text.as_str()).collect::<Vec<_>>(), ["K1ABC RR73; W9XYZ <KH1/KH7Z> -08", "CQ KH1/KH7Z"]);
 }
 
+/// Not shown when neither call sign is known, and shown as soon as one is.
+#[test]
+fn a_message_without_any_call_sign_is_not_shown() {
+    for mode in Mode::QUICK {
+        let mut sound = vec![0f32; mode.samples()];
+        let one = sound_of(mode, "<PA3XYZ> <G4ABC/P> R 590003 IO91NP", 900.0, RATE).unwrap();
+        let start = (mode.starts_ms() * RATE as i64 / 1000) as usize;
+        sound[start..].iter_mut().zip(one).for_each(|(s, v)| *s += v * 0.05);
+        let read = |me: &str| {
+            let found = Own::patient().decode(&sound, &Ask { mode, me: me.into(), special: true, ..Ask::default() });
+            found.into_iter().map(|d| d.text).collect::<Vec<_>>()
+        };
+        assert!(read("").is_empty());
+        assert_eq!(read("PA3XYZ"), ["<PA3XYZ> <...> R 590003 IO91NP"]);
+    }
+}
+
 /// In a contest its messages may be weaker, and noise still gives none.
 #[test]
 fn weak_ones_in_a_contest() {

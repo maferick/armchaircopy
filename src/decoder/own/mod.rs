@@ -411,7 +411,9 @@ impl<S: Shape> One<S> {
             self.memory = memory;
         }
         let decode = |f: Found| Decode { text: f.text, dt: f.place.start as f32 / S::CUT_RATE - STARTS_AT, hz: f.place.hz, snr: f.snr };
-        let mut out: Vec<Decode> = found.into_iter().map(decode).collect();
+        // A message without any call sign helps nobody, and is more often wrong. Its sound was taken out all the same.
+        let helps = |f: &Found| !f.text.starts_with("<...> <...>");
+        let mut out: Vec<Decode> = found.into_iter().filter(helps).map(decode).collect();
         out.sort_by(|a, b| a.hz.total_cmp(&b.hz));
         out
     }
