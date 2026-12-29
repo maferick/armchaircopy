@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 use super::repair::{Word, bit, with_check, word_of};
 use super::shape::Shape;
 use super::signal::Place;
-use super::texts::{BYE, CQ, FIRST_CALL, FIRST_SHORT, LOCATORS, NOTHING, REPORT, RR73, RR73_AS_LOCATOR, RRR, get, normal, number_of, plausible};
+use super::texts::{BYE, CQ, FIRST_CALL, FIRST_SHORT, LOCATORS, NOTHING, REPORT, RR73, RR73_AS_LOCATOR, RRR, get, normal, number_of, plausible, read};
 use super::Found;
+use crate::decoder::Ask;
 use crate::packing::{Calls, calls_in};
 
 /// Where a station was is remembered for this many periods.
@@ -133,6 +134,23 @@ impl Memory {
             self.known.insert(n, self.now());
             self.calls.learn(call);
         }
+    }
+
+    /// A call sign that travels as a number may have come whole in another message.
+    pub fn name(&self, found: &mut [Found]) {
+        for f in found.iter_mut().filter(|f| f.text.contains("<...>")) {
+            if let Some(m) = read(f.word.0, &self.calls) {
+                f.text = m.text;
+            }
+        }
+    }
+
+    /// Now is the period that this is asked about, with the call signs that may well be in it.
+    pub fn begin<S: Shape>(&mut self, ask: &Ask) {
+        self.start::<S>(ask.when.map_or(0, |w| w.div_euclid(S::MODE.period_ms())));
+        let ours = || [Some(&ask.me), ask.them.as_ref()].into_iter().flatten();
+        ours().for_each(|call| self.expect(call));
+        self.calls.ours = ours().filter(|c| !c.is_empty()).cloned().collect();
     }
 
     /// This was in the period of now.

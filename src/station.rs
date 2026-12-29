@@ -3,12 +3,13 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::clock::{ClockCheck, Verdict};
 use crate::config::Config;
 use crate::contact::{Heard, News, Sequence, Step};
 use crate::country::Countries;
-use crate::decoder::tones_of;
+use crate::decoder::{Way, tones_of};
 use crate::contest::{self, Activity, Score};
 use crate::fox::{self, APART_HZ, Fox, Plan};
 use crate::log::{Entry, Log};
@@ -44,6 +45,17 @@ pub struct OnAir {
     pub since: Ms,
     pub until: Ms,
     pub tuning: bool,
+}
+
+/// What came of the second look at a period.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Second {
+    pub at: Ms,
+    pub new: usize,
+    pub took: Duration,
+    /// It came to the end. Otherwise the next period began.
+    pub whole: bool,
+    pub way: Way,
 }
 
 /// Something that others want to know: programs on the network, the text file, and the reports.
@@ -96,6 +108,12 @@ pub struct Station {
     pub events: Vec<Event>,
     decoded: Option<Ms>,
     looked: Option<Ms>,
+    /// The last period that late messages can still say something about.
+    open: Option<Ms>,
+    /// Nothing starts late in this period, because what it answers came late itself.
+    hold: Option<Ms>,
+    /// The last second look, if there are any.
+    pub second: Option<Second>,
     pub on_air: Option<OnAir>,
     /// The last period of ours, and when the call sign last went out in Morse.
     last_sent: Option<Ms>,
@@ -138,6 +156,9 @@ impl Station {
             events: vec![],
             decoded: None,
             looked: None,
+            open: None,
+            hold: None,
+            second: None,
             on_air: None,
             last_sent: None,
             sent_hz: None,
@@ -159,12 +180,16 @@ impl Station {
         }
         // Another band or mode is another contact, and the log must not say the wrong one.
         if (&old.band, old.mode, old.rules.activity) != (&c.band, c.mode, c.rules.activity) {
+            self.open = None;
             let next = self.beacon_next && c.mode == Mode::Wspr;
             self.halt();
             self.beacon_next = next;
         }
         if old.rules.activity != c.rules.activity {
             self.proof = None;
+        }
+        if !c.deeper || old.mode != c.mode {
+            self.second = None;
         }
         if old.mode != c.mode {
             (self.decoded, self.looked) = (None, None);
@@ -310,15 +335,13 @@ impl Station {
         self.leave_out(&mut heard);
         heard.iter_mut().for_each(|h| self.look_up(h));
         if !self.recording {
-            self.decoded = Some(at);
+            (self.decoded, self.open) = (Some(at), Some(at));
             // By the moon a signal takes 2.7 seconds. Then it says nothing about the clock.
             if !matches!(self.set.mode, Mode::Jt65(_) | Mode::Jt4(_)) {
                 self.clock.heard(at, heard.iter().map(|h| (&h.message, h.dt)));
             }
             if self.is_fox() {
-                let (log, band) = (&self.log.entries, &self.set.band);
-                let known = |c: &str| log.iter().any(|e| e.activity == Activity::Fox.name() && e.band == *band && base(&e.call) == base(c));
-                self.fox.heard(&heard, at, &self.countries, known);
+                self.fox_hears(&heard, at);
             } else {
                 for news in self.sequence.heard(&heard, at) {
                     self.on_news(news, now);
@@ -364,8 +387,50 @@ impl Station {
         let n = new.len();
         let all = &mut self.period(at).heard;
         all.extend(new);
-        all.sort_by(|a, b| a.hz.total_cmp(&b.hz));
+        all.sort_by(|a, b| a.late.cmp(&b.late).then(a.hz.total_cmp(&b.hz)));
         n
+    }
+
+    /// The second look is ready with a period that was shown already. What it found joins the list with a mark, and can be
+    /// answered, but never by starting late. Gives how many messages are new.
+    pub fn heard_late(&mut self, at: Ms, mut heard: Vec<Heard>, now: Ms) -> usize {
+        self.leave_out(&mut heard);
+        let known: Vec<String> = self.period(at).heard.iter().map(|h| h.text.clone()).collect();
+        heard.retain(|h| !known.contains(&h.text));
+        for h in &mut heard {
+            h.late = true;
+            self.look_up(h);
+        }
+        if heard.is_empty() {
+            return 0;
+        }
+        if !self.recording && self.open == Some(at) {
+            let period = self.set.mode.period_of(now);
+            let too_late = now > period + self.set.mode.starts_ms();
+            if too_late {
+                // What was due already does not wait for this.
+                self.tick(now);
+                if heard.iter().any(|h| h.message.is_for(&self.set.call)) {
+                    self.hold = Some(period);
+                }
+            }
+            if self.is_fox() {
+                self.fox_hears(&heard, at);
+            } else if let Some(news) = self.sequence.heard_late(&heard, at) {
+                self.on_news(news, now);
+            }
+        }
+        self.events.push(Event::Heard { period: at, mode: self.set.mode, heard: heard.clone(), recording: self.recording });
+        let n = heard.len();
+        // Below the others, so that the lines above keep their order while somebody reads them.
+        self.period(at).heard.extend(heard);
+        n
+    }
+
+    fn fox_hears(&mut self, heard: &[Heard], at: Ms) {
+        let (log, band) = (&self.log.entries, &self.set.band);
+        let known = |c: &str| log.iter().any(|e| e.activity == Activity::Fox.name() && e.band == *band && base(&e.call) == base(c));
+        self.fox.heard(heard, at, &self.countries, known);
     }
 
     /// Clears the list of messages.
@@ -455,6 +520,9 @@ impl Station {
         let mode = self.set.mode;
         let period = mode.period_of(now);
         if self.looked == Some(period) || now - period > mode.latest_start() || self.on_air.is_some() {
+            return;
+        }
+        if self.hold == Some(period) && now > period + mode.starts_ms() {
             return;
         }
         // The answer may still change with what was heard in the period before.
@@ -611,7 +679,7 @@ impl Station {
     /// The user wants something now. A message can still begin in this period, if it is ours.
     fn now_please(&mut self, now: Ms) {
         self.touched(now);
-        self.looked = None;
+        (self.looked, self.hold) = (None, None);
     }
 
     /// Starts to answer the station that sent this message.
@@ -620,6 +688,10 @@ impl Station {
             return;
         }
         self.now_please(now);
+        let (mode, period) = (self.set.mode, self.set.mode.period_of(now));
+        if h.late && at + mode.period_ms() == period && now > period + mode.starts_ms() {
+            self.hold = Some(period);
+        }
         if self.is_fox() {
             if let Some(from) = h.message.from() {
                 self.fox.pick(from, false);
@@ -852,6 +924,7 @@ impl Station {
         self.periods.clear();
         self.waterfall.clear();
         (self.level_db, self.trouble, self.decoded, self.recording) = (None, None, None, recording);
+        (self.open, self.second) = (None, None);
         if recording {
             self.sequence.stop();
         }
@@ -1272,6 +1345,102 @@ mod tests {
         run(&mut s, T + 2000, T + 14_000);
         let all: Vec<String> = ear.0.lock().unwrap().iter().map(|(_, t)| t.clone()).collect();
         assert_eq!(all, ["K1ABC PA0BWL AA00", "K1ABC PA0BWL 73"]);
+    }
+
+    /// All that went out until now.
+    fn said(ear: &Ear) -> Vec<(Ms, String)> {
+        ear.0.lock().unwrap().iter().map(|(at, t)| ((at - T) / PERIOD_MS, t.clone())).collect()
+    }
+
+    /// Everything that happens in these milliseconds after T.
+    fn ticks(s: &mut Station, from: Ms, to: Ms) {
+        (from..to).step_by(50).for_each(|t| s.tick(T + t));
+    }
+
+    #[test]
+    fn a_late_answer_waits_for_the_next_round() {
+        // We call CQ in the first period. K1ABC answers in the second, and only the second look finds that. Here it is
+        // ready at all possible moments: before our period begins, just after, and in the middle of it.
+        for (ready, round) in [(14_700, 2), (15_300, 4), (15_800, 4), (17_000, 4), (18_900, 4), (24_000, 4), (28_500, 4)] {
+            let (mut s, ear) = station("PA0BWL");
+            s.set_sending(true, T - 1000);
+            s.call_cq(T - 1000);
+            ticks(&mut s, 0, 29_300);
+            s.heard(T + PERIOD_MS, vec![heard("CQ G4ABC IO91")], T + 29_400);
+            ticks(&mut s, 29_400, 15_000 + ready);
+            assert_eq!(s.heard_late(T + PERIOD_MS, vec![heard("PA0BWL K1ABC FN42")], T + 15_000 + ready), 1);
+            ticks(&mut s, 15_000 + ready, 44_400);
+            s.heard(T + 3 * PERIOD_MS, vec![], T + 59_300);
+            ticks(&mut s, 60_000, 74_000);
+            let all = said(&ear);
+            let mut wanted = vec![(0, "CQ PA0BWL AA00".to_string()), (2, "CQ PA0BWL AA00".into()), (4, "K1ABC PA0BWL -09".into())];
+            wanted[1].1 = if round == 2 { "K1ABC PA0BWL -09".into() } else { wanted[1].1.clone() };
+            assert_eq!(all, wanted, "ready after {ready} ms");
+        }
+    }
+
+    #[test]
+    fn nothing_starts_late_because_of_a_late_message() {
+        // Somebody calls while nothing goes out, and the user clicks at once.
+        let late = |s: &mut Station, text: &str, at: Ms| {
+            s.heard(T, vec![heard("CQ G4ABC IO91")], T + 14_400);
+            ticks(s, 14_400, at);
+            assert_eq!(s.heard_late(T, vec![heard("CQ G4ABC IO91"), heard(text)], T + at), 1);
+            s.periods[0].heard.iter().find(|h| h.late).unwrap().clone()
+        };
+        let (mut s, ear) = station("PA0BWL");
+        s.set_sending(true, T);
+        let h = late(&mut s, "CQ K1ABC FN42", 16_000);
+        s.answer(T, &h, T + 17_000);
+        ticks(&mut s, 17_000, 44_400);
+        assert_eq!(said(&ear), []);
+        ticks(&mut s, 44_400, 50_000);
+        assert_eq!(said(&ear), [(3, "K1ABC PA0BWL AA00".into())]);
+
+        // An ordinary message can still be answered a little late, as always.
+        let (mut s, ear) = station("PA0BWL");
+        s.set_sending(true, T);
+        late(&mut s, "CQ K1ABC FN42", 16_000);
+        s.answer(T, &heard("CQ G4ABC IO91"), T + 17_000);
+        ticks(&mut s, 17_000, 18_000);
+        assert_eq!(said(&ear), [(1, "G4ABC PA0BWL AA00".into())]);
+
+        // In a contact: they repeat, and the next message is only found late. Sending is switched on just after that.
+        let (mut s, ear) = station("PA0BWL");
+        s.answer(T - 2 * PERIOD_MS, &heard("CQ K1ABC FN42"), T - 2 * PERIOD_MS + 100);
+        late(&mut s, "PA0BWL K1ABC -07", 16_000);
+        s.set_sending(true, T + 16_500);
+        ticks(&mut s, 16_500, 44_000);
+        assert_eq!(said(&ear), []);
+        ticks(&mut s, 45_000, 50_000);
+        assert_eq!(said(&ear).len(), 1);
+    }
+
+    #[test]
+    fn a_late_message_takes_nothing_back() {
+        let (mut s, _) = station("PA0BWL");
+        s.set_sending(true, T);
+        s.answer(T, &heard("CQ K1ABC FN42"), T + 14_500);
+        s.heard(T + 2 * PERIOD_MS, vec![], T + 44_400);
+        // They talk to somebody else. Only an ordinary message stops us for that.
+        s.heard_late(T + 2 * PERIOD_MS, vec![heard("G4ABC K1ABC -03")], T + 46_000);
+        assert!(s.sequence.with().is_some_and(|w| w.call == "K1ABC"));
+        // From a period before the last one, it only joins the list.
+        s.heard(T + 4 * PERIOD_MS, vec![], T + 74_400);
+        s.heard_late(T + 2 * PERIOD_MS, vec![heard("PA0BWL K1ABC -07")], T + 74_500);
+        assert_eq!(s.sequence.step(), Some(Step::Answer));
+        assert_eq!(s.periods.iter().find(|p| p.at == T + 2 * PERIOD_MS).unwrap().heard.len(), 2);
+        // The same after a change of band.
+        s.heard(T + 6 * PERIOD_MS, vec![], T + 104_400);
+        s.follow(&Config { band: "40m".into(), ..s.set.clone() });
+        s.answer(T, &heard("CQ K1ABC FN42"), T + 104_450);
+        s.heard_late(T + 6 * PERIOD_MS, vec![heard("PA0BWL K1ABC -07")], T + 104_500);
+        assert_eq!(s.sequence.step(), Some(Step::Answer));
+        // What is known already is not new, and nobody is told twice.
+        let before = s.events.len();
+        assert_eq!(s.heard_late(T + 6 * PERIOD_MS, vec![heard("PA0BWL K1ABC -07")], T + 104_600), 0);
+        assert_eq!(s.heard_again(T + 6 * PERIOD_MS, vec![heard("PA0BWL K1ABC -07")]), 0);
+        assert!(s.events[before..].iter().all(|e| matches!(e, Event::Heard { heard, .. } if heard.is_empty())));
     }
 
     #[test]

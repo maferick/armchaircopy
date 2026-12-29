@@ -48,7 +48,7 @@ impl<S: Shape> Finder<S> {
     }
 
     /// How strong each frequency is at each moment, one row for each moment.
-    fn picture(&self, sound: &[f32]) -> Vec<f32> {
+    pub fn picture(&self, sound: &[f32]) -> Vec<f32> {
         let (step, bins, window) = (S::SYMBOL / PER_SYMBOL, Self::BINS, 2 * Self::BINS);
         let rows = (sound.len() - S::SYMBOL) / step + 1;
         let mut out = vec![0f32; rows * bins];
@@ -78,9 +78,13 @@ impl<S: Shape> Finder<S> {
 
     /// The best places in the band, the best one first.
     pub fn places(&self, sound: &[f32], from_hz: f32, to_hz: f32, most: usize) -> Vec<Place> {
+        self.places_in(&self.picture(sound), from_hz, to_hz, most)
+    }
+
+    /// The same in a picture that is there already.
+    pub fn places_in(&self, picture: &[f32], from_hz: f32, to_hz: f32, most: usize) -> Vec<Place> {
         let first = (from_hz.max(Self::BIN_HZ) / Self::BIN_HZ) as usize;
         let last = ((to_hz.min(HIGHEST_HZ) - S::TONES as f32 * S::TONE_HZ) / Self::BIN_HZ) as usize;
-        let picture = self.picture(sound);
         let rows: Vec<&[f32]> = picture.chunks(Self::BINS).collect();
         let mut found: Vec<(f32, usize, i32)> = vec![];
         let mut bests = vec![];
@@ -115,7 +119,7 @@ impl<S: Shape> Finder<S> {
     /// different. The best one is not always the right one.
     pub fn exactly(&self, cut: &[Complex32], start: i32, most: usize) -> Vec<(i32, f32)> {
         // Real and other parts apart, which is quicker to add up.
-        let cut: Parts = (cut.iter().map(|c| c.re).collect(), cut.iter().map(|c| c.im).collect());
+        let cut = parts(cut);
         let mut grid = Vec::with_capacity(13 * 9);
         for i in -6..=6 {
             for j in -4..=4 {
@@ -147,6 +151,42 @@ impl<S: Shape> Finder<S> {
             }
         }
         out
+    }
+
+    /// The exact places near a rough one that several periods agree on, each with a little freedom for every period.
+    pub fn exactly_in_all(&self, cuts: &[Vec<Complex32>], start: i32, most: usize) -> Vec<Vec<(i32, f32)>> {
+        let cuts: Vec<Parts> = cuts.iter().map(|c| parts(c)).collect();
+        let mut grid = Vec::with_capacity(13 * 9);
+        for i in -6..=6 {
+            for j in -4..=4 {
+                let (s, hz) = (start + i * 2, j as f32 * 0.112 * S::TONE_HZ);
+                grid.push((s, hz, cuts.iter().map(|c| self.sync(c, s, hz)).sum::<f32>()));
+            }
+        }
+        grid.sort_by(|a, b| b.2.total_cmp(&a.2));
+        let mut out: Vec<(i32, f32)> = vec![];
+        for (s, hz, power) in grid.iter().take(12) {
+            if out.len() >= most || *power < 0.6 * grid[0].2 {
+                break;
+            }
+            if !out.iter().any(|o| (o.0 - s).abs() <= 4 && (o.1 - hz).abs() <= 0.176 * S::TONE_HZ) {
+                out.push((*s, *hz));
+            }
+        }
+        let near = |(s, hz): (i32, f32), cut: &Parts| {
+            let mut best = (s, hz, 0f32);
+            for i in -1..=1 {
+                for j in -1..=1 {
+                    let (s, hz) = (s + i, hz + j as f32 * 0.04 * S::TONE_HZ);
+                    let power = self.sync(cut, s, hz);
+                    if power > best.2 {
+                        best = (s, hz, power);
+                    }
+                }
+            }
+            (best.0, best.1)
+        };
+        out.into_iter().map(|at| cuts.iter().map(|c| near(at, c)).collect()).collect()
     }
 
     /// How strong the sync tones are if the signal is here.
@@ -182,6 +222,10 @@ impl<S: Shape> Finder<S> {
 }
 
 type Parts = (Vec<f32>, Vec<f32>);
+
+fn parts(cut: &[Complex32]) -> Parts {
+    (cut.iter().map(|c| c.re).collect(), cut.iter().map(|c| c.im).collect())
+}
 
 /// How much stronger the sync tones are than the other tones at the same moments, if a message with this lowest
 /// tone starts at this row. All groups, or all but the first or the last, or one alone: the rest may be lost.

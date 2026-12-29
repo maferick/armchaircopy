@@ -1,4 +1,6 @@
-use armchaircopy::decoder::{Ask, Decode, Decoder, Depth, Ft8Lib, Own, RATE};
+use std::time::{Duration, Instant};
+
+use armchaircopy::decoder::{Ask, Decode, Decoder, Deeper, Depth, Ft8Lib, Own, RATE, Way};
 use armchaircopy::mode::Mode;
 use armchaircopy::tones::sound_of;
 
@@ -231,4 +233,79 @@ fn finds_messages_in_the_ft4_recording_of_wsjtx() {
     let normal = recording("000000_000002", Mode::Ft4, Depth::Normal);
     let deep = recording("000000_000002", Mode::Ft4, Depth::Deep);
     assert!(deep.len() >= normal.len() && normal.len() >= 5, "{} {}", normal.len(), deep.len());
+}
+
+/// Stations that are there every half minute, at the limit of the ordinary look and below it.
+fn weak(turn: usize) -> Vec<(&'static str, f32, f32, f32)> {
+    let all = [
+        ("CQ K1ABC FN42", 0.1, 400.0, -22.5),
+        ("CQ G4ABC/P IO91", 0.3, 700.0, -22.0),
+        ("CQ DX GM4ABC IO85", -0.2, 1000.0, -23.0),
+        ("CQ PA3XYZ AA11", 0.0, 1300.0, -21.0),
+        ("CQ W9XYZ EN37", 0.2, 1600.0, -12.0),
+        ("CQ KA1ABC FN42", 0.5, 1900.0, -23.5),
+        ("CQ JA1XYZ PM95", 0.1, 2200.0, -24.0),
+        ("CQ VK3ABC QF22", 0.4, 2500.0, -24.0),
+    ];
+    if turn.is_multiple_of(2) { all.to_vec() } else { vec![("K1ABC W9XYZ -15", 0.0, 800.0, -10.0)] }
+}
+
+const FIRST: i64 = 1_800_000_000_000;
+
+#[test]
+fn the_deep_decode_changes_nothing_about_the_others() {
+    let (mut off, mut on, mut deeper) = (Own::patient(), Own::patient(), Deeper::new());
+    let mut late = vec![];
+    for turn in 0..6 {
+        let sound = period(Mode::Ft8, &weak(turn), 77 + turn as u64);
+        let usual = Ask { when: Some(FIRST + turn as i64 * 15_000), ..ask(Mode::Ft8, Depth::Deep) };
+        assert!(!usual.deeper, "it is off unless somebody asks for it");
+        let without = off.decode(&sound, &usual);
+        assert!(off.rest().is_none(), "nothing is kept when it is off");
+        let with = on.decode(&sound, &Ask { deeper: true, ..usual });
+        assert_eq!(without, with);
+        let (more, whole) = deeper.look(on.rest().unwrap(), Way::Full, &|| false);
+        assert!(on.rest().is_none() && whole);
+        for l in more {
+            assert!(l.sure >= 10.0 && with.iter().all(|d| d.text != l.decode.text), "{l:?}");
+            assert!(weak(turn).iter().any(|w| w.0 == l.decode.text && (w.2 - l.decode.hz).abs() < 1.0), "{l:?} was never sent");
+            late.push((turn, l.decode.text));
+        }
+    }
+    println!("{late:?}");
+    // By adding up repeats, the third time nearly everything can be read.
+    assert!(late.len() >= 8 && late.iter().filter(|(t, _)| *t == 4).count() >= 4, "{late:?}");
+    // Other modes have no deep decode.
+    on.decode(&period(Mode::Ft4, &[], 5), &Ask { deeper: true, ..ask(Mode::Ft4, Depth::Deep) });
+    assert!(on.rest().is_none());
+}
+
+#[test]
+fn the_deep_decode_finds_nothing_in_noise_and_silence() {
+    let (mut d, mut deeper) = (Own::patient(), Deeper::new());
+    let mut look = |sound: &[f32], i: i64| {
+        d.decode(sound, &Ask { deeper: true, when: Some(FIRST + i * 30_000), ..ask(Mode::Ft8, Depth::Deep) });
+        deeper.look(d.rest().unwrap(), Way::Full, &|| false).0
+    };
+    for i in 0..12 {
+        assert_eq!(look(&period(Mode::Ft8, &[], 7919 * (i as u64 + 1)), i), []);
+    }
+    for level in [0.0, 1.0] {
+        assert_eq!(look(&vec![level; PERIOD], 20), []);
+    }
+}
+
+#[test]
+fn the_deep_decode_stops_when_it_has_to() {
+    let (mut d, mut deeper) = (Own::patient(), Deeper::new());
+    let sound = period(Mode::Ft8, &weak(0), 78);
+    let asked = Ask { deeper: true, when: Some(FIRST), ..ask(Mode::Ft8, Depth::Deep) };
+    for ms in [0, 20, 60] {
+        d.decode(&sound, &asked);
+        let start = Instant::now();
+        let (_, whole) = deeper.look(d.rest().unwrap(), Way::Full, &|| start.elapsed() >= Duration::from_millis(ms));
+        let over = start.elapsed().saturating_sub(Duration::from_millis(ms));
+        println!("told to stop after {ms} ms, and ready {over:?} later");
+        assert!(!whole && over < Duration::from_millis(1500), "{over:?}");
+    }
 }

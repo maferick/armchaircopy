@@ -18,6 +18,9 @@ use super::words::{rich, tr};
 use super::{Do, List, Window};
 
 
+/// Why a message came later than the others.
+pub const LATE: &str = "The deep decode found this a little later than the others, so an answer can go out one round later. It is very weak, so look twice at a strange call sign.";
+
 enum Row<'a> {
     /// A new period: its start, how many messages there were, and whether this station was sending.
     Period(Ms, usize, bool),
@@ -123,6 +126,7 @@ impl Window {
                     Row::Heard(at, h) => {
                         let selected = self.selected.as_ref().is_some_and(|(a, x)| a == at && x.text == h.text);
                         message(ui, rect, h, s, config, of_now.as_ref(), selected, r.hovered());
+                        let r = if h.late { r.on_hover_text(tr(LATE)) } else { r };
                         if r.clicked() || r.double_clicked() {
                             self.selected = Some((*at, (*h).clone()));
                         }
@@ -219,6 +223,9 @@ fn message(ui: &Ui, rect: Rect, h: &Heard, s: &Station, config: &Config, now: Op
     let numbers = [format!("{:+.0}", h.snr), format!("{:+.1}", h.dt), format!("{:.0}", h.hz)];
     for ((x, _), text) in COLUMNS.into_iter().zip(numbers) {
         p.text(pos2(rect.left() + x, y), Align2::RIGHT_CENTER, tr(text), body(14.0), c.muted);
+    }
+    if h.late {
+        p.text(pos2(rect.left() + (COLUMNS[2].0 + TEXT) / 2.0, y), Align2::CENTER_CENTER, icon::CLOCK, body(14.0), c.muted);
     }
     let size = config.text_size + 2.0;
     let font: FontId = if for_me || cq { strong(size) } else { body(size) };

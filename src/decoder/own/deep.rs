@@ -1,0 +1,406 @@
+//! Reads a message that is too weak for the ordinary way, by following the phase through the whole message.
+//!
+//! The ordinary way adds up at most three tones as one, because it does not know how the ionosphere turns the phase in
+//! between. Here that path is estimated from all 79 tones together: every tone gives a hint about it, and the path
+//! then helps to judge the tones. The error correction joins in, a few times back and forth. (The method is known as
+//! expectation propagation.)
+//!
+//! Only for FT8.
+
+use std::f64::consts::{PI, TAU};
+
+use rustfft::num_complex::Complex32;
+
+use super::listen::{Noise, exp};
+use super::repair::{BITS, Repair, Sure, Word, ln, search};
+use super::shape::{Ft8, Shape, symbol_of, sync_of};
+use super::signal::{Symbols, Tones, turn};
+
+const SYMBOLS: usize = Ft8::SYMBOLS;
+const SYMBOL_S: f64 = 0.16;
+/// The symbols, rounded up to a multiple of eight: the processor does that many at once.
+const ROOM: usize = 80;
+type Row = [f32; ROOM];
+const ZERO: Complex32 = Complex32::new(0.0, 0.0);
+
+/// How fast a path may move, in Hz: from hardly at all to a disturbed ionosphere.
+const SPREADS: [f64; 4] = [0.03, 0.15, 0.5, 1.2];
+/// Times back and forth with the error correction.
+pub const TURNS: usize = 4;
+/// Less than this and there is no signal at all here.
+pub const SIGNAL: f32 = 40.0;
+/// Never quite certain about a bit.
+const DOUBT: f32 = 1e-3;
+
+/// How likely each tone is at each symbol, as a natural logarithm.
+pub type PerTone = [[f32; 8]; SYMBOLS];
+
+/// The received tones, scaled so that the noise in each has a power of 1.
+#[derive(Clone)]
+pub struct Cells {
+    tones: Symbols,
+    /// How strong the signal would be in each, on average.
+    strength: PerTone,
+    there: [bool; SYMBOLS],
+}
+
+impl Cells {
+    pub fn new(symbols: &Symbols, noise: &Noise) -> Cells {
+        let mut out = Cells { tones: *symbols, strength: [[0.0; 8]; SYMBOLS], there: [false; SYMBOLS] };
+        for (k, tones) in out.tones[..SYMBOLS].iter_mut().enumerate() {
+            out.there[k] = tones[0].norm_sqr() > 0.0;
+            for (t, tone) in tones.iter_mut().enumerate() {
+                let scale = 1.0 / noise.at(k, t).sqrt();
+                *tone *= scale;
+                out.strength[k][t] = if out.there[k] { scale * noise.signal.sqrt() } else { 0.0 };
+            }
+        }
+        out
+    }
+
+    /// Turns everything back by a small error in the frequency and the time.
+    pub fn turned(&self, hz: f64, seconds: f64) -> Cells {
+        let mut out = self.clone();
+        let tones: [Complex32; 8] = std::array::from_fn(|t| late(t, seconds));
+        for (k, row) in out.tones[..SYMBOLS].iter_mut().enumerate() {
+            let by = turn(-TAU * hz * (k as f64 - 39.0) * SYMBOL_S);
+            row.iter_mut().zip(&tones).for_each(|(c, t)| *c *= by * t);
+        }
+        out
+    }
+
+    /// Small errors in the frequency and the time that line up the phase best, clearly different ones. Every tone counts
+    /// as far as it is known.
+    pub fn line_up(&self, known: &PerTone, most: usize) -> Vec<(f64, f64)> {
+        const HZ: f64 = 0.03;
+        const STEPS: i32 = 20;
+        let sure: PerTone = std::array::from_fn(|k| {
+            let all = sum_of(&known[k]);
+            std::array::from_fn(|t| ((known[k][t] - all).exp() - 0.125).max(0.0) * self.strength[k][t])
+        });
+        let mut tried = Vec::with_capacity(9 * (2 * STEPS as usize + 1));
+        for step in -4..=4 {
+            let seconds = step as f64 * 0.00125;
+            let tones: [Complex32; 8] = std::array::from_fn(|t| late(t, seconds));
+            let one = |k: usize| (0..8).fold(ZERO, |s, t| s + self.tones[k][t] * tones[t] * sure[k][t]);
+            let sums: [Complex32; SYMBOLS] = std::array::from_fn(one);
+            for j in -STEPS..=STEPS {
+                let hz = j as f64 * HZ;
+                let by = turn(-TAU * hz * SYMBOL_S);
+                let mut at = turn(TAU * hz * SYMBOL_S * 39.0);
+                let mut thirds = [ZERO; 3];
+                for (k, s) in sums.iter().enumerate() {
+                    thirds[k * 3 / SYMBOLS] += s * at;
+                    at *= by;
+                }
+                let all: Complex32 = thirds.iter().sum();
+                tried.push((all.norm_sqr() + 0.5 * thirds.iter().map(|t| t.norm_sqr()).sum::<f32>(), hz, seconds));
+            }
+        }
+        tried.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut out: Vec<(f64, f64)> = vec![];
+        for (_, hz, seconds) in tried {
+            if out.iter().all(|o| (o.0 - hz).abs() > 0.07 || (o.1 - seconds).abs() > 0.0026) {
+                out.push((hz, seconds));
+                if out.len() == most {
+                    break;
+                }
+            }
+        }
+        out
+    }
+}
+
+/// How a small error in the time turns a tone: a high one more than a low one.
+fn late(tone: usize, seconds: f64) -> Complex32 {
+    turn(-TAU * 6.25 * (tone as f64 - 3.5) * seconds)
+}
+
+fn sum_of(v: &[f32; 8]) -> f32 {
+    let top = v.iter().fold(f32::MIN, |m, x| m.max(*x));
+    top + v.iter().map(|x| (x - top).exp()).sum::<f32>().ln()
+}
+
+/// How a path of one speed goes on from symbol to symbol.
+pub struct Spread {
+    /// How much two symbols have in common that are so far apart.
+    common: [f64; SYMBOLS],
+    /// The same as a few shapes that together make every such path: far fewer numbers than symbols.
+    shapes: Vec<Row>,
+    /// What those shapes leave out.
+    rest: Row,
+}
+
+impl Spread {
+    pub fn all() -> Vec<Spread> {
+        SPREADS.iter().map(|hz| Spread::new(*hz)).collect()
+    }
+
+    fn new(hz: f64) -> Spread {
+        let common: [f64; SYMBOLS] = std::array::from_fn(|d| (-2.0 * (PI * hz / 2.0 * d as f64 * SYMBOL_S).powi(2)).exp());
+        let mut rest = [1f64; SYMBOLS];
+        let mut shapes: Vec<[f64; SYMBOLS]> = vec![];
+        // Each time the shape that explains the symbol that is explained worst.
+        loop {
+            let (worst, left) = rest.iter().enumerate().fold((0, 0.0), |m, (i, r)| if *r > m.1 { (i, *r) } else { m });
+            if left < 1e-2 {
+                break;
+            }
+            let shape: [f64; SYMBOLS] = std::array::from_fn(|i| {
+                (common[i.abs_diff(worst)] - shapes.iter().map(|s| s[i] * s[worst]).sum::<f64>()) / left.sqrt()
+            });
+            rest.iter_mut().zip(&shape).for_each(|(r, s)| *r = (*r - s * s).max(0.0));
+            shapes.push(shape);
+        }
+        let row = |v: &[f64; SYMBOLS]| std::array::from_fn(|i| if i < SYMBOLS { v[i] as f32 } else { 0.0 });
+        Spread { common, shapes: shapes.iter().map(row).collect(), rest: row(&rest) }
+    }
+}
+
+/// The most shapes that a path needs.
+const SHAPES: usize = SYMBOLS;
+
+/// What the tones have said about the path so far: for each symbol how sure, and what.
+#[derive(Clone)]
+pub struct Hints {
+    sure: Row,
+    re: Row,
+    im: Row,
+}
+
+impl Hints {
+    pub fn new() -> Hints {
+        Hints { sure: [0.0; ROOM], re: [0.0; ROOM], im: [0.0; ROOM] }
+    }
+}
+
+#[inline(always)]
+fn dot(a: &Row, b: &Row) -> f32 {
+    let mut sums = [0f32; 8];
+    for (a, b) in a.as_chunks::<8>().0.iter().zip(b.as_chunks::<8>().0) {
+        for i in 0..8 {
+            sums[i] += a[i] * b[i];
+        }
+    }
+    sums.iter().sum()
+}
+
+#[inline(always)]
+fn add(to: &mut Row, what: &Row, times: f32) {
+    to.iter_mut().zip(what).for_each(|(t, w)| *t += w * times);
+}
+
+/// The path that fits the hints: for each symbol where it is, and how unsure that is.
+fn path(spread: &Spread, h: &Hints) -> (Row, Row, Row) {
+    let n = spread.shapes.len();
+    let mut below = [[0f32; SHAPES]; SHAPES];
+    let mut rows = [[0f32; ROOM]; SHAPES];
+    let (mut re, mut im, mut unsure) = ([0f32; ROOM], [0f32; ROOM], spread.rest);
+    for j in 0..n {
+        let mut row = spread.shapes[j];
+        let weighted: Row = std::array::from_fn(|i| row[i] * h.sure[i]);
+        for k in 0..j {
+            // Every row is a sum of the shapes, so this needs no second table.
+            let part = dot(&weighted, &rows[k]);
+            below[j][k] = part;
+            add(&mut row, &rows[k], -part);
+        }
+        let whole = 1.0 + dot(&weighted, &spread.shapes[j]) - below[j][..j].iter().map(|b| b * b).sum::<f32>();
+        let scale = 1.0 / whole.max(1e-6).sqrt();
+        row.iter_mut().for_each(|r| *r *= scale);
+        add(&mut re, &row, dot(&row, &h.re));
+        add(&mut im, &row, dot(&row, &h.im));
+        unsure.iter_mut().zip(&row).for_each(|(u, r)| *u += r * r);
+        rows[j] = row;
+    }
+    (re, im, unsure)
+}
+
+/// Follows a path through the message, given how likely each tone is. Gives how much better each tone explains what
+/// was heard than noise does, judged by the path that all other symbols agree on.
+pub fn follow(cells: &Cells, spread: &Spread, likely: &PerTone, h: &mut Hints, times: usize) -> PerTone {
+    /// Only part of the way each time, so that it does not swing.
+    const STEP: f32 = 0.7;
+    let mut out = [[0f32; 8]; SYMBOLS];
+    for time in 0..=times {
+        let (re, im, unsure) = path(spread, h);
+        for k in (0..SYMBOLS).filter(|k| cells.there[*k]) {
+            // The path without what this symbol said itself.
+            let whole = 1.0 / unsure[k].max(1e-5);
+            let others = (whole - h.sure[k]).max(1.0);
+            let spread_out = 1.0 / others;
+            let at = Complex32::new((re[k] * whole - h.re[k]) * spread_out, (im[k] * whole - h.im[k]) * spread_out);
+            let (tones, strength) = (&cells.tones[k], &cells.strength[k]);
+            let mut each = [0f32; 8];
+            for t in 0..8 {
+                let (g, z) = (strength[t], tones[t]);
+                let wide = 1.0 + g * g * spread_out;
+                let (a, b) = (z.re - at.re * g, z.im - at.im * g);
+                each[t] = z.re * z.re + z.im * z.im - (a * a + b * b) / wide - ln(wide);
+            }
+            out[k] = each;
+            if time == times {
+                continue;
+            }
+            let mut p: [f32; 8] = std::array::from_fn(|t| each[t] + likely[k][t]);
+            let top = p.iter().fold(f32::MIN, |m, x| m.max(*x));
+            p.iter_mut().for_each(|p| *p = exp(*p - top));
+            let all = 1.0 / p.iter().sum::<f32>();
+            // Where the path would be with this symbol, over all tones that it can have.
+            let (mut a, mut b, mut square, mut narrow) = (0f32, 0f32, 0f32, 0f32);
+            for t in 0..8 {
+                let (g, z, p) = (strength[t], tones[t], p[t] * all);
+                let v = 1.0 / (others + g * g);
+                let (x, y) = ((at.re * others + g * z.re) * v, (at.im * others + g * z.im) * v);
+                a += p * x;
+                b += p * y;
+                square += p * (x * x + y * y);
+                narrow += p * v;
+            }
+            let v = (narrow + square - a * a - b * b).max(1e-9);
+            let most = strength.iter().fold(0f32, |m, g| m.max(g * g));
+            let sure = (1.0 / v - others).clamp(0.0, most);
+            let (x, y) = if sure > 0.0 { (a * (sure + others) - at.re * others, b * (sure + others) - at.im * others) } else { (0.0, 0.0) };
+            h.sure[k] += STEP * (sure - h.sure[k]);
+            h.re[k] += STEP * (x - h.re[k]);
+            h.im[k] += STEP * (y - h.im[k]);
+        }
+    }
+    out
+}
+
+/// How likely each tone is, from the known tones and what is known about the bits.
+pub fn likely(bits: Option<&Sure>) -> PerTone {
+    let mut out = [[0f32; 8]; SYMBOLS];
+    for (k, tone) in sync_of::<Ft8>() {
+        out[k] = [-40.0; 8];
+        out[k][tone] = 0.0;
+    }
+    if let Some(bits) = bits {
+        for group in 0..Ft8::DATA {
+            out[symbol_of::<Ft8>(group)] = by_tone(|h| pattern(&bits[group * 3..], h));
+        }
+    }
+    out
+}
+
+/// What these three bits together say for this pattern.
+fn pattern(bits: &[f32], h: usize) -> f32 {
+    (0..3).filter(|b| h >> (2 - b) & 1 == 1).map(|b| bits[b]).sum()
+}
+
+fn by_tone(value: impl Fn(usize) -> f32) -> [f32; 8] {
+    let mut out = [0.0; 8];
+    Ft8::GRAY.iter().enumerate().for_each(|(h, tone)| out[*tone] = value(h));
+    out
+}
+
+/// Back to bits: what the tones say about them, without what was known already.
+pub fn bits_of(heard: &PerTone, known: Option<&Sure>) -> Sure {
+    let mut out = [0f32; BITS];
+    for group in 0..Ft8::DATA {
+        let k = symbol_of::<Ft8>(group);
+        let before = known.map(|b| &b[group * 3..]);
+        let mut fits: [f32; 8] = std::array::from_fn(|h| heard[k][Ft8::GRAY[h]] + before.map_or(0.0, |b| pattern(b, h)));
+        let top = fits.iter().fold(f32::MIN, |m, f| m.max(*f));
+        fits.iter_mut().for_each(|f| *f = (*f - top).exp());
+        let all: f32 = fits.iter().sum();
+        for b in 0..3 {
+            let ones: f32 = (0..8).filter(|h| h >> (2 - b) & 1 == 1).map(|h| fits[h]).sum();
+            out[group * 3 + b] = ((ones + DOUBT * all) / (all - ones + DOUBT * all)).ln() - before.map_or(0.0, |k| k[b]);
+        }
+    }
+    out
+}
+
+/// Whether there is a signal at all, whatever it says.
+pub fn signal(heard: &PerTone) -> f32 {
+    let sync: f32 = sync_of::<Ft8>().map(|(k, tone)| heard[k][tone].clamp(-3.0, 6.0)).sum();
+    let data = |group: usize| (sum_of(&heard[symbol_of::<Ft8>(group)]) - 8f32.ln()).clamp(-3.0, 6.0);
+    sync + (0..Ft8::DATA).map(data).sum::<f32>()
+}
+
+/// How much better exactly this message explains what was heard than chance does, the phase included. Symbol by symbol,
+/// the known ones first, each judged by a path that only knows the ones before it. For a wrong message the average of
+/// e to this power is at most 1, so the chance that it comes above x by luck is at most e to the power -x.
+pub fn evidence(cells: &Cells, spread: &Spread, tones: &Tones) -> f32 {
+    let known: Vec<usize> = sync_of::<Ft8>().map(|(k, _)| k).collect();
+    let mut order: Vec<usize> = (0..SYMBOLS).filter(|k| cells.there[*k]).collect();
+    let far = |k: usize| [3usize, 39, 75].iter().map(|c| c.abs_diff(k)).min().unwrap_or(0);
+    order.sort_by_key(|k| if known.contains(k) { 0 } else { 1 + far(*k) });
+    let mut rows: Vec<Vec<f64>> = vec![];
+    let mut seen: Vec<(f64, f64)> = vec![];
+    let mut out = 0f32;
+    for (n, k) in order.iter().copied().enumerate() {
+        let mut row = vec![0f64; n + 1];
+        let (mut a, mut b, mut explained) = (0f64, 0f64, 0f64);
+        for i in 0..n {
+            let j = order[i];
+            let common = spread.common[k.abs_diff(j)] * cells.strength[j][tones[j]] as f64;
+            row[i] = (common - (0..i).map(|x| rows[i][x] * row[x]).sum::<f64>()) / rows[i][i];
+            a += row[i] * seen[i].0;
+            b += row[i] * seen[i].1;
+            explained += row[i] * row[i];
+        }
+        let unsure = (1.0 - explained).max(1e-9);
+        if !known.contains(&k) {
+            let fits: [f32; 8] = std::array::from_fn(|t| {
+                let (g, z) = (cells.strength[k][t], cells.tones[k][t]);
+                let wide = 1.0 + g * g * unsure as f32;
+                z.norm_sqr() - (z - Complex32::new(a as f32, b as f32) * g).norm_sqr() / wide - wide.ln()
+            });
+            // One symbol in twenty may be spoiled by something else.
+            out += (0.95 * 8.0 * (fits[tones[k]] - sum_of(&fits)).exp() + 0.05).ln();
+        }
+        let g = cells.strength[k][tones[k]] as f64;
+        row[..n].iter_mut().for_each(|r| *r *= g);
+        row[n] = (g * g * unsure + 1.0).sqrt();
+        let z = cells.tones[k][tones[k]];
+        seen.push(((z.re as f64 - g * a) / row[n], (z.im as f64 - g * b) / row[n]));
+        rows.push(row);
+    }
+    out
+}
+
+/// What the error correction learned, for the next time that the path is followed.
+pub fn opinion(repair: &Repair, bits: &Sure) -> Sure {
+    let after = repair.after(bits, 4);
+    std::array::from_fn(|b| ((after[b] - bits[b]) * 0.8).clamp(-5.0, 5.0))
+}
+
+/// Tries to read one place. `heard` are the bits of the ordinary way, only used to line up. `believe` says whether a
+/// message is good enough, from the evidence for it.
+pub fn read<T>(cells: &Cells, spreads: &[Spread], repair: &Repair, heard: &Sure, line_ups: usize, believe: impl Fn(Word, f32) -> Option<T>) -> Option<T> {
+    for (hz, seconds) in cells.line_up(&likely(Some(heard)), line_ups) {
+        let cells = cells.turned(hz, seconds);
+        for spread in spreads {
+            let mut hints = Hints::new();
+            let mut known: Option<Sure> = None;
+            for turn in 0..TURNS {
+                let tones = follow(&cells, spread, &likely(known.as_ref()), &mut hints, if turn == 0 { 6 } else { 3 });
+                if turn == 0 && signal(&tones) < SIGNAL {
+                    break;
+                }
+                let bits = bits_of(&tones, known.as_ref());
+                let try_it = |w: Word| believe(w, evidence(&cells, spread, &super::tones_of::<Ft8>(&w)));
+                let (word, first) = repair.talk(&bits, 30);
+                if let Some(w) = word {
+                    match try_it(w) {
+                        None => break,
+                        read => return read,
+                    }
+                }
+                if turn != 1 {
+                    for b in [&bits, &first] {
+                        if let Some(read) = search(b, false).and_then(try_it) {
+                            return Some(read);
+                        }
+                    }
+                }
+                known = Some(opinion(repair, &bits));
+            }
+        }
+    }
+    None
+}
+

@@ -4,7 +4,7 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 
 use eframe::egui::Context;
@@ -49,8 +49,8 @@ impl Pace {
     }
 
     /// Once for every screen. Gives how long the next one can wait when nothing happens.
-    pub fn next(&mut self, now: Ms, decoding: &AtomicBool) -> Duration {
-        let used = (!decoding.load(Relaxed)).then(|| process().1 / 10_000);
+    pub fn next(&mut self, now: Ms, decoding: bool) -> Duration {
+        let used = (!decoding).then(|| process().1 / 10_000);
         if let (Some(used), Some(before)) = (used, self.before) {
             self.costs.push_back(used - before);
             if self.costs.len() > 5 {

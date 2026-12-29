@@ -66,7 +66,8 @@ fn tanh(x: f32) -> f32 {
 }
 
 /// A quick logarithm. Exact to about 0.001, which is plenty here.
-fn ln(x: f32) -> f32 {
+#[inline(always)]
+pub fn ln(x: f32) -> f32 {
     let b = x.to_bits();
     let exponent = ((b >> 23) as i32 - 127) as f32;
     let m = f32::from_bits(b & 0x7f_ffff | 0x3f80_0000);
@@ -96,13 +97,24 @@ impl Repair {
     /// The quick way: bits and rules tell each other what they think, until everything fits. Gives the message
     /// if it does, and always the sum of the first three opinions, a better start for [`search`].
     pub fn talk(&self, sure: &Sure, rounds: usize) -> (Option<Word>, Sure) {
+        let (word, first, _) = self.rounds(sure, rounds);
+        (word, first)
+    }
+
+    /// What it thinks of each bit after so many rounds.
+    pub fn after(&self, sure: &Sure, rounds: usize) -> Sure {
+        self.rounds(sure, rounds).2
+    }
+
+    #[inline(always)]
+    fn rounds(&self, sure: &Sure, rounds: usize) -> (Option<Word>, Sure, Sure) {
         // What each rule says about each of its bits.
         let mut said = [[0f32; ROOM]; MEMBERS];
         let mut sum = [0f32; BITS];
         let mut first = *sure;
         let mut best = (usize::MAX, 0);
+        let mut now = [0f32; NOBODY as usize + 1];
         for round in 0..=rounds {
-            let mut now = [0f32; NOBODY as usize + 1];
             let mut ones = [0u8; NOBODY as usize + 1];
             for (b, places) in self.places.iter().enumerate() {
                 now[b] = places.iter().fold(sure[b], |s, (member, rule)| s + said[*member as usize][*rule as usize]);
@@ -120,7 +132,7 @@ impl Repair {
             if broken == 0 {
                 let word = word_from(|b| ones[b] == 1);
                 if check_is_right(word.0) {
-                    return (Some(word), first);
+                    return (Some(word), first, std::array::from_fn(|b| now[b]));
                 }
             }
             // It goes nowhere: for a while no fewer rules were broken than before.
@@ -151,7 +163,7 @@ impl Repair {
                 }
             }
         }
-        (None, first)
+        (None, first, std::array::from_fn(|b| now[b]))
     }
 }
 

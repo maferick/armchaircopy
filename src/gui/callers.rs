@@ -9,7 +9,7 @@ use armchaircopy::worked::Kind;
 
 use super::theme::*;
 use super::words::{rich, tr};
-use super::heard::{country, mark};
+use super::heard::{LATE, country, mark};
 use super::{Do, Window};
 
 const ROW: f32 = 50.0;
@@ -46,6 +46,7 @@ impl Window {
                 let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
                 let selected = self.selected.as_ref().is_some_and(|(_, h)| h.message.from() == Some(&k.call));
                 self.caller(ui, rect.shrink2(vec2(0.0, 2.5)), k, s, selected, r.hovered());
+                let r = if k.heard.late { r.on_hover_text(tr(LATE)) } else { r };
                 if r.clicked() || r.double_clicked() {
                     self.selected = Some((k.at, k.heard.clone()));
                 }
@@ -96,6 +97,10 @@ impl Window {
             p.rect_filled(at, 1.0, if i < n { LAMP } else { c.off });
         }
         p.text(pos2(left + 50.0, y), Align2::LEFT_CENTER, tr(format!("{:+.0} dB", k.heard.snr)), body(15.0), c.muted);
+
+        if k.heard.late {
+            p.text(pos2(left + 112.0, y), Align2::CENTER_CENTER, icon::CLOCK, body(15.0), c.muted);
+        }
 
         // Every station is silent in the period after its call.
         let ago = (s.set.mode.period_of(self.now()) - k.at - s.set.mode.period_ms()) / 1000;

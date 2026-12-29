@@ -244,6 +244,8 @@ pub struct Config {
     /// What the dial of the radio says, in Hz.
     pub dial: u64,
     pub depth: Depth,
+    /// Looks a second time in every period, for what is weaker still. An experiment.
+    pub deeper: bool,
     pub keep: Keep,
     /// Folder for the recordings. Empty: next to the program.
     pub recordings: String,
@@ -403,6 +405,7 @@ impl Default for Config {
             band: "20m".into(),
             dial: 0,
             depth: Depth::Deep,
+            deeper: false,
             keep: Keep::Nothing,
             recordings: String::new(),
             texts: Texts::Off,

@@ -17,7 +17,7 @@ use crate::config::{Config, Keep, SendTo, SourceKind, Telling, Texts};
 use crate::contact::Heard;
 use crate::contest::Activity;
 use crate::country::{self, Countries};
-use crate::decoder::{Ask, Decoder, Depth, RATE, best};
+use crate::decoder::{Ask, Choice, Decoder, Deeper, Depth, RATE, Rest, best, calm_down};
 use crate::log::Log;
 use crate::message::{Message, is_call, is_locator, is_whole_call};
 use crate::mode::Mode;
@@ -31,7 +31,7 @@ use crate::sound::shackpatch::{self, Listening, Net, Saved, Setup, ToShackPatch}
 use crate::sound::wav::{self, WavFiles};
 use crate::sound::{Running, Said, Source, ToRate, start};
 use crate::spots::{Receiver as Hearer, SERVER, Spots};
-use crate::station::{Event, Station, four};
+use crate::station::{Event, Second, Station, four};
 use crate::time::{Ms, clock, date, now};
 use crate::{places, worked, wsprnet};
 
@@ -55,6 +55,12 @@ enum Job {
     Forget,
     /// Nothing is decoded: perhaps the clock is off.
     Search { turn: u64, recorder: Box<Recorder> },
+}
+
+/// For the second look, which finds what is weaker still.
+enum Later {
+    Look { turn: u64, look: u64, period: Ms, rest: Box<Rest> },
+    Forget,
 }
 
 /// Something to report to PSK Reporter: the period, the mode, the dial and the stations.
@@ -122,6 +128,11 @@ pub struct Engine {
     /// The user listens. Off, the sound device is free.
     listening: AtomicBool,
     pub decoding: AtomicBool,
+    /// Gives a period to the second look. It takes one when it is ready with the one before.
+    later: OnceLock<SyncSender<Later>>,
+    /// The number of the second look of now. One with another number stops.
+    look: AtomicU64,
+    looking: AtomicBool,
     /// The frequency, and since when, with a few from before. What was heard belongs to the one of its period.
     dials: Mutex<Vec<(Ms, u64)>>,
     pub calibration: Mutex<Calibration>,
@@ -231,6 +242,9 @@ impl Engine {
             stop: AtomicBool::new(false),
             listening: AtomicBool::new(true),
             decoding: AtomicBool::new(false),
+            later: OnceLock::new(),
+            look: AtomicU64::new(0),
+            looking: AtomicBool::new(false),
             dials: Mutex::default(),
             calibration: Mutex::default(),
             hopped: AtomicI64::new(0),
@@ -254,6 +268,10 @@ impl Engine {
         let _ = self.jobs.set(tx);
         let me = self.clone();
         std::thread::spawn(move || me.decode(jobs));
+        let (tx, later) = sync_channel(0);
+        let _ = self.later.set(tx);
+        let me = self.clone();
+        std::thread::spawn(move || me.look_again(&later));
         let me = self.clone();
         std::thread::spawn(move || me.keep_time());
         let (tx, spotted) = channel();
@@ -450,6 +468,9 @@ impl Engine {
             dials.push((now(), new.dial));
             let most = dials.len().saturating_sub(20);
             dials.drain(..most);
+        }
+        if (old.deeper, old.dial, old.mode) != (new.deeper, new.dial, new.mode) {
+            self.stop_looking();
         }
         self.lock().follow(&new);
         if let Some(r) = self.radio().filter(|_| old.mode != new.mode) {
@@ -769,13 +790,14 @@ impl Engine {
         // One after the other: the window holds the station while it asks for the settings.
         let c = self.config();
         let them = self.lock().sequence.with().map(|w| w.call.clone());
+        let deeper = c.deeper && mode == Mode::Ft8 && when.is_some();
         let usual = Ask::default();
         let (from_hz, to_hz) = match (mode, c.look_near_hz as f32) {
             (Mode::Wspr, _) => (1400.0, 1600.0),
             (_, near) if near > 0.0 && mode.is_slow() => (c.listen_hz - near, c.listen_hz + near),
             _ => (usual.from_hz, usual.to_hz.max(c.fall.to_hz)),
         };
-        Ask { mode, depth, from_hz, to_hz, me: c.call.clone(), them, when, special: c.rules.activity != Activity::Normal }
+        Ask { mode, depth, from_hz, to_hz, me: c.call.clone(), them, when, special: c.rules.activity != Activity::Normal, deeper }
     }
 
     fn decode(self: Arc<Self>, jobs: Receiver<Job>) {
@@ -787,6 +809,10 @@ impl Engine {
             self.decoding.store(true, Relaxed);
             match job {
                 Job::Decode { turn, period, mode, sound } if self.is_now(turn) => {
+                    // Now this comes first. A recording waits for nobody, so there the second look can finish.
+                    if !self.lock().recording {
+                        self.stop_looking();
+                    }
                     let depth = self.config.lock().unwrap().depth;
                     let heard: Vec<Heard> = decoder.decode(&sound, &self.ask(Some(period), mode, depth)).into_iter().map(|d| Heard::in_mode(d, mode)).collect();
                     let loudest = sound.iter().fold(0f32, |m, s| m.max(s.abs()));
@@ -814,9 +840,13 @@ impl Engine {
                             self.lock().say(now(), format!("The recording is not kept: {e:#}."));
                         }
                         *self.last.lock().unwrap() = Some((period, mode, sound));
+                        self.changed();
+                        self.look_later(turn, period, decoder.rest());
                     }
                 }
                 Job::Again => {
+                    self.stop_looking();
+                    let turn = self.turn.load(Relaxed);
                     let last = self.last.lock().unwrap().clone();
                     let (text, period) = match last {
                         None => ("There is no period to decode again yet.".to_string(), None),
@@ -826,11 +856,17 @@ impl Engine {
                             (format!("Decoded once more: {n} new."), Some(period))
                         }
                     };
-                    let _ = period;
                     self.lock().say(now(), text);
+                    if let Some(period) = period {
+                        self.look_later(turn, period, decoder.rest());
+                    }
                 }
                 Job::Forget => {
                     decoder.forget();
+                    self.stop_looking();
+                    if let Some(l) = self.later.get() {
+                        let _ = l.send(Later::Forget);
+                    }
                     self.lock().say(now(), "What was heard before is forgotten.");
                 }
                 Job::Search { turn, recorder } if self.is_now(turn) => {
@@ -841,6 +877,58 @@ impl Engine {
                 _ => {}
             }
             self.decoding.store(false, Relaxed);
+            self.changed();
+        }
+    }
+
+    /// The decoder or the second look is at work.
+    pub fn is_busy(&self) -> bool {
+        self.decoding.load(Relaxed) || self.looking.load(Relaxed)
+    }
+
+    /// The second look ends as soon as it can. Nothing waits for that.
+    fn stop_looking(&self) {
+        self.look.fetch_add(1, Relaxed);
+    }
+
+    /// Hands over what is left of a period.
+    fn look_later(&self, turn: u64, period: Ms, rest: Option<Rest>) {
+        if let (Some(rest), Some(l)) = (rest, self.later.get()) {
+            let _ = l.send(Later::Look { turn, look: self.look.load(Relaxed), period, rest: Box::new(rest) });
+        }
+    }
+
+    /// Looks a second time in each period, for what is weaker still, when nothing else needs the processor.
+    fn look_again(self: Arc<Self>, jobs: &Receiver<Later>) {
+        calm_down();
+        // Made when it is needed: most of the time it is not.
+        let mut deeper: Option<Deeper> = None;
+        let mut choice = Choice::default();
+        for job in jobs {
+            let (turn, look, period, rest) = match job {
+                Later::Look { turn, look, period, rest } => (turn, look, period, rest),
+                Later::Forget => {
+                    deeper = None;
+                    continue;
+                }
+            };
+            let stop = || !self.is_now(turn) || self.look.load(Relaxed) != look;
+            if stop() {
+                continue;
+            }
+            self.looking.store(true, Relaxed);
+            let (start, way) = (Instant::now(), choice.way());
+            let (found, whole) = deeper.get_or_insert_default().look(*rest, way, &stop);
+            let took = start.elapsed();
+            self.looking.store(false, Relaxed);
+            let mut s = self.lock();
+            // Somebody may have chosen something else meanwhile.
+            if self.is_now(turn) && s.set.mode == Mode::Ft8 && s.set.deeper {
+                choice.took(took, whole);
+                let new = s.heard_late(period, found.into_iter().map(|l| Heard::new(l.decode)).collect(), now());
+                s.second = Some(Second { at: period, new, took, whole, way });
+            }
+            drop(s);
             self.changed();
         }
     }
@@ -949,14 +1037,17 @@ impl Engine {
         let say = |out: Out| link.iter().for_each(|l| l.say(&out));
         match e {
             Event::Heard { period, mode, heard, recording } => {
-                for h in heard {
+                // What the second look found stays here. Whoever gets a message may pass it on to a map, and these are too
+                // new to be trusted that far.
+                let sure_ones: Vec<Heard> = heard.iter().filter(|h| !h.late).cloned().collect();
+                for h in &sure_ones {
                     say(Out::Decode(line_of(h, *period, *mode, true, *recording)));
                 }
                 let dial = self.dial_in(*period, *mode);
                 // Only what is certainly true goes on the map: heard just now, on this frequency.
                 let sure = !recording && self.lock().clock_warning(now()).is_none();
-                if let Some(dial) = dial.filter(|_| sure && (c.spots || c.beacon.report)) {
-                    let _ = spotted.send((*period, *mode, dial, heard.clone()));
+                if let Some(dial) = dial.filter(|_| sure && (heard.is_empty() || !sure_ones.is_empty()) && (c.spots || c.beacon.report)) {
+                    let _ = spotted.send((*period, *mode, dial, sure_ones));
                 }
                 if !recording {
                     let lines = heard.iter().map(|h| text_line(*period, dial.unwrap_or(c.dial), "Rx", *mode, h.snr, h.dt, h.hz, &h.text));
@@ -1041,7 +1132,7 @@ impl Engine {
             Request::Replay => {
                 let lines: Vec<Line> = {
                     let s = self.lock();
-                    s.periods.iter().flat_map(|p| p.heard.iter().map(|h| line_of(h, p.at, p.mode, false, s.recording))).collect()
+                    s.periods.iter().flat_map(|p| p.heard.iter().filter(|h| !h.late).map(|h| line_of(h, p.at, p.mode, false, s.recording))).collect()
                 };
                 lines.into_iter().for_each(|l| link.say(&Out::Decode(l)));
                 link.say(&Out::Status(self.status()));

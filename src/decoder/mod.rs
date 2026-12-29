@@ -9,7 +9,7 @@ mod own;
 mod slow;
 
 pub use ft8lib::Ft8Lib;
-pub use own::Own;
+pub use own::{Choice, Deeper, Late, Own, Rest, Way, calm_down};
 pub use slow::Slow;
 
 use serde::{Deserialize, Serialize};
@@ -61,11 +61,13 @@ pub struct Ask {
     pub when: Option<Ms>,
     /// The user is in a contest or with an expedition, so the messages of those are no surprise.
     pub special: bool,
+    /// Keep what is left of the period for a [`Deeper`] look.
+    pub deeper: bool,
 }
 
 impl Default for Ask {
     fn default() -> Self {
-        Ask { mode: Mode::Ft8, depth: Depth::Normal, from_hz: 100.0, to_hz: 3100.0, me: String::new(), them: None, when: None, special: false }
+        Ask { mode: Mode::Ft8, depth: Depth::Normal, from_hz: 100.0, to_hz: 3100.0, me: String::new(), them: None, when: None, special: false, deeper: false }
     }
 }
 
@@ -81,6 +83,11 @@ pub trait Decoder: Send {
     /// asks for that. It may keep what it learns, such as call signs, for later periods. The answer should be
     /// there before the period is over, which is within 0.8 seconds in FT8 and 7 in the slow modes.
     fn decode(&mut self, sound: &[f32], ask: &Ask) -> Vec<Decode>;
+
+    /// What is left of the last period, when [`Ask::deeper`] asked for that and the mode has it.
+    fn rest(&mut self) -> Option<Rest> {
+        None
+    }
 
     /// Forgets what it learned from earlier periods.
     fn forget(&mut self) {}
@@ -99,6 +106,10 @@ impl Decoder for Best {
 
     fn decode(&mut self, sound: &[f32], ask: &Ask) -> Vec<Decode> {
         if ask.mode.is_slow() { self.slow.decode(sound, ask) } else { self.quick.decode(sound, ask) }
+    }
+
+    fn rest(&mut self) -> Option<Rest> {
+        self.quick.rest()
     }
 
     fn forget(&mut self) {

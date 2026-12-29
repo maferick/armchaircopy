@@ -10,7 +10,7 @@ use armchaircopy::clock::Verdict;
 use armchaircopy::config::{Band, Colors, Config, Curve, Keep, Language, Look, SendTo, SourceKind, Texts};
 use armchaircopy::contact::{Respond, Turn, is_wanted};
 use armchaircopy::network::{is_group, networks};
-use armchaircopy::decoder::{Depth, tones_of};
+use armchaircopy::decoder::{Depth, Way, tones_of};
 use armchaircopy::engine::{Fetch, is_copy_name};
 use armchaircopy::log::PROPAGATION;
 use armchaircopy::message::{is_call, is_locator, is_whole_call};
@@ -79,13 +79,14 @@ const fn g(page: Page, title: &'static str, words: &'static str, show: Show) -> 
     Group { page, title, words, show }
 }
 
-const GROUPS: [Group; 52] = [
+const GROUPS: [Group; 53] = [
     g(Page::Station, "Your station", "my call sign grid locator iaru region", Window::your_station),
     g(Page::Station, "Somebody else at the radio", "operator op call guest", operator),
     g(Page::Station, "Several sets of settings", "configurations switch clone copy rename delete reset portable contest", sets),
     g(Page::Sound, "Sound of the radio", "audio input soundcard device left right shackpatch microphone line", Window::sound),
     g(Page::Sound, "Start", "monitor off at startup", start),
     g(Page::Sound, "How hard to look for messages", "decode depth fast normal deep decoder", depth),
+    g(Page::Sound, "Deep decode (experimental)", "second later pass weak late messages clock phase repeats experiment", deeper),
     g(Page::Sound, "Slow modes", "jt65 jt9 jt4 f tol f low f high single decode averaging clear avg erase wspr hashtable auto clear deep search narrow", slow::looking),
     g(Page::Sound, "Keep recordings", "save all decoded wav directory folder", recordings),
     g(Page::Sound, "Listen to a recording", "open wav play file example download samples", Window::recording),
@@ -327,7 +328,9 @@ impl Window {
                     if wanted.is_empty() {
                         title(ui, g.title);
                     } else {
-                        title(ui, &format!("{page}: {}", g.title));
+                        // Each on its own: together they can look like another text.
+                        ui.add_space(12.0);
+                        ui.label(RichText::new(format!("{}: {}", tr(page), tr(g.title))).font(strong(17.0)));
                     }
                     ui.push_id(g.title, |ui| self.edit(ui, s, config, g.show));
                 }
@@ -887,6 +890,21 @@ fn depth(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
             (Depth::Deep, "Deep: finds the most, and takes a little longer"),
         ],
     );
+}
+
+fn deeper(_: &mut Window, ui: &mut Ui, s: &Station, c: &mut Config) {
+    tick(ui, &mut c.deeper, "Look a second time for very weak messages");
+    muted(ui, "This is an experiment, and only for FT8. The messages that you always get come at the same moment as without it. A little later a few more can join them, with a small clock in front. An answer to those can go out one round later.");
+    muted(ui, "Now and then one is wrong, so look twice at a strange call sign. Late messages never go to PSK Reporter or to other programs, only to your list and your text file.");
+    muted(ui, "It works when the PC has time to spare, stops when the next period needs the decoder, and finds out by itself how far it can go.");
+    if let Some(l) = s.second.as_ref().filter(|_| c.deeper) {
+        let seconds = format!("{:.1}", l.took.as_secs_f32());
+        ui.label(rich(match (l.whole, l.way) {
+            (false, _) => format!("Last time it was stopped after {seconds} seconds."),
+            (true, Way::Full) => format!("Last time it took {seconds} seconds, and went all the way."),
+            (true, Way::Light) => format!("Last time it took {seconds} seconds, and went a part of the way."),
+        }));
+    }
 }
 
 fn recordings(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {

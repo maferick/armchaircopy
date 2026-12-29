@@ -499,6 +499,13 @@ impl Window {
                     // A minute is enough to read it.
                     if let Some((_, text)) = s.note.as_ref().filter(|(at, _)| (0..60_000).contains(&(self.now() - at))) {
                         ui.add(Label::new(tr(text)).truncate());
+                    } else if let Some(l) = &s.second {
+                        let text = match l.new {
+                            _ if !l.whole => "Deep decode: stopped, because the next period began".into(),
+                            0 => "Deep decode: nothing more".into(),
+                            n => format!("Deep decode: {n} more"),
+                        };
+                        ui.add(Label::new(rich(text).color(c.muted)).truncate());
                     }
                 });
             });
@@ -631,7 +638,7 @@ impl Window {
 impl Window {
     /// The screen, and when the next one comes: the clock and the bar of the period move by themselves.
     fn paced(&mut self, ui: &mut Ui) {
-        let next = self.pace.next(self.now(), &self.engine.decoding);
+        let next = self.pace.next(self.now(), self.engine.is_busy());
         self.draw(ui);
         ui.ctx().request_repaint_after(next);
     }

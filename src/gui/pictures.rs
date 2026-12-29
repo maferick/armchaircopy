@@ -11,8 +11,9 @@ use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rec
 use armchaircopy::config::{Beacon, Colors, Config, Curve, Fall, Language, Look, SendTo, SourceKind};
 use armchaircopy::contact::Heard;
 use armchaircopy::contest::Activity;
-use armchaircopy::decoder::{Ask, Decode, Decoder, Depth, RATE, best};
+use armchaircopy::decoder::{Ask, Decode, Decoder, Deeper, Depth, RATE, Way, best};
 use armchaircopy::engine::{Engine, Options};
+use armchaircopy::station::Second;
 use armchaircopy::log::{Entry, Log};
 use armchaircopy::sending::Output;
 use armchaircopy::radio::hamlib::Model;
@@ -50,6 +51,12 @@ const BAND: [&[Signal]; 4] = [
     &[("W9XYZ G4ABC 73", 1105.0, -7.0, 0.2), ("KA1ABC PA3XYZ -11", 2611.0, 5.0, 0.1), ("CQ G4ABC/P IO91", 1402.0, -16.0, 0.0)],
 ];
 
+/// What only the deep decode finds, in the first and the third period.
+const WEAK: [&[Signal]; 2] = [
+    &[("CQ G4ABC/P IO91", 1402.0, -21.8, 0.2), ("GM4ABC PA3XYZ AA11", 2150.0, -22.0, 0.1), ("CQ KA1ABC FN42", 2680.0, -22.0, 0.3)],
+    &[("CQ G4ABC/P IO91", 1402.0, -21.8, 0.2), ("CQ KA1ABC FN42", 2680.0, -22.0, 0.3), ("PA3XYZ GM4ABC -20", 2150.0, -22.0, 0.1)],
+];
+
 struct Noise(u32);
 
 impl Noise {
@@ -81,6 +88,7 @@ impl Output for Interface {
 struct Studio {
     window: Window,
     decoder: Box<dyn Decoder>,
+    deeper: Deeper,
     noise: Noise,
     folder: std::path::PathBuf,
     language: Language,
@@ -101,7 +109,7 @@ impl Studio {
         window.engine.lock().follow(&c);
         window.engine.pretend(c);
         window.engine.lock().clock.server_says(start, 0.02);
-        Studio { window, decoder: best(), noise: Noise(99), folder: folder.into(), language, start, click: None }
+        Studio { window, decoder: best(), deeper: Deeper::new(), noise: Noise(99), folder: folder.into(), language, start, click: None }
     }
 
     /// Puts one period of the band through the program. All stations are `off` seconds later than they should be.
@@ -114,12 +122,13 @@ impl Studio {
             let tones = sound_of(mode, text, *hz as f64, RATE).expect("a text that can be sent");
             sound[first..].iter_mut().zip(tones).for_each(|(s, t)| *s += t * volume);
         }
+        let deeper = self.window.engine.config().deeper;
         let ask = {
             let s = self.window.engine.lock();
             let special = s.set.rules.activity != Activity::Normal;
             let them = s.sequence.with().map(|w| w.call.clone());
             let from_hz = if mode == Mode::Wspr { 1400.0 } else { 100.0 };
-            Ask { mode, depth: Depth::Deep, from_hz, to_hz: if mode == Mode::Wspr { 1600.0 } else { 3000.0 }, me: "PA0BWL".into(), them, special, ..Ask::default() }
+            Ask { mode, depth: Depth::Deep, from_hz, to_hz: if mode == Mode::Wspr { 1600.0 } else { 3000.0 }, me: "PA0BWL".into(), them, special, deeper, ..Ask::default() }
         };
         let heard: Vec<Heard> = self.decoder.decode(&sound, &ask).into_iter().map(|d| Heard::in_mode(d, mode)).collect();
         let mut s = self.window.engine.lock();
@@ -128,6 +137,12 @@ impl Studio {
         }
         s.level_db = Some(-32.0);
         s.heard(at, heard, at + mode.decode_at());
+        if let Some(rest) = self.decoder.rest() {
+            let start = std::time::Instant::now();
+            let (late, whole) = self.deeper.look(rest, Way::Full, &|| false);
+            let new = s.heard_late(at, late.into_iter().map(|l| Heard::new(l.decode)).collect(), at + mode.decode_at() + 500);
+            s.second = Some(Second { at, new, took: start.elapsed(), whole, way: Way::Full });
+        }
     }
 
     fn set(&self, c: Config) {
@@ -221,6 +236,21 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     s.set(Config { look: Look::Dark, ..s.window.engine.config() });
     s.window.list = List::All;
     s.picture("all-messages")?;
+    // The same evening with the deep decode.
+    let mut d = Studio::new(folder, language);
+    d.window.engine.lock().log = log();
+    d.window.engine.lock().compare_again();
+    d.set(Config { deeper: true, ..d.window.engine.config() });
+    for i in [1, 2, 3, 4] {
+        let weak = if i % 2 == 0 { WEAK[i / 2 - 1] } else { &[] };
+        d.hear(t + i as Ms * Mode::Ft8.period_ms(), &[BAND[i % 4], weak].concat(), 0.0);
+    }
+    d.window.stopped_at = Some(t + 5 * Mode::Ft8.period_ms() + 1700);
+    d.window.list = List::All;
+    d.picture("deep-messages")?;
+    d.window.view = View::Settings;
+    d.window.draft.find = "late messages".into();
+    d.picture("deep-setting")?;
     // The form for the log, and a line with the strength.
     s.window.list = List::Callers;
     let c = s.window.engine.config();
@@ -464,6 +494,8 @@ mod tests {
             "main",
             "main-light",
             "all-messages",
+            "deep-messages",
+            "deep-setting",
             "log-form",
             "settings",
             "settings-sending",

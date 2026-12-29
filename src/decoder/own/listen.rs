@@ -57,7 +57,7 @@ impl Bessel {
 
 /// A quick e to the power x, for x of at most 0. Exact to about one in ten thousand. Below -16 it is nothing.
 #[inline(always)]
-fn exp(x: f32) -> f32 {
+pub fn exp(x: f32) -> f32 {
     let two = x.max(-16.0) * std::f32::consts::LOG2_E;
     let whole = (two - 0.5).trunc();
     let part = (two - whole) * std::f32::consts::LN_2;
@@ -78,7 +78,7 @@ pub struct Noise {
     by_moment: [f32; MOST_SYMBOLS],
     mean: f32,
     /// How strong the message is, on average, going by its sync tones.
-    signal: f32,
+    pub signal: f32,
     /// How many of the sync tones are the strongest at their moment.
     pub right: usize,
 }
@@ -133,6 +133,11 @@ impl Noise {
             }
         }
         Some(Noise { power, by_tone, by_moment, mean, signal: (sum / weights).max(1.5 * mean), right })
+    }
+
+    /// The noise in one tone at one moment.
+    pub fn at(&self, symbol: usize, tone: usize) -> f32 {
+        self.by_moment[symbol] * self.by_tone[tone]
     }
 }
 

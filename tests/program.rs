@@ -6,13 +6,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use armchaircopy::config::{Config, Telling};
+use armchaircopy::config::{Config, Telling, Texts};
 use armchaircopy::engine::{Engine, Fetch, Options, begin_copy, is_copy_name, settings_of};
 use armchaircopy::log::Entry;
 use armchaircopy::message::Message;
+use armchaircopy::decoder::RATE;
 use armchaircopy::mode::Mode;
 use armchaircopy::sound::{Outlet, Said, Source, wav};
 use armchaircopy::time::{Ms, now};
+use armchaircopy::tones::sound_of;
 
 const SAMPLE: &str = "test-material/wsjtx-samples/210703_133430.wav";
 const WSPR: &str = "test-material/wsjtx-samples/150426_0918.wav";
@@ -69,6 +71,22 @@ impl Run {
         self.engine.shut_down();
         std::fs::remove_dir_all(&self.folder).unwrap();
     }
+}
+
+/// The recording, with a few stations in it that are too weak for the ordinary look.
+fn with_weak_ones(folder: &Path) -> &'static str {
+    let (mut sound, rate) = wav::read(Path::new(SAMPLE)).unwrap();
+    assert_eq!(rate, RATE);
+    let power = sound.iter().map(|s| s * s).sum::<f32>() / sound.len() as f32;
+    for i in 0..24 {
+        let text = format!("CQ K1A{}C FN{}{}", char::from(b'A' + i as u8), i / 10, i % 10);
+        let tones = sound_of(Mode::Ft8, &text, 270.0 + 110.0 * i as f64, RATE).unwrap();
+        let volume = (power * 10f32.powf(-3.0 - 0.1 * (i % 8) as f32)).sqrt();
+        sound[6000..].iter_mut().zip(tones).for_each(|(s, t)| *s += t * volume);
+    }
+    wav::write(folder, 0, &sound, RATE).unwrap();
+    let file = std::fs::read_dir(folder).unwrap().flatten().map(|f| f.path()).find(|p| p.extension().is_some_and(|e| e == "wav")).unwrap();
+    file.to_str().unwrap().to_string().leak()
 }
 
 struct Radio(Ms, &'static str);
@@ -151,6 +169,97 @@ fn only_what_is_live_and_wanted_goes_on_the_map() {
     r.live(first + 15_000);
     assert!(all_from(&r.map, 2500).is_empty());
     r.end();
+}
+
+/// What the deep decode finds is for the user only. The list and the text file have it, and nobody else.
+#[test]
+fn late_messages_stay_here() {
+    let r = Run::new("late", |c| (c.spots, c.deeper, c.texts, c.telling.accept) = (true, true, Texts::One, true));
+    let file = with_weak_ones(&r.folder);
+    let at = Mode::Ft8.period_of(now()) - 15_000;
+    r.engine.listen_live(Box::new(Radio(at, file)));
+    r.until("the second look", || r.engine.lock().second.is_some());
+    let (late, others): (Vec<String>, Vec<String>) = {
+        let s = r.engine.lock();
+        let all = &s.periods.iter().find(|p| p.at == at).unwrap().heard;
+        println!("{:?}", s.second);
+        assert_eq!(s.second.as_ref().unwrap().new, all.iter().filter(|h| h.late).count());
+        let texts = |late: bool| all.iter().filter(|h| h.late == late).map(|h| h.text.clone()).collect();
+        (texts(true), texts(false))
+    };
+    println!("{late:?}");
+    assert!(!late.is_empty() && others.len() >= 8, "{others:?}");
+    let mut told = all_from(&r.others, 1500);
+    // Somebody who asks for everything once more gets the same.
+    let (_, _, here) = told.iter().find(|(kind, ..)| *kind == 1).unwrap().clone();
+    let mut replay = 0xadbc_cbda_u32.to_be_bytes().to_vec();
+    replay.extend([0, 0, 0, 2, 0, 0, 0, 7, 0, 0, 0, 13]);
+    replay.extend(b"Armchair Copy");
+    r.others.send_to(&replay, here).unwrap();
+    let again = all_from(&r.others, 1500);
+    assert!(again.iter().any(|(kind, b, _)| *kind == 2 && has(b, &others[0])), "the replay came");
+    told.extend(again);
+    let map = all_from(&r.map, 1500);
+    assert!(!map.is_empty());
+    for text in &late {
+        assert!(!told.iter().any(|(_, b, _)| has(b, text)), "{text} went to another program");
+        let call = text.split(' ').nth(1).unwrap();
+        assert!(!map.iter().any(|(_, b, _)| has(b, call)), "{call} went on the map");
+    }
+    let path = r.engine.texts_path(at).unwrap();
+    let written = std::fs::read_to_string(path).unwrap();
+    for text in late.iter().chain(&others) {
+        assert_eq!(written.lines().filter(|l| l.ends_with(&format!(" {text}"))).count(), 1, "{text}\n{written}");
+    }
+    r.end();
+}
+
+/// The next period comes first. The second look stops for it, and says so.
+#[test]
+fn the_second_look_never_keeps_the_next_period_waiting() {
+    let run = |deeper: bool| {
+        let r = Run::new(if deeper { "stops" } else { "alone" }, |c| c.deeper = deeper);
+        let first = Mode::Ft8.period_of(now()) - 120_000;
+        // Much faster than real: the periods come as fast as the sound can be read.
+        let start = Instant::now();
+        r.engine.listen_live(Box::new(Fast(first, 6)));
+        r.until("the last period", || r.engine.lock().periods.iter().any(|p| p.at == first + 5 * 15_000));
+        let took = start.elapsed();
+        if deeper {
+            r.until("the second look at the last one", || r.engine.lock().second.as_ref().is_some_and(|s| s.at == first + 5 * 15_000 && s.whole));
+        }
+        let s = r.engine.lock();
+        let all: Vec<Vec<String>> = s.periods.iter().map(|p| p.heard.iter().filter(|h| !h.late).map(|h| h.text.clone()).collect()).collect();
+        assert_eq!(s.second.is_some(), deeper);
+        drop(s);
+        r.end();
+        (all, took)
+    };
+    let (without, a) = run(false);
+    let (with, b) = run(true);
+    println!("six periods took {a:?} alone, and {b:?} with the second look");
+    assert_eq!(without, with);
+    assert!(with.len() == 6 && b < a + Duration::from_secs(3));
+}
+
+/// The same recording again and again, without waiting.
+struct Fast(Ms, i64);
+
+impl Source for Fast {
+    fn run(self: Box<Self>, out: Outlet) {
+        let (mut sound, rate) = wav::read(Path::new(SAMPLE)).unwrap();
+        sound.resize(rate as usize * 15, 0.0);
+        for n in 0..self.1 {
+            for (i, s) in sound.chunks(rate as usize / 10).enumerate() {
+                if !out.say(Said::Sound { samples: s.to_vec(), rate, end: self.0 + n * 15_000 + (i as Ms + 1) * 100 }) {
+                    return;
+                }
+            }
+        }
+        while !out.stopped() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
 }
 
 /// The same for WSPR and its own website. Here that is a pretend one on this PC.

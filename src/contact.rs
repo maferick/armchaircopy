@@ -56,6 +56,8 @@ pub struct Heard {
     /// Everything that it can be marked for, and the country of whoever sent it. The station fills these in.
     pub kinds: Vec<Kind>,
     pub country: Option<Arc<Country>>,
+    /// Found by the second look, some time after the others.
+    pub late: bool,
 }
 
 impl Heard {
@@ -64,7 +66,7 @@ impl Heard {
     }
 
     pub fn in_mode(d: crate::decoder::Decode, mode: Mode) -> Self {
-        Heard { message: if mode == Mode::Wspr { Message::read_beacon(&d.text) } else { Message::read(&d.text) }, text: d.text, hz: d.hz, snr: d.snr, dt: d.dt, kinds: vec![], country: None }
+        Heard { message: if mode == Mode::Wspr { Message::read_beacon(&d.text) } else { Message::read(&d.text) }, text: d.text, hz: d.hz, snr: d.snr, dt: d.dt, kinds: vec![], country: None, late: false }
     }
 }
 
@@ -476,20 +478,7 @@ impl Sequence {
             return news;
         }
         if n.step == Step::Cq {
-            // Only a first call: somebody who is still at the end of a contact with us does not start one.
-            let calls_us = |h: &&Heard| {
-                matches!(&h.message, Message::To { to, says: Says::Grid(_) | Says::Nothing | Says::Report(_) | Says::Exchange { roger: false, .. }, .. } if same_station(to, &self.me))
-            };
-            let far = |h: &Heard| match &h.message {
-                Message::To { says: Says::Grid(g), .. } => place::way(&self.grid, g).map_or(0.0, |(km, _)| km),
-                _ => 0.0,
-            };
-            let better = |a: &&Heard, b: &&Heard| match self.rules.respond {
-                Respond::Farthest => far(a).total_cmp(&far(b)).then(a.snr.total_cmp(&b.snr)),
-                _ => a.snr.total_cmp(&b.snr),
-            };
-            let best = all.iter().filter(calls_us).filter(|_| self.rules.auto && self.rules.respond != Respond::Ask).max_by(better);
-            if let Some(h) = best.cloned() {
+            if let Some(h) = self.caller(all).cloned() {
                 self.answer(&h, period);
             } else if n.tries >= self.rules.cq_tries {
                 self.now = None;
@@ -499,15 +488,17 @@ impl Sequence {
         }
         let Some(them) = n.with.as_ref().map(|c| c.call.clone()) else { return news };
         let hound = self.is_hound();
-        // On a busy band the call sign of the Fox can be missing in its message. There is only one that sends such.
-        let nameless = |h: &Heard| hound && h.message.from().is_none() && matches!(h.message, Message::Both { .. });
-        let theirs = |h: &&Heard| h.message.from().is_some_and(|f| same_station(f, &them)) || nameless(h);
+        let theirs = |h: &&Heard| self.is_theirs(h, &them);
         if let Some(h) = all.iter().filter(theirs).find(|h| h.message.is_for(&self.me)) {
             news.extend(self.go_on(h, period));
             return news;
         }
         // In a contest the thanks to us can come together with a message to the next one.
         let thanked = all.iter().filter(theirs).any(|h| h.text.starts_with("TU; "));
+        let other = all.iter().filter(theirs).find_map(|h| match &h.message {
+            Message::To { to, .. } => Some(to.clone()),
+            _ => None,
+        });
         let most = self.most_tries();
         let n = self.now.as_mut().expect("it was there above");
         if thanked && n.step == Step::RReport && n.tries > 0 && !n.complete {
@@ -525,10 +516,6 @@ impl Sequence {
             }
             return news;
         }
-        let other = all.iter().filter(theirs).find_map(|h| match &h.message {
-            Message::To { to, .. } => Some(to.clone()),
-            _ => None,
-        });
         if let Some(with) = other.filter(|_| n.step == Step::Answer && !hound) {
             self.now = None;
             news.push(News::Busy { call: them, with });
@@ -541,6 +528,43 @@ impl Sequence {
     }
 
     /// They said something to us.
+    /// Something of a period that was looked at already. Only an answer changes anything: that nobody answered, or that
+    /// they talk to somebody else, was decided with the others.
+    pub fn heard_late(&mut self, all: &[Heard], period: Ms) -> Option<News> {
+        let n = self.now.as_ref().filter(|n| n.even != self.mode.is_even(period))?;
+        if n.step == Step::Cq {
+            let h = self.caller(all)?.clone();
+            self.answer(&h, period);
+            return None;
+        }
+        let them = n.with.as_ref()?.call.clone();
+        let h = all.iter().find(|h| self.is_theirs(h, &them) && h.message.is_for(&self.me))?;
+        self.go_on(h, period)
+    }
+
+    /// Who gets the answer to our CQ.
+    fn caller<'a>(&self, all: &'a [Heard]) -> Option<&'a Heard> {
+        // Only a first call: somebody who is still at the end of a contact with us does not start one.
+        let calls_us = |h: &&Heard| {
+            matches!(&h.message, Message::To { to, says: Says::Grid(_) | Says::Nothing | Says::Report(_) | Says::Exchange { roger: false, .. }, .. } if same_station(to, &self.me))
+        };
+        let far = |h: &Heard| match &h.message {
+            Message::To { says: Says::Grid(g), .. } => place::way(&self.grid, g).map_or(0.0, |(km, _)| km),
+            _ => 0.0,
+        };
+        let better = |a: &&Heard, b: &&Heard| match self.rules.respond {
+            Respond::Farthest => far(a).total_cmp(&far(b)).then(a.snr.total_cmp(&b.snr)),
+            _ => a.snr.total_cmp(&b.snr),
+        };
+        all.iter().filter(calls_us).filter(|_| self.rules.auto && self.rules.respond != Respond::Ask).max_by(better)
+    }
+
+    fn is_theirs(&self, h: &Heard, them: &str) -> bool {
+        // On a busy band the call sign of the Fox can be missing in its message. There is only one that sends such.
+        let nameless = || self.is_hound() && h.message.from().is_none() && matches!(h.message, Message::Both { .. });
+        h.message.from().is_some_and(|f| same_station(f, them)) || nameless()
+    }
+
     fn go_on(&mut self, h: &Heard, period: Ms) -> Option<News> {
         let (contest, auto, hound, activity) = (self.rules.activity.locators(), self.rules.auto, self.is_hound(), self.rules.activity);
         let mine = self.exchange().unwrap_or(self.grid.clone());
