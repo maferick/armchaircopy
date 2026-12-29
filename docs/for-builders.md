@@ -47,11 +47,39 @@ nothing changes. With `--measure <WAV file> --drawing-costs 115`, which acts as 
 | Waiting, no sound | 58 % of one core | 15 % |
 | Listening and decoding | 98 % | 37 % |
 
-## Licences
+## Where things come from
 
-The slow modes were written from the articles about JT65 (Taylor, QEX 2005; Franke and Taylor, QEX 2016) and the
-descriptions of WSPR and JT4 by Andy Talbot, G4JNT. The decoder of FT8 and FT4 is our own. It was written after reading how WSJT-X does it, without taking over its code. Its two
-code tables come from the files that the makers of FT8 published with their article.
+The code is our own. It was written from the articles, and after reading the source of WSJT-X, without taking over its code.
+A program that wants to understand the others has to use the same numbers and the same lists. Those are here:
+
+| What | Where it is from |
+|---|---|
+| The messages of FT8 and FT4 | the article in QEX (Franke, Somerville and Taylor, 2020), and `packjt77.f90` of WSJT-X |
+| The two code tables of FT8 and FT4, `own/tables.rs` | files that the makers published with that article. They come with ft8_lib |
+| The sections of Field Day and the states of FT Roundup, `packing.rs` | the lists `csec` and `cmult` in `packjt77.f90` of WSJT-X |
+| The messages of JT65, JT9 and JT4, `packing72.rs` | the article about JT65 (Taylor, QEX 2005). What came later: `packjt.f90` of WSJT-X |
+| The prefixes of JT65 | the list in that article. HK0, KC4 and E5: `pfx.f90` of WSJT-X |
+| The error correction of JT65 | the same article, and Franke and Taylor, QEX 2016, for the idea of how to read it |
+| WSPR and JT4 | the descriptions by Andy Talbot, G4JNT. Long call signs in WSPR: `wsprd_utils.c` and `nhash.c` of WSJT-X |
+| The known tones of JT9 | the user guide of WSJT-X |
+| The usual frequencies, `places.rs` | `FrequencyList.cpp` of WSJT-X |
+| Talking to other programs, and to WSPRnet | `NetworkMessage.hpp` and `wsprnet.cpp` of WSJT-X |
+| Expeditions: how the turns go, and the code that proves who it is | the guides, and `foxgen.f90`, `otpgenerator.cpp` and `FoxVerifier.cpp` of WSJT-X |
+| The quick tanh in `own/repair.rs` | `fast_tanh` of ft8_lib |
+
+**Numbers that are the same as in WSJT-X, though the protocol does not ask for them.** They are in the decoder of FT8 and FT4.
+We learned them by reading, and they work well:
+
+| | |
+|---|---|
+| Rounds of the error correction | at most 30, and it stops after 5 without getting better |
+| The second way of repairing starts from | the sums of the first 3 rounds |
+| Looking for signals | 4 steps in time for each symbol, 2 in frequency for each tone |
+| How good a place is | the known tone against the other six |
+| What counts as noise there | the value that 40 % of the places stay under |
+| Cutting out one signal of FT8 | from 192000 points to 3200, from 1.5 tones below to 8.5 above, with soft edges of 100 |
+
+## Licences
 
 Used directly: ft8_lib for making messages (MIT), shackpatch (MIT), eframe/egui (MIT or Apache 2.0), cpal
 (Apache 2.0), rustfft (MIT or Apache 2.0), the list of countries by AD1C (MIT), and the letters Barlow (OFL 1.1). [All others](../THIRD-PARTY-NOTICES.md); none

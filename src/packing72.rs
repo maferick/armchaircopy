@@ -11,7 +11,9 @@
 //! | WSPR, whole square | <PJ4/K1ABC> FK52UD 37       |
 //!
 //! Written from "The JT65 Communications Protocol" by Joe Taylor, K1JT (QEX, September 2005), and from the
-//! descriptions of WSPR and JT4 by Andy Talbot, G4JNT. The numbers are a part of the protocols.
+//! descriptions of WSPR and JT4 by Andy Talbot, G4JNT. What came later is not in those: the numbers of CQ, QRZ and DE with
+//! a long call sign, reports outside -01 to -30, and how WSPR writes a long call sign. For that, `packjt.f90`, `pfx.f90`,
+//! `wsprd_utils.c` and `nhash.c` of WSJT-X were read. The numbers are a part of the protocols, and the code is our own.
 
 use std::collections::BTreeMap;
 
@@ -24,7 +26,7 @@ const QRZ: u32 = CALLS + 2;
 /// Calls on one frequency, and listens on another.
 const CQ_ON: u32 = CALLS + 3;
 const DE: u32 = 267_796_945;
-/// CQ, QRZ and DE with the first or the last part of a long call sign.
+/// CQ, QRZ and DE with the first or the last part of a long call sign. These and DE were read in `packjt.f90`.
 const LONG: [(&str, u32, u32); 3] = [("CQ", 262_178_563, 267_649_090), ("QRZ", 264_002_072, 267_698_375), ("DE", 265_825_581, 267_747_660)];
 const BEFORE: u32 = 37 * 37 * 37 * 37;
 const AFTER: u32 = 37 * 37 * 37;
@@ -33,7 +35,8 @@ const LOCATORS: u32 = 180 * 180;
 /// This bit says that it is a text.
 const IS_TEXT: u32 = 1 << 15;
 
-/// What can stand before a call sign, from the paper; the last two came later. The order is a part of the protocol.
+/// What can stand before a call sign. The order is a part of the protocol. It is the list at the end of the paper, with what
+/// `pfx.f90` of WSJT-X has more or else: HK0 for HK0A, and the last two.
 const FIRST_PARTS: &str = "1A 1S 3A 3B6 3B8 3B9 3C 3C0 3D2 3D2C 3D2R 3DA 3V 3W 3X 3Y 3YB 3YP 4J 4L 4S 4U1I 4U1U 4W 4X 5A 5B 5H 5N 5R \
     5T 5U 5V 5W 5X 5Z 6W 6Y 7O 7P 7Q 7X 8P 8Q 8R 9A 9G 9H 9J 9K 9L 9M2 9M6 9N 9Q 9U 9V 9X 9Y A2 \
     A3 A4 A5 A6 A7 A9 AP BS7 BV BV9 BY C2 C3 C5 C6 C9 CE CE0X CE0Y CE0Z CE9 CM CN CP CT CT3 CU CX CY0 CY9 \
@@ -305,6 +308,7 @@ pub fn is_power(dbm: u32) -> bool {
 }
 
 /// The number of 15 bits that stands for a call sign in WSPR: "lookup3" of Bob Jenkins, which is free for any use.
+/// That it is this one, and begins with 146, was read in `nhash.c` and `wsprd_utils.c` of WSJT-X.
 pub fn short_number(call: &str) -> u32 {
     let start = 0xdead_beef_u32.wrapping_add(call.len() as u32).wrapping_add(146);
     let mut b: Vec<u8> = call.bytes().take(12).collect();

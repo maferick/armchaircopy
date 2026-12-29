@@ -238,7 +238,7 @@ Where a crate offers a choice of licences, the most permissive one was taken. Th
 
 - **ft8_lib** by Kārlis Goba: MIT, https://github.com/kgoba/ft8_lib. The part in `vendor/ft8_lib`, with
   one line changed. See WHERE-FROM.md there. The two code tables in `src/decoder/own/tables.rs` were made from files
-  that come with it.
+  that come with it, and the function `tanh` in `src/decoder/own/repair.rs` is its `fast_tanh`.
 
 ## The list of countries
 

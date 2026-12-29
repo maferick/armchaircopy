@@ -1,4 +1,5 @@
-//! What the signals of the slow modes look like. All of it is published, see the file with the messages.
+//! What the signals of the slow modes look like. The known tones of JT65 are in the QEX article of 2005, those of JT9 in the
+//! user guide of WSJT-X, and those of JT4 and WSPR in the descriptions by Andy Talbot, G4JNT.
 
 use super::{blocks, chain};
 use crate::mode::Mode;

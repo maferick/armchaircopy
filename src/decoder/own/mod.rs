@@ -1,7 +1,8 @@
 //! Our own decoder. It works in rounds: find places where there could be a message, try to read each of them,
 //! take what was read out of the sound, and look again at what was hidden underneath.
 //!
-//! The method was learned from the papers about FT8 and from reading other decoders. The code is our own.
+//! The method was learned from the papers about FT8 and from reading WSJT-X and ft8_lib. The code is our own, except one
+//! small function that says so. Which numbers are the same as in WSJT-X is in `docs/for-builders.md`.
 
 mod find;
 mod listen;

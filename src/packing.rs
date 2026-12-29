@@ -10,8 +10,8 @@
 //! | 3    | TU; W9XYZ K1ABC R 579 MA           | FT Roundup                       |
 //! | 5    | <PA3XYZ> <G4ABC/P> R 590003 IO91NP | EU VHF Contest                   |
 //!
-//! Written from the description in QEX, "The FT4 and FT8 Communication Protocols". The order of the sections and
-//! the states is a part of the protocol.
+//! Written from the description in QEX, "The FT4 and FT8 Communication Protocols", and after reading `packjt77.f90` of
+//! WSJT-X. The code is our own.
 
 use std::collections::BTreeMap;
 
@@ -68,7 +68,8 @@ pub fn calls_in(text: &str) -> impl Iterator<Item = &str> {
     text.split(' ').enumerate().filter(move |(i, _)| two.contains(i)).map(|(_, w)| w)
 }
 
-/// The sections of Field Day, from number 1.
+/// The sections of Field Day, from number 1. The order is a part of the protocol, and was taken from the list `csec` in
+/// `packjt77.f90` of WSJT-X. The file that the makers published with their article has an older list.
 pub const SECTIONS: [&str; 86] = [
     "AB", "AK", "AL", "AR", "AZ", "BC", "CO", "CT", "DE", "EB", "EMA", "ENY", "EPA", "EWA", "GA", "GH", "IA", "ID", "IL", "IN", "KS", "KY",
     "LA", "LAX", "NS", "MB", "MDC", "ME", "MI", "MN", "MO", "MS", "MT", "NC", "ND", "NE", "NFL", "NH", "NL", "NLI", "NM", "NNJ", "NNY",
@@ -77,7 +78,8 @@ pub const SECTIONS: [&str; 86] = [
     "NB",
 ];
 
-/// The states and provinces of FT Roundup, from number 1. After them come X01 to X99.
+/// The states and provinces of FT Roundup, from number 1. After them come X01 to X99. The order is a part of the protocol,
+/// and was taken from the list `cmult` in `packjt77.f90` of WSJT-X. The file with the article stops at DC.
 pub const STATES: [&str; 72] = [
     "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN",
     "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA",
