@@ -26,6 +26,8 @@ Geen radio bij de hand? Kies **Luister naar een voorbeeld** in het menu. Dan zie
 - Zet de radio op **USB** (of USB-data) en op de frequentie die bovenaan staat.
 - Zet het geluid van de radio harder of zachter tot er **Geluid is goed** staat.
 - Berichten verschijnen aan het eind van elke periode. Na een minuut nog niets? Kijk onderaan bij "Als er iets misgaat".
+- **De lijst staat stil** zolang je er met de muis overheen beweegt, zodat je op het station klikt dat je bedoelt. Nieuwe berichten wachten, en komen zodra de muis weg is of stilligt.
+- **Een geluid als iemand je roept:** zet dat aan in Instellingen, Luisteren. Eerst staat het uit. Het gaat nooit naar het apparaat dat je voor zenden koos. Zit je radio op een andere manier aan deze pc? Kijk daar dan of het geluid niet naar de radio gaat.
 
 **Diep decoderen** is een proef voor heel zwakke stations in FT8. Het staat uit tot je het aanzet in Instellingen, Luisteren. Het programma kijkt dan een tweede keer naar elke periode en zet wat het vindt onder de andere berichten, met een klokje ervoor. Een antwoord op zo'n bericht kan een ronde later uitgaan. Het is niet zeker dat een heel zwak bericht klopt, dus kijk twee keer naar een vreemde roepnaam. Late berichten gaan niet naar PSK Reporter of naar andere programma's.
 
@@ -35,7 +37,11 @@ Geen radio bij de hand? Kies **Luister naar een voorbeeld** in het menu. Dan zie
 2. Klik op **Antwoord**, of druk op Enter.
 3. Staat zenden uit, klik dan op **Zet zenden aan**. Het blok rechtsboven is rood zolang zenden aan staat.
 
-De rest gaat vanzelf: jouw rapport, hun rapport en de groet. De lijst rechts laat zien hoe ver je bent. Klik daar op een regel om dat bericht als volgende te zenden.
+De rest gaat vanzelf: jouw rapport, hun rapport en de groet. De lijst rechts laat zien hoe ver je bent. Klik daar op een regel om dat bericht als volgende te zenden. **Stop na deze verbinding** zet het zenden uit als het klaar is, alleen deze keer.
+
+**Is de CQ niet voor jou?** Sommige stations vragen om een deel van de wereld, zoals CQ DX of CQ NA. Ben jij dat waarschijnlijk niet, dan vraagt het programma het eerst. Je kunt toch antwoorden. In Instellingen, Verbindingen kun je deze vraag uitzetten.
+
+**Wie is het?** Naast de roepnaam staat of je dit station al eens gewerkt hebt. **Pagina** opent de pagina van dat station op een website voor radioamateurs in je browser, en alleen als je erop klikt. In Instellingen, Andere programma's kies je welke website.
 
 **Esc** stopt meteen, ook midden in een bericht. **S** zet zenden aan of uit.
 
@@ -118,6 +124,6 @@ GridTracker, JTAlert en Log4OM kunnen meeluisteren. Zet dat aan in Instellingen,
 - **Het geluid is stil:** zet de radio harder, of het niveau van het apparaat in Windows.
 - **Geluid is goed, maar geen berichten:** staat de radio op USB en op de goede frequentie? Kijk daarna naar de klok.
 - **De klok loopt niet gelijk:** deze modes hebben een klok nodig die op een seconde na gelijk loopt. Laat Windows dat doen: Instellingen, Tijd en taal, Datum en tijd, Nu synchroniseren.
-- **Niemand antwoordt:** zoek een lege plek in de waterval en probeer het daar. Klik op **Wie hoort mij** onder het contact: je browser opent dan de kaart van PSK Reporter, met de stations die je het laatste uur hoorden. Het duurt een paar minuten voor een station erop staat.
+- **Niemand antwoordt:** zoek een lege plek in de waterval en probeer het daar. Klik op **Wie hoort mij** onder de verbinding: je browser opent dan de kaart van PSK Reporter, met de stations die je het laatste uur hoorden. Het duurt een paar minuten voor een station erop staat.
 - **"Kijk naar de radio" bovenaan:** de radio zegt niet dat hij ontvangt, of antwoordt niet. Ga nu naar de radio, en zet hem met de hand op ontvangen of schakel hem uit.
 - **Je kunt iets niet vinden:** gebruik het zoekveld boven de instellingen. Dat kent ook de Engelse woorden die je misschien van een ander programma kent, zoals "watchdog".

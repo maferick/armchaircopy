@@ -105,17 +105,17 @@ The browser did not open: {}. The address is {}
 De browser ging niet open: {}. Het adres is {}
 # The main screen
 Stop after this contact
-Stop na dit contact
+Stop na deze verbinding
 Stop after the next contact
-Stop na het volgende contact
+Stop na de volgende verbinding
 The contact is finished, and then sending goes off. Only this time. For every contact, it is in Settings, Sending, Safety.
-Het contact wordt afgemaakt, en dan gaat het zenden uit. Alleen deze keer. Voor elk contact staat het in Instellingen, Zenden, Veiligheid.
+De verbinding wordt afgemaakt, en dan gaat het zenden uit. Alleen deze keer. Voor elke verbinding staat het in Instellingen, Zenden, Veiligheid.
 Goes off after this contact.
-Gaat uit na dit contact.
+Gaat uit na deze verbinding.
 Sending went off after this contact.
-Het zenden ging uit na dit contact.
+Het zenden ging uit na deze verbinding.
 For one time, there is a tick with your contact on the main screen.
-Voor één keer staat er een vinkje bij je contact op het hoofdscherm.
+Voor één keer staat er een vinkje bij je verbinding op het hoofdscherm.
 holds still
 staat stil
 holds still, {} new

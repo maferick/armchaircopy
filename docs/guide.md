@@ -26,6 +26,8 @@ No radio at hand? Choose **Listen to an example** in the menu. You then see a bu
 - Set the radio to **USB** (or USB data) and to the frequency at the top of the screen.
 - Turn the sound of the radio up or down until it says **Sound is good**.
 - Messages appear at the end of each period. Nothing after a minute? Look at "When something goes wrong" below.
+- **The list holds still** while you move the mouse over it, so that you click the station that you meant. New messages wait, and come as soon as the mouse is away or lies still.
+- **A sound when somebody calls you:** turn it on in Settings, Listening. It is off at first. It never goes to the device that you chose for sending. Is your radio on this PC in another way? Then check there that the sound does not go to it.
 
 **Deep decode** is an experiment for very weak stations in FT8, and off until you turn it on in Settings, Listening. The program then looks at each period a second time, and adds what it finds below the others, with a small clock in front. An answer to such a message can go out one round later. It is not certain that a very weak message is right, so look twice at a strange call sign. Late messages do not go to PSK Reporter or to other programs.
 
@@ -35,7 +37,11 @@ No radio at hand? Choose **Listen to an example** in the menu. You then see a bu
 2. Click **Answer**, or press Enter.
 3. If sending is off, click **Turn sending on**. The block at the top right is red as long as sending is on.
 
-The rest goes by itself: your report, their report, and the greeting. The list on the right shows how far you are. Click a line there to send that message next.
+The rest goes by itself: your report, their report, and the greeting. The list on the right shows how far you are. Click a line there to send that message next. **Stop after this contact** turns sending off when it is finished, only this time.
+
+**Is the CQ not for you?** Some stations ask for a part of the world, such as CQ DX or CQ NA. If that is probably not you, the program asks before it answers. You can answer anyway. In Settings, Contacts you can turn this question off.
+
+**Who is it?** Next to the call sign it says whether you worked this station before. **Page** opens its page on a website for radio amateurs in your browser, and only when you click it. In Settings, Other programs you choose which website.
 
 **Esc** stops at once, also halfway a message. **S** turns sending on or off.
 

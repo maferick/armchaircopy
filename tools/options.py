@@ -50,7 +50,7 @@ tx_QSY_check_box | Allow Tx frequency changes while transmitting | The dial may 
 monitor_off_check_box | Monitor off at startup | Does not listen until you say so | {B} | Settings, Listening
 monitor_last_used_check_box | Monitor returns to last used frequency | Sets the radio to the frequency of last time | {B} | Settings, Radio
 alternate_bindings_check_box | Alternate F1-F6 bindings | F1 to F6 choose your messages, as in contest programs | {B} | Settings, Contacts
-disable_TX_on_73_check_box | Disable Tx after sending 73 | Sending goes off after each contact | {B} | Settings, Sending
+disable_TX_on_73_check_box | Disable Tx after sending 73 | Sending goes off after each contact | {B} | Settings, Sending. For one time: the tick with your contact on the main screen
 CW_id_after_73_check_box | CW ID after 73 | Your call sign in Morse after each contact | {B} | Settings, Sending
 CW_id_interval_spin_box | Periodic CW ID interval | Your call sign in Morse every so many minutes | {B} | Settings, Sending
 quick_call_check_box | Double-click on call sets Tx enable | A double-click on a station also turns sending on | {B} | Settings, Sending

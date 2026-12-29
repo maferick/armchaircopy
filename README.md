@@ -69,13 +69,14 @@ still need your other program too.
 - **FT8 and FT4 have a button.** The slow modes [share one](screenshots/jt65.png), and WSPR has [a screen of its own](screenshots/wspr.png).
 - **Sending stays on** until you turn it off, or are away for ten minutes. [A red block](screenshots/contact-sending-on.png) shows it on every screen.
 - **A contact is in [the log](screenshots/log.png) by itself**, and the screen says so. A form first is a setting.
+- **A sound when somebody calls you**, if you [turn it on](screenshots/settings-bell.png). It never goes to the device that you chose for sending. Tried only with a pretend device.
 - **It checks the clock**, [warns](screenshots/clock-warning.png), and does not send when it is wrong.
 - **Two questions at the first start**, and one that can wait. Later there is [a search](screenshots/settings-search.png) over all settings.
 - **You see the messages before you have to answer.** As an experiment that you can turn on, it looks a second time for very weak FT8 messages. Those get [a small clock](screenshots/deep-messages.png).
 - **Another program can choose a station or stop sending**, but [never turn sending on](screenshots/settings-programs.png).
 
 Keys: up and down choose, **Enter** answers, **C** calls CQ, **Esc** stops at once, **S** is the switch for sending.
-Only ideas so far: a sound when somebody calls you, larger steps for the waterfall.
+Only an idea so far: larger steps for the waterfall.
 
 ## What was tried, and what was not
 

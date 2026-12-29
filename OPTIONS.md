@@ -44,7 +44,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Monitor off at startup | Does not listen until you say so | Built | Settings, Listening |
 | Monitor returns to last used frequency | Sets the radio to the frequency of last time | Built | Settings, Radio |
 | Alternate F1-F6 bindings | F1 to F6 choose your messages, as in contest programs | Built | Settings, Contacts |
-| Disable Tx after sending 73 | Sending goes off after each contact | Built | Settings, Sending |
+| Disable Tx after sending 73 | Sending goes off after each contact | Built | Settings, Sending. For one time: the tick with your contact on the main screen |
 | CW ID after 73 | Your call sign in Morse after each contact | Built | Settings, Sending |
 | Periodic CW ID interval | Your call sign in Morse every so many minutes | Built | Settings, Sending |
 | Double-click on call sets Tx enable | A double-click on a station also turns sending on | Built | Settings, Sending |
