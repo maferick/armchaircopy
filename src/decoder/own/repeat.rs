@@ -4,14 +4,13 @@
 
 use rustfft::num_complex::Complex32;
 
-use super::deep::{self, Cells, Hints, PerTone, Spread, TURNS};
-use super::later::{EARLIER, EXTRA, SURE_ENOUGH, Way};
+use super::deep::{self, Cells, Look, Spread};
+use super::later::{EARLIER, Spot};
 use super::listen::{Fading, Heard, Noise};
-use super::memory::Memory;
-use super::repair::{Sure, Word, search};
-use super::shape::{Ft8, Shape};
-use super::signal::{Place, Symbols, symbols, tones_of};
-use super::{Found, Team, Tools, cost, texts};
+use super::repair::{BITS, Sure};
+use super::shape::Ft8;
+use super::signal::{Place, Symbols, symbols};
+use super::{Team, Tools};
 
 /// The message has to be in the period of now too, at least with this much evidence. Otherwise an old message would
 /// be shown as a new one. With 5 that still happened, once in 1500 made-up periods.
@@ -29,12 +28,6 @@ pub struct Left {
     pub picture: Vec<f32>,
 }
 
-/// One place in one of the periods.
-struct Here {
-    symbols: Box<Symbols>,
-    noise: Noise,
-}
-
 impl Tools<Ft8> {
     /// The picture of [`super::find`], scaled so that periods can be added.
     pub fn level_picture(&self, spectrum: &[Complex32]) -> Vec<f32> {
@@ -46,35 +39,27 @@ impl Tools<Ft8> {
         picture
     }
 
-    /// Reads what can only be read by adding up periods.
-    #[expect(clippy::too_many_arguments)]
-    pub fn repeats(&self, now: &Left, left: &[Left], band: (f32, f32), memory: &Memory, spreads: &[Spread], way: Way, team: Team, stop: &(dyn Fn() -> bool + Sync)) -> Vec<Found> {
-        let back = |n: i64| left.iter().find(|l| l.period + 2 * n == now.period);
+    /// The places in the sums of this period and earlier ones: each with one of them, and with all together.
+    pub fn repeat_places<'a>(&self, now: &[f32], left: &'a [Left], period: i64, band: (f32, f32), most: usize, team: Team) -> Vec<(Vec<&'a Left>, Place)> {
+        let back = |n: i64| left.iter().find(|l| l.period + 2 * n == period);
         let earlier: Vec<&Left> = (1..=EARLIER).filter_map(back).collect();
-        // Each with the period of now, and all of them together.
         let mut sets: Vec<Vec<&Left>> = earlier.iter().map(|l| vec![*l]).collect();
         if earlier.len() > 1 {
             sets.push(earlier);
         }
-        let mut jobs: Vec<(Vec<&Left>, Place)> = vec![];
-        for set in sets {
-            if stop() {
-                return vec![];
-            }
-            let mut sum = now.picture.clone();
-            for l in &set {
+        let places = |set: &Vec<&'a Left>| {
+            let mut sum = now.to_vec();
+            for l in set {
                 sum.iter_mut().zip(&l.picture).for_each(|(s, p)| *s += p);
             }
-            jobs.extend(self.finder.places_in(&sum, band.0, band.1, way.repeat_places()).into_iter().map(|p| (set.clone(), p)));
-        }
-        team.all(&jobs, stop, |(set, place)| {
-            let spectra: Vec<&[Complex32]> = std::iter::once(now).chain(set.iter().copied()).map(|l| &l.spectrum[..]).collect();
-            self.read_together(&spectra, place, memory, spreads)
-        })
+            let places = self.finder.places_in(&sum, band.0, band.1, most);
+            Some(places.into_iter().map(|p| (set.clone(), p)).collect::<Vec<_>>())
+        };
+        team.all(&sets, || false, places).into_iter().flatten().collect()
     }
 
-    /// Tries to read one place in several periods at once. The first one is the period of now.
-    fn read_together(&self, spectra: &[&[Complex32]], place: &Place, memory: &Memory, spreads: &[Spread]) -> Option<Found> {
+    /// The first look at one place in several periods at once. The first one is the period of now.
+    pub fn first_look_together(&self, spectra: &[&[Complex32]], place: &Place, spreads: &[Spread]) -> Option<Spot> {
         let cut = |s: &&[Complex32]| {
             let mut cut = self.transforms.cut(s, place.hz, false);
             let power = cut.iter().map(|c| c.norm_sqr()).sum::<f32>() / cut.len() as f32;
@@ -82,97 +67,35 @@ impl Tools<Ft8> {
             cut
         };
         let cuts: Vec<Vec<Complex32>> = spectra.iter().map(cut).collect();
+        let mut spot = Spot::new(*place, true);
         for at in self.finder.exactly_in_all(&cuts, place.start, EXACT) {
             let here = |(cut, (start, off)): (&Vec<Complex32>, &(i32, f32))| {
                 let symbols = symbols::<Ft8>(cut, *start, *off);
-                Noise::new::<Ft8>(&symbols).map(|noise| Here { symbols, noise })
+                Noise::new::<Ft8>(&symbols).map(|noise| (symbols, noise))
             };
-            let Some(periods) = cuts.iter().zip(&at).map(here).collect::<Option<Vec<Here>>>() else { continue };
-            if periods.iter().map(|p| p.noise.right).sum::<usize>() < RIGHT * periods.len() {
+            let Some(periods) = cuts.iter().zip(&at).map(here).collect::<Option<Vec<(Box<Symbols>, Noise)>>>() else { continue };
+            if periods.iter().map(|(_, noise)| noise.right).sum::<usize>() < RIGHT * periods.len() {
                 continue;
             }
-            let at = Place { start: at[0].0, hz: place.hz + at[0].1 };
-            if let Some(found) = self.read_periods(&periods, at, memory, spreads) {
-                return Some(found);
+            let mut sure: Sure = [0.0; BITS];
+            for (symbols, noise) in &periods {
+                let one = Heard::<Ft8>::new(symbols, noise, Fading(1000.0, 4)).bits(2, &self.bessel);
+                sure.iter_mut().zip(&one).for_each(|(s, o)| *s += o);
             }
-        }
-        None
-    }
-
-    fn read_periods(&self, periods: &[Here], place: Place, memory: &Memory, spreads: &[Spread]) -> Option<Found> {
-        let believe = |word: Word, evidence: Vec<f32>| {
-            if evidence[0] < NOW || evidence[1..].iter().any(|e| *e < 0.0) {
-                return None;
-            }
-            let m = texts::read(word.0, &memory.calls)?;
-            let quality = evidence.iter().sum::<f32>() - cost(&m, memory, false) - EXTRA;
-            (quality >= SURE_ENOUGH).then(|| Found::new::<Ft8>(word, m, quality, place))
-        };
-        let heard: Vec<Heard<Ft8>> = periods.iter().map(|p| Heard::new(&p.symbols, &p.noise, Fading(1000.0, 4))).collect();
-        let sum = |n: usize| {
-            let each: Vec<Sure> = heard.iter().map(|h| h.bits(n, &self.bessel)).collect();
-            std::array::from_fn(|b| each.iter().map(|s| s[b]).sum()) as Sure
-        };
-        let three = sum(3);
-        let likely = deep::likely(Some(&three));
-        let cells: Vec<Cells> = periods
-            .iter()
-            .map(|p| {
-                let cells = Cells::new(&p.symbols, &p.noise);
+            let likely = deep::likely(Some(&sure));
+            let lined_up = |(symbols, noise): &(Box<Symbols>, Noise)| {
+                let cells = Cells::new(symbols, noise);
                 let (hz, seconds) = cells.line_up(&likely, 1)[0];
                 cells.turned(hz, seconds)
-            })
-            .collect();
-        let nothing = deep::likely(None);
-        let first: Vec<(Vec<Hints>, Vec<PerTone>)> = spreads
-            .iter()
-            .map(|spread| {
-                let mut hints = vec![Hints::new(); cells.len()];
-                let tones = cells.iter().zip(&mut hints).map(|(c, h)| deep::follow(c, spread, &nothing, h, 6)).collect();
-                (hints, tones)
-            })
-            .collect();
-        let best = first.iter().map(|(_, tones)| tones.iter().map(deep::signal).sum::<f32>()).fold(f32::MIN, f32::max);
-        if best < deep::SIGNAL {
-            return None;
+            };
+            let cells: Vec<Cells> = periods.iter().map(lined_up).collect();
+            spot.add(Place { start: at[0].0, hz: place.hz + at[0].1 }, Look::first(&cells, spreads));
         }
-        let words = |bits: &Sure, thorough: bool| {
-            let (word, first) = self.repair.talk(bits, 30);
-            let searched = if word.is_none() && thorough { [search(bits, false), search(&first, false)] } else { [None, None] };
-            (word.is_some(), word.into_iter().chain(searched.into_iter().flatten()).collect::<Vec<Word>>())
-        };
-        for bits in [sum(1), three] {
-            for word in words(&bits, true).1 {
-                let tones = tones_of::<Ft8>(&word);
-                if let Some(found) = believe(word, heard.iter().map(|h| h.evidence(&tones, 0, 1, &self.bessel)).collect()) {
-                    return Some(found);
-                }
-            }
-        }
-        // The same with the phase followed in each period. What is known about the message they share.
-        for (spread, (mut hints, tones)) in spreads.iter().zip(first) {
-            let mut known: Option<Sure> = None;
-            for turn in 0..TURNS {
-                let mut sum = [[0f32; 8]; Ft8::SYMBOLS];
-                let likely = deep::likely(known.as_ref());
-                for (i, (c, h)) in cells.iter().zip(&mut hints).enumerate() {
-                    let each = if turn == 0 { tones[i] } else { deep::follow(c, spread, &likely, h, 3) };
-                    sum.iter_mut().zip(&each).for_each(|(s, e)| s.iter_mut().zip(e).for_each(|(s, e)| *s += e));
-                }
-                let bits = deep::bits_of(&sum, known.as_ref());
-                let (fits, all) = words(&bits, turn != 1);
-                for word in all {
-                    let tones = tones_of::<Ft8>(&word);
-                    if let Some(found) = believe(word, cells.iter().map(|c| deep::evidence(c, spread, &tones)).collect()) {
-                        return Some(found);
-                    }
-                }
-                if fits {
-                    break;
-                }
-                known = Some(deep::opinion(&self.repair, &bits));
-            }
-        }
-        None
+        spot.with_a_signal()
     }
+}
+
+/// Whether the message is in each of the periods, and certainly in this one.
+pub fn in_all(evidence: &[f32]) -> bool {
+    evidence[0] >= NOW && evidence[1..].iter().all(|e| *e >= 0.0)
 }

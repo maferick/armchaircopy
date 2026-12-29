@@ -3,27 +3,31 @@
 //!
 //! It has a memory of its own. So the ordinary messages are the same with it and without it.
 
-use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rustfft::num_complex::Complex32;
 
-use super::deep::{self, Cells, Spread};
+use super::deep::{self, Cells, Look, Spread};
 use super::listen::{Fading, Heard, Noise};
 use super::memory::Memory;
 use super::repair::Word;
-use super::repeat::Left;
+use super::repeat::{self, Left};
 use super::shape::{Ft8, Shape};
 use super::signal::{Place, symbols};
-use super::{Changed, Found, HAS_CHANGED, Hopeless, Looked, Team, Tools, cost, texts};
+use super::{Changed, Found, HAS_CHANGED, Looked, Team, Tools, cost, texts};
 use crate::decoder::{Ask, Decode, LookAgain};
 
 /// What it takes to believe a message here: more than in the ordinary look, because so many places are tried.
 pub const SURE_ENOUGH: f32 = 10.0;
 /// What a message costs extra for being read this way.
 pub const EXTRA: f32 = 2.0;
-const ROUNDS: usize = 5;
+/// Exact places to try in the end, for every place where nothing was read.
+const EXACT: usize = 6;
+/// A signal is taken out again when another one was read this near, in Hz.
+const NEXT_TO: f32 = 56.0;
 /// Nothing can be read that is weaker than this, in dB, also not from three periods together.
 const WEAKEST: f32 = -28.0;
 /// Repeats from so many turns of the same station ago.
@@ -107,71 +111,129 @@ impl LookAgain for Deeper {
         // These wait for the end, because a call sign in them may become known.
         let mut unnamed: Vec<Found> = vec![];
         let mut have: BTreeSet<Word> = found.iter().map(|f| f.word).collect();
-        let mut hopeless: Vec<Hopeless> = vec![];
-        let mut learned: Vec<u32> = vec![];
-        let mut changed = Changed(vec![]);
         let period = ask.when.map(|w| w.div_euclid(Ft8::MODE.period_ms()));
         self.left.retain(|l| period.is_some_and(|p| (1..=2 * EARLIER).contains(&(p - l.period))));
-        for _ in 0..ROUNDS {
-            let mut places = tools.finder.places(&tools.transforms.sound(&spectrum), ask.from_hz, ask.to_hz, most);
-            hopeless.retain(|h| changed.at::<Ft8>(h.place.hz) < HAS_CHANGED && !learned.iter().any(|call| h.could_be(*call)));
-            learned.clear();
-            places.retain(|p| !hopeless.iter().any(|h| h.place.hz == p.hz && h.place.start == p.start));
-            let mut new = vec![];
-            let (memory, spreads) = (&self.memory, &self.spreads);
-            let read = |p: &Place| {
-                let ordinary = tools.read(&spectrum, p, memory, ask.special, SURE_ENOUGH);
-                Some(ordinary.or_else(|h| tools.read_deep(&spectrum, p, memory, ask.special, spreads, (exact, line_ups)).ok_or(h)))
+        let band = (ask.from_hz, ask.to_hz);
+        let (team, spreads) = (self.team, &self.spreads);
+
+        // Always the first of these steps that has something to do. What it finds is taken out of the sound at once, and then it
+        // begins again with the places that changed. So the likeliest messages come first, whenever it has to stop.
+        let mut spots: Vec<Mutex<Spot>> = vec![];
+        // The places that were tried, and those of which all exact places were tried too. The same in the sums of periods.
+        let mut tried: BTreeMap<(i32, u32), (Place, bool)> = BTreeMap::new();
+        let mut tried_together: BTreeSet<(usize, i64, (i32, u32))> = BTreeSet::new();
+        let mut before = vec![Complex32::default(); spectrum.len()];
+        let (mut new_sound, mut together, mut recalled) = (true, !self.left.is_empty(), 0);
+        let mut picture: Vec<f32> = vec![];
+        while !stop() {
+            let step = spots.iter().map(|s| s.lock().unwrap().step).min().unwrap_or(STEPS);
+            let memory = &self.memory;
+            // What was read in this step. Its neighbours are only worth a look when it is out of the sound.
+            let read: Mutex<Vec<Place>> = Mutex::new(vec![]);
+            let is_read = |p: &Place| read.lock().unwrap().iter().any(|r| (r.hz - p.hz).abs() < 4.0 && (r.start - p.start).abs() < 20);
+            let keep = |f: Found| {
+                (!have.contains(&f.word)).then(|| {
+                    read.lock().unwrap().push(f.place);
+                    f
+                })
             };
-            for r in self.team.all(&places, stop, read) {
-                match r {
-                    Ok(f) => new.push(f),
-                    Err(h) => hopeless.push(h),
+            let go_on = |s: &mut Spot| tools.go_on(&spectrum, s, memory, ask.special, spreads).and_then(keep);
+            let mut new: Vec<Found> = vec![];
+            let mut add = |results: Vec<(Spot, Option<Found>)>, spots: &mut Vec<Mutex<Spot>>| {
+                for (spot, f) in results {
+                    match f {
+                        Some(f) => new.push(f),
+                        None => spots.push(Mutex::new(spot)),
+                    }
                 }
-            }
-            new.retain(|f| !have.contains(&f.word));
-            if new.is_empty() {
-                new = self.team.all(&memory.expected(found.iter()), stop, |e| tools.recall(&spectrum, e, memory));
-            }
-            if new.is_empty() && !self.left.is_empty() && !stop() {
-                let picture = tools.level_picture(&spectrum);
-                let now = Left { period: period.unwrap_or(0), spectrum: std::mem::take(&mut spectrum), picture };
-                new = tools.repeats(&now, &self.left, (ask.from_hz, ask.to_hz), memory, spreads, way, self.team, stop);
-                spectrum = now.spectrum;
-                new.retain(|f| !have.contains(&f.word));
+                // The clearest first.
+                spots.sort_by(|a, b| b.lock().unwrap().signal().total_cmp(&a.lock().unwrap().signal()));
+            };
+            let more_exact = step == STEPS && !together && exact < EXACT && tried.values().any(|t| !t.1);
+            if new_sound || more_exact {
+                let (places, exacts) = if new_sound {
+                    new_sound = false;
+                    let changed = Changed::between::<Ft8>(&before, &spectrum);
+                    before.copy_from_slice(&spectrum);
+                    let is_new = |hz: f32| changed.at::<Ft8>(hz) >= HAS_CHANGED;
+                    tried.retain(|_, (p, _)| !is_new(p.hz));
+                    tried_together.retain(|(_, _, (_, hz))| !is_new(f32::from_bits(*hz)));
+                    spots.retain(|s| !is_new(s.lock().unwrap().rough.hz));
+                    together = !self.left.is_empty();
+                    picture = tools.level_picture(&spectrum);
+                    let mut places = tools.finder.places_in(&picture, band.0, band.1, most);
+                    places.retain(|p| !tried.contains_key(&key(p)));
+                    tried.extend(places.iter().map(|p| (key(p), (*p, false))));
+                    (places, 0..exact)
+                } else {
+                    let rest = tried.values().filter(|t| !t.1).map(|t| t.0).collect();
+                    tried.values_mut().for_each(|t| t.1 = true);
+                    (rest, exact..EXACT)
+                };
+                let look = |p: &Place| {
+                    if is_read(p) {
+                        return None;
+                    }
+                    let mut spot = tools.first_look(&spectrum, p, exacts.clone(), line_ups, spreads)?;
+                    let found = go_on(&mut spot);
+                    Some((spot, found))
+                };
+                add(team.all(&places, stop, look), &mut spots);
+            } else if (recalled == 0 && step >= 2) || (recalled == 1 && step == STEPS && !together) {
+                recalled += 1;
+                new = team.all(&memory.expected(found.iter()), stop, |e| tools.recall(&spectrum, e, memory).and_then(keep));
+            } else if together && step >= 3 {
+                together = false;
+                let period = period.unwrap_or(0);
+                let mut jobs = tools.repeat_places(&picture, &self.left, period, band, way.repeat_places(), team);
+                jobs.retain(|(set, p)| tried_together.insert((set.len(), period - set[0].period, key(p))));
+                let look = |(set, p): &(Vec<&Left>, Place)| {
+                    if is_read(p) {
+                        return None;
+                    }
+                    let spectra: Vec<&[Complex32]> = std::iter::once(&spectrum[..]).chain(set.iter().map(|l| &l.spectrum[..])).collect();
+                    let mut spot = tools.first_look_together(&spectra, p, spreads)?;
+                    let found = go_on(&mut spot);
+                    Some((spot, found))
+                };
+                add(team.all(&jobs, stop, look), &mut spots);
+            } else if step < STEPS {
+                let next: Vec<&Mutex<Spot>> = spots.iter().filter(|s| s.lock().unwrap().step == step).collect();
+                new = team.all(&next, stop, |s| {
+                    let mut s = s.lock().unwrap();
+                    if is_read(&s.exact[0]) { None } else { go_on(&mut s) }
+                });
+            } else {
+                break;
             }
             new.sort_by(|a, b| b.quality.total_cmp(&a.quality));
-            let before = (found.len(), spectrum.clone());
+            let had = found.len();
             for mut f in new {
                 if have.insert(f.word) {
-                    learned.extend(self.memory.learn(&f));
+                    self.memory.learn(&f);
                     let received = tools.transforms.received(&spectrum, &f.tones, &mut f.place, true);
                     received.take_out::<Ft8>(&mut spectrum);
                     taken.push(received);
                     found.push(f);
                 }
             }
-            if found.len() > before.0 {
-                let ready = stop();
-                if !ready {
-                    tools.take_out_again(&mut spectrum, &mut found, &mut taken);
-                }
-                let mut new = found[before.0..].to_vec();
-                tools.measure(&mut spectrum.clone(), &mut new, &taken[before.0..], seconds);
-                let (later, now): (Vec<Found>, _) = new.into_iter().partition(|f| f.text.contains("<...>"));
-                unnamed.extend(later);
-                give(&now, say);
-                if ready {
-                    break;
-                }
-            } else {
-                break;
+            if found.len() == had {
+                continue;
             }
-            changed = Changed::between::<Ft8>(&before.1, &spectrum);
+            new_sound = true;
+            let fresh: Vec<f32> = found[had..].iter().map(|f| f.place.hz).collect();
+            for (f, r) in found.iter_mut().zip(&mut taken).filter(|(f, _)| fresh.iter().any(|hz| (hz - f.place.hz).abs() < NEXT_TO)) {
+                tools.take_out_again(&mut spectrum, std::slice::from_mut(f), std::slice::from_mut(r));
+            }
+            let mut new = found[had..].to_vec();
+            tools.measure(&mut spectrum.clone(), &mut new, &taken[had..], seconds);
+            let (later, now): (Vec<Found>, _) = new.into_iter().partition(|f| f.text.contains("<...>"));
+            unnamed.extend(later);
+            give(&now, say);
         }
         if let Some(period) = period {
-            let picture = tools.level_picture(&spectrum);
-            self.left.push(Left { period, spectrum: spectrum.clone(), picture });
+            let picture = if new_sound { tools.level_picture(&spectrum) } else { picture };
+            self.left.push(Left { period, spectrum, picture });
         }
         self.memory.name(&mut unnamed);
         give(&unnamed, say);
@@ -235,25 +297,97 @@ impl Choice {
     }
 }
 
+/// To find a place again.
+fn key(p: &Place) -> (i32, u32) {
+    (p.start, p.hz.to_bits())
+}
+
+/// A place with a signal that could not be read yet.
+pub struct Spot {
+    rough: Place,
+    exact: Vec<Place>,
+    /// The clearest first, each with which exact place it is of.
+    looks: Vec<(usize, Look)>,
+    /// What is next: the quick error correction, back and forth, the thorough one, the ordinary way.
+    step: usize,
+    /// In several periods at once.
+    together: bool,
+}
+
+const STEPS: usize = 4;
+
+impl Spot {
+    pub fn new(rough: Place, together: bool) -> Spot {
+        Spot { rough, exact: vec![], looks: vec![], step: 0, together }
+    }
+
+    pub fn add(&mut self, exact: Place, looks: Vec<Look>) {
+        self.looks.extend(looks.into_iter().map(|l| (self.exact.len(), l)));
+        self.exact.push(exact);
+    }
+
+    pub fn with_a_signal(mut self) -> Option<Spot> {
+        self.looks.sort_by(|a, b| b.1.signal.total_cmp(&a.1.signal));
+        // The exact place that is the clearest is the first.
+        let clearest = self.looks.first()?.0;
+        self.exact.swap(0, clearest);
+        for (at, _) in &mut self.looks {
+            *at = if *at == clearest { 0 } else if *at == 0 { clearest } else { *at };
+        }
+        Some(self)
+    }
+
+    fn signal(&self) -> f32 {
+        self.looks[0].1.signal
+    }
+}
+
 impl Tools<Ft8> {
-    /// Tries to read a message at this place by following its phase.
-    fn read_deep(&self, spectrum: &[Complex32], place: &Place, memory: &Memory, in_contest: bool, spreads: &[Spread], (exact, line_ups): (usize, usize)) -> Option<Found> {
+    /// Follows the phase at a place, just enough to see whether there is a signal.
+    fn first_look(&self, spectrum: &[Complex32], place: &Place, exact: Range<usize>, line_ups: usize, spreads: &[Spread]) -> Option<Spot> {
         let cut = self.transforms.cut(spectrum, place.hz, false);
-        for (start, off) in self.finder.exactly(&cut, place.start, exact) {
+        let mut spot = Spot::new(*place, false);
+        for (start, off) in self.finder.exactly(&cut, place.start, exact.end).into_iter().skip(exact.start) {
             let symbols = symbols::<Ft8>(&cut, start, off);
             let Some(noise) = Noise::new::<Ft8>(&symbols).filter(|n| n.right >= Ft8::LEAST_RIGHT) else { continue };
-            let sure = Heard::<Ft8>::new(&symbols, &noise, Fading(1000.0, 4)).bits(3, &self.bessel);
-            let believe = |word: Word, evidence: f32| {
-                let m = texts::read(word.0, &memory.calls)?;
-                let quality = evidence - cost(&m, memory, in_contest) - EXTRA;
-                (quality >= SURE_ENOUGH).then(|| Found::new::<Ft8>(word, m, quality, Place { start, hz: place.hz + off }))
-            };
-            let found = deep::read(&Cells::new(&symbols, &noise), spreads, &self.repair, &sure, line_ups, believe);
-            if found.is_some() {
-                return found;
-            }
+            let sure = Heard::<Ft8>::new(&symbols, &noise, Fading(1000.0, 4)).bits(2, &self.bessel);
+            let cells = Cells::new(&symbols, &noise);
+            let looks = cells.line_up(&deep::likely(Some(&sure)), line_ups).into_iter();
+            spot.add(Place { start, hz: place.hz + off }, looks.flat_map(|(hz, seconds)| Look::first(&[cells.turned(hz, seconds)], spreads)).collect());
         }
-        None
+        spot.with_a_signal()
+    }
+
+    /// The next step for a place, each more expensive than the one before.
+    fn go_on(&self, spectrum: &[Complex32], spot: &mut Spot, memory: &Memory, in_contest: bool, spreads: &[Spread]) -> Option<Found> {
+        let Spot { rough, exact, looks, step, together } = spot;
+        *step += 1;
+        let believe = |at: usize, look: &Look, word: Word| {
+            let evidence = look.evidence(spreads, &word);
+            if *together && !repeat::in_all(&evidence) {
+                return None;
+            }
+            let m = texts::read(word.0, &memory.calls)?;
+            let quality = evidence.iter().sum::<f32>() - cost(&m, memory, in_contest && !*together) - EXTRA;
+            (quality >= SURE_ENOUGH).then(|| Found::new::<Ft8>(word, m, quality, exact[at]))
+        };
+        match *step {
+            1 => looks.iter_mut().take(2).find_map(|(at, look)| look.quick(&self.repair).and_then(|w| believe(*at, look, w))),
+            2 => looks.iter_mut().find_map(|(at, look)| {
+                while !look.over {
+                    if look.began() {
+                        look.follow_on(spreads);
+                    }
+                    if let Some(f) = look.quick(&self.repair).and_then(|w| believe(*at, look, w)) {
+                        return Some(f);
+                    }
+                }
+                None
+            }),
+            3 => looks.iter_mut().find_map(|(at, look)| look.thorough().find_map(|w| believe(*at, look, w))),
+            _ if *together => None,
+            _ => self.read(spectrum, rough, memory, in_contest, SURE_ENOUGH).ok(),
+        }
     }
 }
 

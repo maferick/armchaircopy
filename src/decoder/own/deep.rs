@@ -26,9 +26,11 @@ const ZERO: Complex32 = Complex32::new(0.0, 0.0);
 /// How fast a path may move, in Hz: from hardly at all to a disturbed ionosphere.
 const SPREADS: [f64; 4] = [0.03, 0.15, 0.5, 1.2];
 /// Times back and forth with the error correction.
-pub const TURNS: usize = 4;
+const TURNS: usize = 4;
 /// Less than this and there is no signal at all here.
-pub const SIGNAL: f32 = 40.0;
+const SIGNAL: f32 = 40.0;
+/// Less than this on the usual speeds, and the others need not be tried.
+const SOME_SIGNAL: f32 = 20.0;
 /// Never quite certain about a bit.
 const DOUBT: f32 = 1e-3;
 
@@ -162,14 +164,14 @@ const SHAPES: usize = SYMBOLS;
 
 /// What the tones have said about the path so far: for each symbol how sure, and what.
 #[derive(Clone)]
-pub struct Hints {
+struct Hints {
     sure: Row,
     re: Row,
     im: Row,
 }
 
 impl Hints {
-    pub fn new() -> Hints {
+    fn new() -> Hints {
         Hints { sure: [0.0; ROOM], re: [0.0; ROOM], im: [0.0; ROOM] }
     }
 }
@@ -273,7 +275,7 @@ fn path_of_shapes(spread: &Spread, h: &Hints) -> (Row, Row, Row) {
 
 /// Follows a path through the message, given how likely each tone is. Gives how much better each tone explains what
 /// was heard than noise does, judged by the path that all other symbols agree on.
-pub fn follow(cells: &Cells, spread: &Spread, likely: &PerTone, h: &mut Hints, times: usize) -> PerTone {
+fn follow(cells: &Cells, spread: &Spread, likely: &PerTone, h: &mut Hints, times: usize) -> PerTone {
     /// Only part of the way each time, so that it does not swing.
     const STEP: f32 = 0.7;
     let mut out = [[0f32; 8]; SYMBOLS];
@@ -353,7 +355,7 @@ fn by_tone(value: impl Fn(usize) -> f32) -> [f32; 8] {
 }
 
 /// Back to bits: what the tones say about them, without what was known already.
-pub fn bits_of(heard: &PerTone, known: Option<&Sure>) -> Sure {
+fn bits_of(heard: &PerTone, known: Option<&Sure>) -> Sure {
     let mut out = [0f32; BITS];
     for group in 0..Ft8::DATA {
         let k = symbol_of::<Ft8>(group);
@@ -371,7 +373,7 @@ pub fn bits_of(heard: &PerTone, known: Option<&Sure>) -> Sure {
 }
 
 /// Whether there is a signal at all, whatever it says.
-pub fn signal(heard: &PerTone) -> f32 {
+fn signal(heard: &PerTone) -> f32 {
     let sync: f32 = sync_of::<Ft8>().map(|(k, tone)| heard[k][tone].clamp(-3.0, 6.0)).sum();
     let data = |group: usize| (sum_of(&heard[symbol_of::<Ft8>(group)]) - 8f32.ln()).clamp(-3.0, 6.0);
     sync + (0..Ft8::DATA).map(data).sum::<f32>()
@@ -380,7 +382,7 @@ pub fn signal(heard: &PerTone) -> f32 {
 /// How much better exactly this message explains what was heard than chance does, the phase included. Symbol by symbol,
 /// the known ones first, each judged by a path that only knows the ones before it. For a wrong message the average of
 /// e to this power is at most 1, so the chance that it comes above x by luck is at most e to the power -x.
-pub fn evidence(cells: &Cells, spread: &Spread, tones: &Tones) -> f32 {
+fn evidence(cells: &Cells, spread: &Spread, tones: &Tones) -> f32 {
     let known: Vec<usize> = sync_of::<Ft8>().map(|(k, _)| k).collect();
     let mut order: Vec<usize> = (0..SYMBOLS).filter(|k| cells.there[*k]).collect();
     let far = |k: usize| [3usize, 39, 75].iter().map(|c| c.abs_diff(k)).min().unwrap_or(0);
@@ -420,47 +422,104 @@ pub fn evidence(cells: &Cells, spread: &Spread, tones: &Tones) -> f32 {
 }
 
 /// What the error correction learned, for the next time that the path is followed.
-pub fn opinion(repair: &Repair, bits: &Sure) -> Sure {
+fn opinion(repair: &Repair, bits: &Sure) -> Sure {
     let after = repair.after(bits, 4);
     std::array::from_fn(|b| ((after[b] - bits[b]) * 0.8).clamp(-5.0, 5.0))
 }
 
-/// Tries to read one place. `heard` are the bits of the ordinary way, only used to line up. `believe` says whether a
-/// message is good enough, from the evidence for it.
-pub fn read<T>(cells: &Cells, spreads: &[Spread], repair: &Repair, heard: &Sure, line_ups: usize, believe: impl Fn(Word, f32) -> Option<T>) -> Option<T> {
-    for (hz, seconds) in cells.line_up(&likely(Some(heard)), line_ups) {
-        let cells = cells.turned(hz, seconds);
-        for spread in spreads {
-            let mut hints = Hints::new();
-            let mut known: Option<Sure> = None;
-            for turn in 0..TURNS {
-                let tones = follow(&cells, spread, &likely(known.as_ref()), &mut hints, if turn == 0 { 6 } else { 3 });
-                if turn == 0 && signal(&tones) < SIGNAL {
-                    break;
-                }
-                let bits = bits_of(&tones, known.as_ref());
-                let try_it = |w: Word| believe(w, evidence(&cells, spread, &super::tones_of::<Ft8>(&w)));
-                let (word, first) = repair.talk(&bits, 30);
-                if let Some(w) = word {
-                    match try_it(w) {
-                        None => break,
-                        read => return read,
-                    }
-                }
-                if turn != 1 {
-                    for b in [&bits, &first] {
-                        if let Some(read) = search(b, false).and_then(try_it) {
-                            return Some(read);
-                        }
-                    }
-                }
-                known = Some(opinion(repair, &bits));
-            }
-        }
-    }
-    None
+/// One way to follow the phase at one place, and how far that came. With several periods that say the same, each has a
+/// path of its own, and they share what is known about the message.
+pub struct Look {
+    spread: usize,
+    periods: Vec<Followed>,
+    /// How clear the signal is, whatever it says.
+    pub signal: f32,
+    known: Option<Sure>,
+    turn: usize,
+    /// It cannot go further back and forth.
+    pub over: bool,
+    /// For the thorough error correction, later.
+    open: Vec<Sure>,
 }
 
+struct Followed {
+    cells: Cells,
+    hints: Hints,
+    tones: PerTone,
+}
+
+impl Look {
+    /// The first look at a place, already lined up: the paths that show a signal. This drops most places before
+    /// anything takes long.
+    pub fn first(cells: &[Cells], spreads: &[Spread]) -> Vec<Look> {
+        let nothing = likely(None);
+        let mut out = vec![];
+        let mut most = f32::MIN;
+        // The usual speeds first. If those show nothing at all, the slowest and the fastest will not either.
+        for spread in [1, 2, 0, 3] {
+            if spread % 3 == 0 && most < SOME_SIGNAL {
+                continue;
+            }
+            let one = |cells: &Cells| {
+                let mut hints = Hints::new();
+                let tones = follow(cells, &spreads[spread], &nothing, &mut hints, 3);
+                Followed { cells: cells.clone(), hints, tones }
+            };
+            let periods: Vec<Followed> = cells.iter().map(one).collect();
+            let signal = periods.iter().map(|p| signal(&p.tones)).sum();
+            most = most.max(signal);
+            if signal >= SIGNAL {
+                out.push(Look { spread, periods, signal, known: None, turn: 0, over: false, open: vec![] });
+            }
+        }
+        out
+    }
+
+    /// Follows the phase again, now with what the error correction made of it.
+    pub fn follow_on(&mut self, spreads: &[Spread]) {
+        let likely = likely(self.known.as_ref());
+        for p in &mut self.periods {
+            p.tones = follow(&p.cells, &spreads[self.spread], &likely, &mut p.hints, 3);
+        }
+    }
+
+    /// Whether the quick error correction was tried already.
+    pub fn began(&self) -> bool {
+        self.turn > 0
+    }
+
+    /// The quick error correction on what is heard now.
+    pub fn quick(&mut self, repair: &Repair) -> Option<Word> {
+        let mut tones = self.periods[0].tones;
+        for p in &self.periods[1..] {
+            tones.iter_mut().zip(&p.tones).for_each(|(s, e)| s.iter_mut().zip(e).for_each(|(s, e)| *s += e));
+        }
+        let bits = bits_of(&tones, self.known.as_ref());
+        let (word, first) = repair.talk(&bits, 30);
+        if word.is_some() {
+            self.over = true;
+            return word;
+        }
+        if self.turn != 1 {
+            self.open.extend([bits, first]);
+        }
+        self.known = Some(opinion(repair, &bits));
+        self.turn += 1;
+        self.over = self.turn == TURNS;
+        None
+    }
+
+    /// The thorough error correction, on everything that the quick one could not read.
+    pub fn thorough(&mut self) -> impl Iterator<Item = Word> + use<> {
+        std::mem::take(&mut self.open).into_iter().filter_map(|bits| search(&bits, false))
+    }
+
+    /// The evidence for a message, in each period.
+    pub fn evidence(&self, spreads: &[Spread], word: &Word) -> Vec<f32> {
+        let tones = super::tones_of::<Ft8>(word);
+        self.periods.iter().map(|p| evidence(&p.cells, &spreads[self.spread], &tones)).collect()
+    }
+}
 
 #[cfg(test)]
 mod tests {
