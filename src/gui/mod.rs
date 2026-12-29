@@ -95,6 +95,7 @@ pub struct Window {
     selected: Option<(Ms, Heard)>,
     /// This station calls others, and the user has to say whether they answer it anyway.
     asking: Option<String>,
+    before: Option<contact::Before>,
     list: List,
     only_cq: bool,
     /// Only who has something new for the user, or calls them.
@@ -174,6 +175,7 @@ impl Window {
             page: Page::Station,
             selected: None,
             asking: None,
+            before: None,
             list: List::Callers,
             only_cq: false,
             only_new: false,
@@ -1021,6 +1023,34 @@ mod tests {
         h.key(Modifiers::NONE, Key::ArrowDown);
         h.key(Modifiers::NONE, Key::Enter);
         assert_eq!((h.window.asking.as_deref(), with(&h).as_deref()), (None, Some("GM4ABC")));
+    }
+
+    #[test]
+    fn the_page_of_a_station_opens_only_on_a_click() {
+        use armchaircopy::log::Entry;
+        use armchaircopy::pages::Site;
+        let mut h = Hands::new();
+        let at = Mode::Ft8.period_of(time::now()) - 15_000;
+        h.window.stopped_at = Some(at + 14_500);
+        let past = |band: &str, days: i64| Entry { call: "K1ABC".into(), band: band.into(), began: at - days * 86_400_000, ended: at - days * 86_400_000, ..Entry::default() };
+        h.window.engine.lock().log = armchaircopy::log::Log::in_memory(vec![past("20m", 400), past("40m", 3), past("20m", 30)]);
+        hear(&h, at, &["CQ PJ4/K1ABC", "CQ W9XYZ EN37"]);
+        let opened = |h: &Hands| std::mem::take(&mut *h.window.engine.pages.lock().unwrap());
+        // The button is at the right of the call sign, in the panel on the right.
+        for (site, address) in [(Site::HamQth, Some("https://www.hamqth.com/K1ABC")), (Site::Qrz, Some("https://www.qrz.com/db/K1ABC")), (Site::None, None)] {
+            h.window.engine.change(|c| c.site = site);
+            h.window.selected = None;
+            h.window.selected = h.window.engine.lock().periods.back().and_then(|p| Some((p.at, p.heard.iter().find(|h| h.message.from() == Some("PJ4/K1ABC"))?.clone())));
+            (0..5).for_each(|_| h.frame(vec![]));
+            let found = h.window.before.as_ref().unwrap().found.clone();
+            assert_eq!(found, Some((at - 3 * 86_400_000, vec!["20m".to_string(), "40m".into()])));
+            assert!(opened(&h).is_empty(), "nothing opens by itself");
+            // How high it is depends on the text above it. The answer is further down.
+            (0..9).for_each(|i| h.click(1175.0, 170.0 + 9.0 * i as f32));
+            let mut all = opened(&h);
+            all.dedup();
+            assert_eq!(all, address.map(String::from).into_iter().collect::<Vec<_>>());
+        }
     }
 
     #[test]

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 use crate::contact::Contact;
-use crate::message::{base, report};
+use crate::message::{base, report, same_station};
 use crate::mode::Mode;
 use crate::time::{Ms, clock, date, parse};
 
@@ -229,6 +229,19 @@ impl Log {
 
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
+    }
+
+    /// When the last contact with this station began, and all the bands, if there was one before this time.
+    pub fn before(&self, call: &str, until: Ms) -> Option<(Ms, Vec<String>)> {
+        let mut last = None;
+        let mut bands: Vec<String> = vec![];
+        for e in self.entries.iter().filter(|e| e.began < until && same_station(&e.call, call)) {
+            last = last.max(Some(e.began));
+            if !e.band.is_empty() && !bands.contains(&e.band) {
+                bands.push(e.band.clone());
+            }
+        }
+        Some((last?, bands))
     }
 
     /// Whether there was a contact with this station on this band.

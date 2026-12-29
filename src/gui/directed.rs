@@ -43,7 +43,7 @@ impl Window {
         let c = pal(ui.ctx());
         let who = h.message.from().unwrap_or_default();
         card(ui, c.notice, c.notice_edge, |ui| {
-            ui.label(rich(who).font(strong(26.0)));
+            self.who(ui, s, who, "", Ms::MAX);
             ui.label(rich(format!("calls \"CQ {word}\"")).font(strong(17.0)));
             let text = match &whom {
                 For::Dx { same_country: true } => "Mostly that is for stations far away, and this one is in your own country. The word has no fixed meaning.".into(),

@@ -18,6 +18,7 @@ pub mod mode;
 pub mod network;
 pub mod packing;
 pub mod packing72;
+pub mod pages;
 pub mod place;
 pub mod places;
 pub mod radio;

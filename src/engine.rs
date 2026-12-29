@@ -22,6 +22,7 @@ use crate::log::Log;
 use crate::message::{Message, is_call, is_locator, is_whole_call};
 use crate::mode::Mode;
 use crate::network::{self, HEARTBEAT, Line, Link, Out, Request, Status};
+use crate::pages;
 use crate::radio::fetched::{self, Hamlib};
 use crate::radio::{Keyed, Radio, RadioSettings};
 use crate::recorder::Recorder;
@@ -172,6 +173,8 @@ pub struct Engine {
     wspr_server: Option<String>,
     /// What makes the sound when somebody calls. In a test run there is none.
     pub speaker: Mutex<Box<dyn Speaker>>,
+    /// The addresses that a test run would have given to the browser.
+    pub pages: Mutex<Vec<String>>,
     /// Another program asked something, so the window can draw attention. And to close it.
     pub attention: AtomicBool,
     pub front: AtomicBool,
@@ -282,6 +285,7 @@ impl Engine {
             spot_server: o.spot_server.or_else(|| (!o.test).then(|| SERVER.into())),
             wspr_server: o.wspr_server.or_else(|| (!o.test).then(|| wsprnet::SERVER.into())),
             speaker: Mutex::new(if o.test { Box::new(Nothing) } else { Box::new(ThisPc) }),
+            pages: Mutex::new(vec![]),
             attention: AtomicBool::new(false),
             front: AtomicBool::new(false),
             close: AtomicBool::new(false),
@@ -1181,6 +1185,22 @@ impl Engine {
     /// What there is to hear the sound of a caller with.
     pub fn around(&self, (outputs, usual): (Vec<String>, Option<String>)) -> Around {
         Around { outputs, usual, radios: self.radios(), ear: self.config().device }
+    }
+
+    /// Opens a page in the browser of the user. Only for a click: nothing in this program may do this by itself.
+    pub fn open_page(self: &Arc<Self>, address: String) {
+        if self.test {
+            self.pages.lock().unwrap_or_else(|e| e.into_inner()).push(address);
+            return;
+        }
+        let me = self.clone();
+        // A browser that has to start first keeps nothing waiting here.
+        std::thread::spawn(move || {
+            if let Err(why) = pages::open(&address) {
+                me.lock().say(now(), format!("The browser did not open: {why}. The address is {address}"));
+                me.changed();
+            }
+        });
     }
 
     /// The sound when somebody calls, on a device that is not of the radio. Without one, nothing happens.

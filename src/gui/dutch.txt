@@ -78,6 +78,25 @@ In Settings, Contacts you can turn this question off.
 In Instellingen, Verbindingen kun je deze vraag uitzetten.
 Ask first when a CQ is for others, such as CQ DX or CQ NA
 Eerst vragen als een CQ voor anderen is, zoals CQ DX of CQ NA
+# The page of a station, and the log
+Page
+Pagina
+Opens the page of this station on {} in your browser
+Opent de pagina van dit station op {} in je browser
+Worked before, last on {}.
+Al eens gewerkt, het laatst op {}.
+Worked before, last on {}: {}
+Al eens gewerkt, het laatst op {}: {}
+The page of a station
+De pagina van een station
+No website
+Geen website
+Next to a call sign there is a button that opens the page of that station on this website, in your own browser. Only when you click it. That website then sees which call sign you look up.
+Naast een roepnaam zit een knop die de pagina van dat station op deze website opent, in je eigen browser. Alleen als je erop klikt. Die website ziet dan welke roepnaam je opzoekt.
+HamQTH.com and QRZCQ.com show it without an account. QRZ.com may ask you to log in before it shows everything.
+HamQTH.com en QRZCQ.com laten die zien zonder account. QRZ.com kan vragen om in te loggen voor het alles laat zien.
+The browser did not open: {}. The address is {}
+De browser ging niet open: {}. Het adres is {}
 # The main screen
 Stop after this contact
 Stop na dit contact

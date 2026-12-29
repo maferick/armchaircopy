@@ -20,6 +20,7 @@ use armchaircopy::places::{self, Place, Region, bands, read_frequency};
 use armchaircopy::radio::fetched::{self, Hamlib};
 use armchaircopy::radio::hamlib::{self, Model};
 use armchaircopy::radio::{BEFORE_MS, Handshake, KeyBy, PRETEND, PROGRAMS, RadioMode, SoundFrom, Split};
+use armchaircopy::pages::Site;
 use armchaircopy::sound::bell::{Around, Silent};
 use armchaircopy::sound::device::{Side, names};
 use armchaircopy::sound::play;
@@ -82,7 +83,7 @@ const fn g(page: Page, title: &'static str, words: &'static str, show: Show) -> 
     Group { page, title, words, show }
 }
 
-const GROUPS: [Group; 54] = [
+const GROUPS: [Group; 55] = [
     g(Page::Station, "Your station", "my call sign grid locator iaru region", Window::your_station),
     g(Page::Station, "Somebody else at the radio", "operator op call guest", operator),
     g(Page::Station, "Several sets of settings", "configurations switch clone copy rename delete reset portable contest", sets),
@@ -128,6 +129,7 @@ const GROUPS: [Group; 54] = [
     g(Page::Programs, "Tell other programs what happens", "udp server port multicast ttl gridtracker jtalert log4om accept requests network outgoing interfaces", telling),
     g(Page::Programs, "Send each contact to a logging program", "secondary udp server n1mm adif broadcast", second),
     g(Page::Programs, "PSK Reporter", "spotting internet reporting service tcp ip", spots),
+    g(Page::Programs, "The page of a station", "qrz hamqth qrzcq lookup look up callbook website browser internet link account", station_page),
     g(Page::Programs, "WSPRnet", "upload spots internet reporting wspr", slow::wsprnet),
     g(Page::Look, "Colours and size", "font theme dark light", look),
     g(Page::Look, "Language", "taal nederlands dutch english translation", language),
@@ -1338,6 +1340,12 @@ fn spots(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     muted(ui, "That is a free website with a map of who hears whom. It gets your call sign, your locator, your antenna and the stations that you hear, and shows them to everybody.");
     ui.add_enabled_ui(c.spots, |ui| tick(ui, &mut c.spots_by_tcp, "Use a steady link (TCP)"));
     muted(ui, "It is off until you turn it on. Recordings are never reported, and nothing is when the clock is wrong. It was only tried with a pretend website.");
+}
+
+fn station_page(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    choose(ui, &mut c.site, &Site::ALL);
+    muted(ui, "Next to a call sign there is a button that opens the page of that station on this website, in your own browser. Only when you click it. That website then sees which call sign you look up.");
+    muted(ui, "HamQTH.com and QRZCQ.com show it without an account. QRZ.com may ask you to log in before it shows everything.");
 }
 
 fn look(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {

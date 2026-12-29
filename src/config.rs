@@ -16,6 +16,7 @@ use crate::decoder::Depth;
 use crate::mode::Mode;
 use crate::places::{self, Place, Region, band_of};
 use crate::radio::RadioSettings;
+use crate::pages::Site;
 use crate::sound::bell::Bell;
 use crate::sound::device::Side;
 use crate::packing72::is_power;
@@ -292,6 +293,8 @@ pub struct Config {
     pub off_after_bye: bool,
     /// A question first when the CQ is for others, such as "CQ DX".
     pub ask_directed: bool,
+    /// Where the page of a station is that the user wants to see.
+    pub site: Site,
     /// A click on a station also switches sending on.
     pub click_sends: bool,
     pub macros: Vec<String>,
@@ -439,6 +442,7 @@ impl Default for Config {
             alone_min: 10,
             off_after_bye: false,
             ask_directed: true,
+            site: Site::default(),
             click_sends: false,
             macros: vec!["TNX 73 GL".into()],
             morse_after_bye: false,

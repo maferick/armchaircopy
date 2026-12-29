@@ -27,6 +27,14 @@ pub fn card<R>(ui: &mut Ui, fill: Color32, edge: Color32, show: impl FnOnce(&mut
         .inner
 }
 
+/// What the log says about a station.
+pub struct Before {
+    /// The call sign, until when, and how long the log was.
+    of: (String, Ms, usize),
+    /// When it was, and the bands.
+    pub found: Option<(Ms, Vec<String>)>,
+}
+
 /// The contact in the form for the log, and its times while somebody types them.
 pub struct Form {
     /// Which contact it is, whatever is changed in the form.
@@ -241,6 +249,33 @@ impl Window {
         }
     }
 
+    /// The call sign, the way to its page, and whether it is in the log since before this time.
+    pub fn who(&mut self, ui: &mut Ui, s: &Station, call: &str, grid: &str, until: Ms) {
+        let c = pal(ui.ctx());
+        ui.horizontal(|ui| {
+            ui.label(rich(call).font(strong(26.0)));
+            ui.label(rich(grid).font(body(16.0)).color(c.muted));
+            let site = s.set.site;
+            if let Some(address) = site.page_of(call) {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let r = ui.button(tr(format!("{}  Page", icon::ARROW_SQUARE_OUT)));
+                    if r.on_hover_text(tr(format!("Opens the page of this station on {} in your browser", site.name()))).clicked() {
+                        self.work(move |e, _| e.open_page(address));
+                    }
+                });
+            }
+        });
+        // A long log is not read again for every screen.
+        let of = (call.to_string(), until, s.log.entries.len());
+        if self.before.as_ref().is_none_or(|b| b.of != of) {
+            self.before = Some(Before { of, found: s.log.before(call, until) });
+        }
+        if let Some(Before { found: Some((last, bands)), .. }) = &self.before {
+            let day = &moment(*last, false)[..10];
+            small(ui, if bands.is_empty() { format!("Worked before, last on {day}.") } else { format!("Worked before, last on {day}: {}", bands.join(", ")) }, c.good_text);
+        }
+    }
+
     /// For whom a CQ is, and when it goes out.
     fn cq_choices(&mut self, ui: &mut Ui, config: &Config) {
         let was = config.rules.clone();
@@ -325,7 +360,7 @@ impl Window {
             if let Some((who, at, h)) = chosen {
                 card(ui, c.row, c.edge, |ui| {
                     small(ui, "Chosen", c.muted);
-                    ui.label(rich(&who).font(strong(26.0)));
+                    self.who(ui, s, &who, "", Ms::MAX);
                     small(ui, h.text.clone(), c.muted);
                     ui.add_space(4.0);
                     if wide(ui, Kind::Main, ready, if hound { format!("Call {who}") } else { format!("Answer {who}") }, "Enter") {
@@ -377,10 +412,7 @@ impl Window {
                     }
                 }
                 Some(w) => {
-                    ui.horizontal(|ui| {
-                        ui.label(rich(&w.call).font(strong(26.0)));
-                        ui.label(rich(w.grid.as_deref().unwrap_or("")).font(body(16.0)).color(c.muted));
-                    });
+                    self.who(ui, s, &w.call, w.grid.as_deref().unwrap_or(""), w.began);
                     if let Some(way) = w.grid.as_deref().and_then(|g| place::describe_way(config.here(), g, config.miles)) {
                         small(ui, way, c.muted);
                     }
