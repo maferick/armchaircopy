@@ -3,10 +3,11 @@
 use eframe::egui::text::{LayoutJob, TextFormat};
 use eframe::egui::{Color32, Label, RichText, ScrollArea, Ui};
 
-use armchaircopy::config::Language;
+use armchaircopy::config::{Config, Language};
 
 use super::Window;
 use super::theme::*;
+use super::words::tr;
 
 fn text(language: Language) -> &'static str {
     match language {
@@ -33,9 +34,9 @@ fn line(text: &str, ink: Color32, muted: Color32) -> LayoutJob {
 }
 
 impl Window {
-    pub fn guide(&mut self, ui: &mut Ui, language: Language) {
+    pub fn guide(&mut self, ui: &mut Ui, config: &Config) {
         let c = pal(ui.ctx());
-        let mut lines = text(language).lines();
+        let mut lines = text(config.language).lines();
         self.title(ui, lines.next().unwrap_or_default().trim_start_matches("# "));
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             ui.set_max_width(ui.available_width().min(700.0));
@@ -57,6 +58,13 @@ impl Window {
                         }
                         ui.add(Label::new(line(rest, c.ink, c.muted)).wrap());
                     });
+                    // The button itself, right below the advice to use it.
+                    if l.contains(&format!("**{}**", tr("Who hears me"))) {
+                        ui.horizontal(|ui| {
+                            ui.add_space(24.0);
+                            self.who_hears_me(ui, config);
+                        });
+                    }
                 }
             }
             ui.add_space(20.0);
@@ -74,6 +82,8 @@ mod tests {
         assert_eq!(shape(Language::English), shape(Language::Dutch));
         for l in [Language::English, Language::Dutch] {
             assert!(text(l).lines().all(|l| l.matches("**").count() % 2 == 0 && l.matches('`').count() % 2 == 0));
+            super::super::words::speak(l);
+            assert_eq!(text(l).matches(&format!("**{}**", tr("Who hears me"))).count(), 1);
         }
     }
 }

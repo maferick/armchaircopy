@@ -8,7 +8,7 @@ use armchaircopy::contact::{Respond, Step, Turn};
 use armchaircopy::decoder::tones_of;
 use armchaircopy::log::{Entry, PROPAGATION};
 use armchaircopy::message::{is_call, is_whole_call, report};
-use armchaircopy::place;
+use armchaircopy::{pages, place};
 use armchaircopy::station::Station;
 use armchaircopy::time::{Ms, hms, moment, read_moment};
 
@@ -121,7 +121,7 @@ impl Window {
                 }
             });
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let tuning = s.on_air.as_ref().is_some_and(|a| a.tuning);
             let r = ui.add_enabled(s.switch.is_on() || tuning, Button::new(tr(if tuning { "Stop tone" } else { "Tone" })).selected(tuning));
             let r = r.on_hover_text(tr("A steady tone to tune an antenna with. It stops by itself after 12 seconds."));
@@ -137,6 +137,9 @@ impl Window {
                     self.extra = (self.extra != Some(extra)).then_some(extra);
                     self.typed.clear();
                 }
+            }
+            if config.mode.has_contacts() {
+                self.who_hears_me(ui, config);
             }
         });
         if let Some(text) = &s.free {
@@ -175,6 +178,18 @@ impl Window {
                 let mut s = e.lock();
                 if extra == Extra::Text { _ = s.say_once(&text, now) } else { s.call(&text, None, now) }
             });
+        }
+    }
+
+    /// The way to the map of PSK Reporter, with everybody who heard this station.
+    pub fn who_hears_me(&mut self, ui: &mut Ui, config: &Config) {
+        let address = pages::who_hears(&config.call).filter(|_| is_whole_call(&config.call));
+        let r = ui.add_enabled(address.is_some(), Button::new(tr(format!("{}  Who hears me", icon::ARROW_SQUARE_OUT))));
+        let hint = "Opens the map of PSK Reporter in your browser, with every station that heard you in the last hour and told that website. It sees your call sign then.";
+        if r.on_hover_text(tr(hint)).on_disabled_hover_text(tr("Fill in your call sign first")).clicked()
+            && let Some(a) = address
+        {
+            self.work(move |e, _| e.open_page(a));
         }
     }
 

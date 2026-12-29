@@ -79,6 +79,12 @@ In Instellingen, Verbindingen kun je deze vraag uitzetten.
 Ask first when a CQ is for others, such as CQ DX or CQ NA
 Eerst vragen als een CQ voor anderen is, zoals CQ DX of CQ NA
 # The page of a station, and the log
+Who hears me
+Wie hoort mij
+Opens the map of PSK Reporter in your browser, with every station that heard you in the last hour and told that website. It sees your call sign then.
+Opent de kaart van PSK Reporter in je browser, met elk station dat je het laatste uur hoorde en dat aan die website vertelde. Die ziet dan je roepnaam.
+Fill in your call sign first
+Vul eerst je roepnaam in
 Page
 Pagina
 Opens the page of this station on {} in your browser

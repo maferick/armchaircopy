@@ -118,6 +118,6 @@ GridTracker, JTAlert and Log4OM can listen along. Switch that on in Settings, Ot
 - **The sound is silent:** turn up the radio, or the level of the device in Windows.
 - **Sound is good, but no messages:** is the radio on USB and on the right frequency? Then look at the clock.
 - **The clock is wrong:** these modes need a clock that is right within a second. Let Windows set it: Settings, Time and language, Date and time, Sync now.
-- **Nobody answers you:** look for an empty place in the waterfall, and try again there. Look at PSK Reporter on the internet to see who hears you.
+- **Nobody answers you:** look for an empty place in the waterfall, and try again there. Click **Who hears me** below the contact: your browser then opens the map of PSK Reporter, with the stations that heard you in the last hour. It takes some minutes before a station is on it.
 - **"Look at the radio" at the top:** the radio does not say that it receives, or does not answer. Go to the radio now, and make it receive by hand or switch it off.
 - **You cannot find something:** use the search at the top of the settings. It also knows the English words that you may know from another program, such as "watchdog".

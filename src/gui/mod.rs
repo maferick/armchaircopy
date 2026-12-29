@@ -289,7 +289,7 @@ impl Window {
                     View::Main => self.main(ui, &s, &config, &callers),
                     View::Settings => self.settings(ui, &s, &config),
                     View::Log => self.logbook(ui, &s, &config),
-                    View::Guide => self.guide(ui, config.language),
+                    View::Guide => self.guide(ui, &config),
                 }
             });
         }
@@ -745,6 +745,7 @@ mod tests {
         ctx: Context,
         window: Window,
         time: f64,
+        height: f32,
     }
 
     impl Hands {
@@ -757,7 +758,7 @@ mod tests {
             engine.lock().follow(&engine.config());
             let mut window = Window::new(engine);
             window.welcome = false;
-            let mut h = Hands { ctx, window, time: 0.0 };
+            let mut h = Hands { ctx, window, time: 0.0, height: 800.0 };
             (0..3).for_each(|_| h.frame(vec![]));
             h
         }
@@ -765,7 +766,7 @@ mod tests {
         fn frame(&mut self, events: Vec<Event>) {
             self.time += 0.1;
             let input = RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1240.0, 800.0))),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1240.0, self.height))),
                 time: Some(self.time),
                 focused: true,
                 events,
@@ -1051,6 +1052,31 @@ mod tests {
             all.dedup();
             assert_eq!(all, address.map(String::from).into_iter().collect::<Vec<_>>());
         }
+    }
+
+    #[test]
+    fn who_hears_me_opens_the_map_only_on_a_click() {
+        let mut h = Hands::new();
+        let opened = |h: &Hands| std::mem::take(&mut *h.window.engine.pages.lock().unwrap());
+        let find = |h: &mut Hands, x: f32, y: std::ops::Range<i32>| {
+            y.step_by(14).for_each(|y| h.click(x, y as f32));
+            let mut all = opened(h);
+            all.dedup();
+            all
+        };
+        (0..5).for_each(|_| h.frame(vec![]));
+        assert!(opened(&h).is_empty(), "nothing opens by itself");
+        let map = "https://pskreporter.info/pskmap.html#preset&callsign=PA0BWL&txrx=tx&timerange=3600".to_string();
+        // Below the contact, on a line of its own.
+        assert_eq!(find(&mut h, 960.0, 345..470), std::slice::from_ref(&map));
+        // And in the guide, right after the advice. On this screen the whole guide fits.
+        (h.window.view, h.height) = (View::Guide, 6000.0);
+        h.frame(vec![]);
+        assert_eq!(find(&mut h, 90.0, 3000..5900), [map]);
+        h.height = 800.0;
+        h.window.view = View::Main;
+        h.window.engine.pretend(Config { call: String::new(), ..h.config() });
+        assert!(find(&mut h, 960.0, 345..470).is_empty());
     }
 
     #[test]

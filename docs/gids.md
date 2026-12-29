@@ -118,6 +118,6 @@ GridTracker, JTAlert en Log4OM kunnen meeluisteren. Zet dat aan in Instellingen,
 - **Het geluid is stil:** zet de radio harder, of het niveau van het apparaat in Windows.
 - **Geluid is goed, maar geen berichten:** staat de radio op USB en op de goede frequentie? Kijk daarna naar de klok.
 - **De klok loopt niet gelijk:** deze modes hebben een klok nodig die op een seconde na gelijk loopt. Laat Windows dat doen: Instellingen, Tijd en taal, Datum en tijd, Nu synchroniseren.
-- **Niemand antwoordt:** zoek een lege plek in de waterval en probeer het daar. Op PSK Reporter op internet zie je wie jou hoort.
+- **Niemand antwoordt:** zoek een lege plek in de waterval en probeer het daar. Klik op **Wie hoort mij** onder het contact: je browser opent dan de kaart van PSK Reporter, met de stations die je het laatste uur hoorden. Het duurt een paar minuten voor een station erop staat.
 - **"Kijk naar de radio" bovenaan:** de radio zegt niet dat hij ontvangt, of antwoordt niet. Ga nu naar de radio, en zet hem met de hand op ontvangen of schakel hem uit.
 - **Je kunt iets niet vinden:** gebruik het zoekveld boven de instellingen. Dat kent ook de Engelse woorden die je misschien van een ander programma kent, zoals "watchdog".
