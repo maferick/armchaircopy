@@ -96,7 +96,8 @@ What we found nowhere else is [below the table](#only-in-the-source-of-wsjt-x). 
 | WSPR | Andy Talbot, G4JNT, "The WSPR Coding Process", 2009. The number for a long call sign is made with `lookup3.c` by Bob Jenkins, 2006, which is free for any use |
 | JT4, and the known tones of JT9 | Andy Talbot, G4JNT, "The JT4 Coding Process" and "The JT9 Coding Process" |
 | The usual frequencies of FT8, JT65, JT9 and WSPR from 160 to 6 m, `places.rs` | Taylor, Franke and Somerville, "Work the World with WSJT-X, Part 1", QST, October 2017, table 1. All 40 are the same |
-| Other frequencies there | FT4 on 30, 17, 15, 12, 10, 6 and 2 m: "The FT4 Protocol for Digital Contesting", 2019. FT8 on 50.323: the UK Six Metre Group. JT65 on 144.120: the article of 2005. JT65 on 432.065 and 1296.065: K1JT, "Recommended Procedures for Random Digital EME". JT4 on those two is our own choice: where JT65 is used for the same |
+| Other frequencies there, in MHz | FT4 on 30, 17, 15, 12, 10, 6 and 2 m: "The FT4 Protocol for Digital Contesting", 2019. FT4 on 3.575, or 3.568 in Region 3: K1JT to the list of the developers, 29 April 2019. FT8 on 70.154: the release notes of the makers, 2022. FT8 on 50.323: the UK Six Metre Group. JT65 on 144.120: the article of 2005. JT65 on 432.065 and 1296.065: K1JT, "Recommended Procedures for Random Digital EME". JT4 on those two is our own choice: where JT65 is used for the same |
+| Frequencies there that amateur radio bodies name too, in MHz | FT8 on 5.357: Radio Amateurs of Canada (RAC), on its page about 60 m. FT8 on 144.174: the band plans of RAC, the WIA (Australia) and NZART (New Zealand). FT4 on 7.0475 and 14.080: the WIA. JT65 on 50.276, and WSPR on 0.136 and 0.4742: IARU Region 3 and the WIA. WSPR on 144.489: IARU Region 3, RAC, the WIA and NZART. WSPR on 432.300: only NZART, which does not say if that is the dial or the signal. WSPR on 70.091: IARU Region 1 and the RSGB printed it for WSPR beacons, as the frequency of the signal, and the handbook of today no longer has it. Our 70.091 is the dial, so the signal is 1.5 kHz higher. Most of these bodies are in Regions 2 and 3: the VHF handbook of Region 1 names none of these modes now. Who was first, we do not know |
 | Fox and Hound: how the turns go, `fox.rs` | K1JT, "FT8 DXpedition Mode User Guide", 2018. How often a CQ goes out in between is our own choice |
 | The code that proves who a Fox is | how it is made: RFC 6238 |
 | Expected messages from stations that were heard before, `own/memory.rs` | the idea is in the user guide of the makers, as "a7". The code and the way of judging are our own |
@@ -114,7 +115,7 @@ where they have them from. We learned them by reading [that source](https://gith
 
 | | |
 |---|---|
-| Frequencies | FT8 on 5.357, 70.154 (also in its release notes) and 144.174. FT4 on 3.568, 3.575, 7.0475 and 14.080. JT65 on 50.276 and 70.102. JT9 on 0.136, 0.4742 and 70.104. WSPR on 0.136, 0.4742, 70.091, 144.489, 432.300 and 1296.500. Also which of all these are for one part of the world (`FrequencyList.cpp`) |
+| Frequencies, in MHz | JT65 on 70.102. JT9 on 0.136, 0.4742 and 70.104. WSPR on 1296.500. Also the marks for one part of the world only: the band plans mostly agree with those, but the marks are from this list (`FrequencyList.cpp`) |
 | Sections of Field Day | the numbers of PE and NB, and that GH, NS and TER came in the place of GTA, MAR and NT (`packjt77.f90`) |
 | States and provinces | the numbers of DR, FR, GD, GR, OV, ZH and ZL, and X01 to X99 (`packjt77.f90`) |
 | Prefixes and suffixes of JT65 | HK0 in the place of HK0A, KC4, E5, and the suffix /A (`pfx.f90`) |
