@@ -219,7 +219,7 @@ pub fn to_text(all: &[Place], now: Ms) -> String {
 
 /// Reads such a file. Places of modes that this program does not have are left out; the second number counts them.
 pub fn from_text(text: &str) -> Result<(Vec<Place>, usize)> {
-    let file: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).context("this is not a list of frequencies. In WSJT-X, save it with the name ending in .qrg.json")?;
+    let file: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).context("this is not a list of frequencies. In the other program, save it with a name that ends in .qrg.json")?;
     let lines = file["frequencies"].as_array().context("there are no frequencies in it")?;
     let read = |v: &Value| {
         let text = |k: &str| v[k].as_str().unwrap_or("");

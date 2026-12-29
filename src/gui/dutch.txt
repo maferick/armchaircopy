@@ -377,8 +377,8 @@ Nog geen verbindingen. Een complete verbinding komt hier vanzelf bij.
 {} verbindingen, de nieuwste bovenaan
 Take over another log...
 Een ander log overnemen...
-For example the one of WSJT-X. The other file stays as it is.
-Bijvoorbeeld dat van WSJT-X. Het andere bestand blijft zoals het is.
+For example from another FT8 program. The other file stays as it is.
+Bijvoorbeeld uit een ander FT8-programma. Het andere bestand blijft zoals het is.
 Kept in {}. Other logging programs can read this file (ADIF).
 Staat in {}. Andere logprogramma's kunnen dit bestand lezen (ADIF).
 
@@ -455,8 +455,8 @@ Start the contact again from its first message
 Begin de verbinding opnieuw met het eerste bericht
 Who is at the radio
 Wie er aan de radio zit
-A recording of a busy band, from the makers of WSJT-X. The first time it is fetched from the internet.
-Een opname van een drukke band, van de makers van WSJT-X. De eerste keer komt die van internet.
+A recording of a busy band, from the makers of these modes. The first time it is fetched from the internet.
+Een opname van een drukke band, van de makers van deze modes. De eerste keer komt die van internet.
 There is no next recording in that folder.
 Er is geen volgende opname in die map.
 The frequencies are in {}.
@@ -853,8 +853,8 @@ Back to the usual list
 Terug naar de gewone lijst
 Save as a file...
 Bewaar als bestand...
-For another PC, or to keep. WSJT-X can read it too.
-Voor een andere pc, of om te bewaren. WSJT-X kan het ook lezen.
+For another PC, or to keep. Another FT8 program may read it too.
+Voor een andere pc, of om te bewaren. Een ander FT8-programma kan het misschien ook lezen.
 Open a file...
 Open een bestand...
 Its frequencies take the place of this list
@@ -1117,8 +1117,8 @@ Also mark stations that are ending a contact
 Kleur ook stations die een verbinding afsluiten
 For GridTracker, JTAlert, Log4OM and others
 Voor GridTracker, JTAlert, Log4OM en andere
-It speaks the language of WSJT-X, so those programs need no other settings. They were not tried yet with this program.
-Dit spreekt de taal van WSJT-X, dus die programma's hoeven niet anders ingesteld te worden. Ze zijn nog niet met dit programma geprobeerd.
+It tells them the same as other FT8 programs do, so they need no other settings. They were not tried yet with this program.
+Ze krijgen hetzelfde te horen als van andere FT8-programma's, dus ze hoeven niet anders ingesteld te worden. Ze zijn nog niet met dit programma geprobeerd.
 To address
 Naar adres
 127.0.0.1 is this PC. A group address, such as 224.0.0.1, reaches several programs at once.
@@ -1415,8 +1415,8 @@ that is not a recording
 dat is geen opname
 the file cannot be kept
 het bestand kan niet bewaard worden
-This is a recording of {} from the makers of WSJT-X.
-Dit is een opname van {} van de makers van WSJT-X.
+This is a recording of {} from the makers of that mode.
+Dit is een opname van {} van de makers van die mode.
 The list of countries is new, with {} of them.
 De lijst met landen is nieuw, met {} landen.
 that is not a list of call signs
@@ -1449,8 +1449,8 @@ Windows does not send to that network
 Windows zendt niet naar dat netwerk
 Windows gives no network port
 Windows geeft geen netwerkpoort
-this is not a list of frequencies. In WSJT-X, save it with the name ending in .qrg.json
-dit is geen lijst met frequenties. Bewaar die in WSJT-X met een naam die eindigt op .qrg.json
+this is not a list of frequencies. In the other program, save it with a name that ends in .qrg.json
+dit is geen lijst met frequenties. Bewaar die in het andere programma met een naam die eindigt op .qrg.json
 there are no frequencies in it
 er staan geen frequenties in
 there is nothing in it for the modes of this program
@@ -1771,8 +1771,8 @@ Address
 Adres
 Some expeditions send a code now and then. The program asks this address whether it is right, with only their call sign, the time and the code.
 Sommige expedities sturen af en toe een code. Het programma vraagt dit adres of die klopt, met alleen hun roepnaam, de tijd en de code.
-Many expeditions use SuperFox now. This program cannot read that: you see nothing of it. Use WSJT-X for those.
-Veel expedities gebruiken nu SuperFox. Dat kan dit programma niet lezen: je ziet er niets van. Gebruik daarvoor WSJT-X.
+Many expeditions use SuperFox now. This program cannot read that: you see nothing of it. Use another program for those.
+Veel expedities gebruiken nu SuperFox. Dat kan dit programma niet lezen: je ziet er niets van. Gebruik daarvoor een ander programma.
 Answer at once
 Tegelijk antwoorden
 They share your power: with two at once each is four times weaker, and with five 25 times.

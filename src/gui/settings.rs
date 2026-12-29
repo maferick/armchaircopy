@@ -752,7 +752,7 @@ impl Window {
         });
         ui.horizontal(|ui| {
             for (what, text, hint) in [
-                (Pick::SavePlaces, "Save as a file...", "For another PC, or to keep. WSJT-X can read it too."),
+                (Pick::SavePlaces, "Save as a file...", "For another PC, or to keep. Another FT8 program may read it too."),
                 (Pick::Places, "Open a file...", "Its frequencies take the place of this list"),
                 (Pick::MorePlaces, "Add from a file...", "Only what is not in this list yet"),
             ] {
@@ -1242,7 +1242,7 @@ fn is_host(t: &str) -> bool {
 fn telling(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     let t = &mut c.telling;
     tick(ui, &mut t.on, "For GridTracker, JTAlert, Log4OM and others");
-    muted(ui, "It speaks the language of WSJT-X, so those programs need no other settings. They were not tried yet with this program.");
+    muted(ui, "It tells them the same as other FT8 programs do, so they need no other settings. They were not tried yet with this program.");
     ui.add_enabled_ui(t.on, |ui| {
         named(ui, "To address", |ui| {
             typed(ui, "host", &mut t.host, 130.0, "127.0.0.1", is_host);

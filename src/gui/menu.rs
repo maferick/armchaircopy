@@ -56,7 +56,7 @@ pub const KEYS: [(&str, &str); 35] = [
 ];
 
 /// What the examples are.
-pub const EXAMPLE: &str = "A recording of a busy band, from the makers of WSJT-X. The first time it is fetched from the internet.";
+pub const EXAMPLE: &str = "A recording of a busy band, from the makers of these modes. The first time it is fetched from the internet.";
 
 impl Window {
     pub fn next_recording(&mut self, all: bool) {

@@ -163,7 +163,7 @@ pub fn calling(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
         });
     }
     muted(ui, "Some expeditions send a code now and then. The program asks this address whether it is right, with only their call sign, the time and the code.");
-    muted(ui, "Many expeditions use SuperFox now. This program cannot read that: you see nothing of it. Use WSJT-X for those.");
+    muted(ui, "Many expeditions use SuperFox now. This program cannot read that: you see nothing of it. Use another program for those.");
 }
 
 pub fn being(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {

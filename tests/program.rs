@@ -463,7 +463,7 @@ fn an_example_is_fetched_once_and_leaves_the_mode_as_it_was() {
 
     r.engine.fetch(Fetch::Sample(Mode::Ft8), web(std::fs::read(made::ft8()).unwrap()));
     r.until("the messages", || r.engine.lock().periods.iter().any(|p| p.heard.len() >= 8));
-    assert!(r.engine.config().mode == Mode::Ft8 && note().contains("makers of WSJT-X"), "{}", note());
+    assert!(r.engine.config().mode == Mode::Ft8 && note().contains("makers of that mode"), "{}", note());
     // The second time it is there already, so nothing is fetched.
     r.engine.lock().erase();
     r.engine.play_sample(Mode::Ft8);

@@ -715,7 +715,7 @@ impl Engine {
                 let to = self.sample_path(mode);
                 std::fs::create_dir_all(to.parent().unwrap_or(Path::new(".")))?;
                 std::fs::rename(&part, to).context("the file cannot be kept")?;
-                return Ok(format!("This is a recording of {} from the makers of WSJT-X.", mode.name()));
+                return Ok(format!("This is a recording of {} from the makers of that mode.", mode.name()));
             }
             Fetch::Countries => {
                 let c = Countries::read(&text)?;
