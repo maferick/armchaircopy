@@ -16,6 +16,13 @@ program cannot arm the other one, and there is no message on the network that co
 rigctld, the program of Hamlib, has no password. So it only listens inside this PC, and a radio on another PC cannot be
 tuned from here. That would need a new part in ShackPatch, with a switch of its own.
 
+## Getting Hamlib
+
+The program looks whether Hamlib is next to it, in a folder whose name begins with "hamlib", and whether it is whole. If not, there is a
+button, **Get Hamlib**. It fetches version 4.7.2 from its makers on GitHub, only when you click. The file has to be exactly the one that
+this program was tried with, or it is not kept. No internet on that PC? Unzip `hamlib-w64-4.7.2.zip` next to the program yourself.
+A newer version next to it is used too, but was not tried.
+
 ## Tones and split
 
 A radio sends tones between 1500 and 2000 Hz cleanest. With lower tones its overtones can go out as well. Settings,
@@ -62,7 +69,7 @@ and the names in its program can too. Do this with a dummy load, at the lowest p
    K3. Only for RTS on the K3's own serial cable it has to be `RTS-OFF`.
 3. Turn VOX off.
 
-**In Armchair Copy:** unzip Hamlib next to the program, open it again, and go to **Settings, Radio**.
+**In Armchair Copy:** go to **Settings, Radio**. Is Hamlib not there yet, click **Get Hamlib** first.
 
 | Where | Choose |
 |---|---|

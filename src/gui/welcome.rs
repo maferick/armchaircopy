@@ -5,11 +5,12 @@ use egui_phosphor::regular as icon;
 
 use armchaircopy::config::{Config, SourceKind};
 use armchaircopy::message::{is_locator, is_whole_call};
+use armchaircopy::radio::fetched::Hamlib;
 use armchaircopy::station::Station;
 
 use super::theme::*;
 use super::words::{rich, tr};
-use super::settings::language;
+use super::settings::{language, muted};
 use super::{Window, small};
 
 fn question(ui: &mut Ui, n: u32, done: bool, text: &str) {
@@ -49,6 +50,11 @@ impl Window {
                         self.edit(ui, s, config, Window::your_station);
                         question(ui, 2, sound, "Where does the sound of the radio come from?");
                         self.edit(ui, s, config, Window::sound);
+                        let hamlib = matches!(self.draft.hamlib, Some(Hamlib::Whole(_)));
+                        question(ui, 3, hamlib, "Is the radio connected to this PC? (may be done later)");
+                        if self.has_hamlib(ui) {
+                            muted(ui, "Hamlib is there, so the program can read and set the frequency. Choose your radio later, in Settings, Radio.");
+                        }
                         ui.add_space(14.0);
                         let ready = who && config.source != SourceKind::None;
                         let start = Button::new(rich("Start listening").font(strong(19.0)).color(ON_BRASS)).fill(RING);

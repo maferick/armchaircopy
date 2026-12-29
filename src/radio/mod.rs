@@ -5,6 +5,7 @@
 //! so there is a guard in between: this program once more, without a window. See [`guard`].
 
 pub mod guard;
+pub mod fetched;
 pub mod hamlib;
 
 use std::io::{BufRead, BufReader, Write};

@@ -4,15 +4,17 @@
 use std::net::{SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use armchaircopy::config::{Config, Telling, Texts};
-use armchaircopy::engine::{Engine, Fetch, Options, begin_copy, is_copy_name, settings_of};
+use armchaircopy::engine::{Engine, Fetch, Getting, Options, begin_copy, is_copy_name, settings_of};
 use armchaircopy::log::Entry;
 use armchaircopy::message::Message;
 use armchaircopy::decoder::{Decode, Late, LookAgain, RATE, Rest};
 use armchaircopy::mode::Mode;
+use armchaircopy::radio::fetched::{Hamlib, URL};
 use armchaircopy::sound::{Outlet, Said, Source, wav};
 use armchaircopy::time::{Ms, now};
 use armchaircopy::tones::sound_of;
@@ -562,4 +564,58 @@ fn the_code_of_an_expedition_is_checked() {
     assert!(asked[0].starts_with("GET /check/K8R/2026-12-29T12:01:00Z/314159.text"), "{asked:?}");
     assert!(!asked.iter().any(|a| a.contains("PA0BWL")), "the server hears nothing about this station");
     r.end();
+}
+
+/// A server on this PC that gives these bytes to everyone.
+fn server(bytes: Vec<u8>) -> String {
+    use std::io::{Read, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/hamlib.zip", server.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut s in server.incoming().flatten() {
+            let _ = s.read(&mut [0; 2000]);
+            let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", bytes.len()).as_bytes());
+            let _ = s.write_all(&bytes);
+        }
+    });
+    url
+}
+
+#[test]
+fn another_file_than_hamlib_is_not_kept() {
+    let run = Run::new("not-hamlib", |_| {});
+    let before = std::fs::read_dir(&run.folder).unwrap().count();
+    run.engine.get_hamlib(server(b"<html>Sign in first</html>".to_vec()));
+    run.until("the file", || run.engine.getting() != Getting::Busy);
+    assert_eq!(run.engine.getting(), Getting::Failed("this is not the file that it should be".into()));
+    assert_eq!((run.engine.hamlib(), run.engine.hamlibs.load(Relaxed)), (Hamlib::Missing, 0));
+    assert_eq!(std::fs::read_dir(&run.folder).unwrap().count(), before);
+}
+
+/// ARMCHAIR_HAMLIB_ZIP is the zip file on this PC, or the word "real" for the one on the internet.
+#[test]
+#[ignore = "needs the zip file of Hamlib"]
+fn hamlib_is_fetched_checked_and_mended() {
+    let from = std::env::var("ARMCHAIR_HAMLIB_ZIP").expect("ARMCHAIR_HAMLIB_ZIP is not set");
+    let url = if from == "real" { URL.into() } else { server(std::fs::read(from).unwrap()) };
+    let run = Run::new("hamlib", |_| {});
+    let get = |n| {
+        run.engine.get_hamlib(url.clone());
+        run.until("Hamlib", || run.engine.getting() != Getting::Busy && run.engine.hamlibs.load(Relaxed) == n || matches!(run.engine.getting(), Getting::Failed(_)));
+        assert_eq!(run.engine.getting(), Getting::No);
+        let Hamlib::Whole(rigctld) = run.engine.hamlib() else { panic!("not whole") };
+        assert!(armchaircopy::radio::hamlib::models(&rigctld).unwrap().len() > 200);
+        rigctld
+    };
+    let rigctld = get(1);
+    // Half a file, as after a full disk. Then one that is gone.
+    let library = rigctld.with_file_name("libhamlib-4.dll");
+    let bytes = std::fs::read(&library).unwrap();
+    std::fs::write(&library, &bytes[..bytes.len() / 2]).unwrap();
+    assert_eq!(run.engine.hamlib(), Hamlib::Damaged);
+    get(2);
+    std::fs::remove_file(rigctld.with_file_name("libusb-1.0.dll")).unwrap();
+    assert_eq!(run.engine.hamlib(), Hamlib::Damaged);
+    get(3);
+    assert!(!std::fs::read_dir(&run.folder).unwrap().flatten().any(|f| f.file_name().to_string_lossy().contains(".part") || f.file_name().to_string_lossy().contains("unpacking")));
 }

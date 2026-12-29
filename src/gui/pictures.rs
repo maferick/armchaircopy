@@ -16,6 +16,7 @@ use armchaircopy::engine::{Engine, Options};
 use armchaircopy::station::Second;
 use armchaircopy::log::{Entry, Log};
 use armchaircopy::sending::Output;
+use armchaircopy::radio::fetched::Hamlib;
 use armchaircopy::radio::hamlib::Model;
 use armchaircopy::radio::{KeyBy, RadioSettings, Split};
 use armchaircopy::sound::shackpatch::{LineId, Net, Pc, PcLine, Setup, Station, ToShackPatch, View as StationView};
@@ -269,7 +270,7 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     let radio_pc = Pc { id: "radio".into(), name: "RADIO-PC".into(), linked: true, lines };
     s.window.view = View::Settings;
     let model = |id, name: &str| Model { id, name: name.into() };
-    s.window.draft.hamlib = Some("hamlib".into());
+    s.window.draft.hamlib = Some(Hamlib::Whole("hamlib".into()));
     s.window.draft.models = vec![model(3073, "Icom IC-7300"), model(1035, "Yaesu FT-991")];
     s.window.draft.pretend = Some(StationView {
         is_member: true,
@@ -315,15 +316,19 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     let c = Config { source: SourceKind::Device, device: "USB Audio CODEC".into(), send_to: SendTo::Device, play_device: "USB Audio CODEC".into(), radio, ..s.window.engine.config() };
     s.set(c);
     s.window.draft.pretend = Some(StationView::default());
-    (s.window.draft.loaded, s.window.draft.hamlib) = (false, Some("hamlib".into()));
+    (s.window.draft.loaded, s.window.draft.hamlib) = (false, Some(Hamlib::Whole("hamlib".into())));
     s.window.page = Page::Radio;
     s.picture("settings-radio")?;
+    // And without Hamlib.
+    s.window.draft.hamlib = Some(Hamlib::Missing);
+    s.picture("settings-hamlib")?;
 
     // The first start: nothing is filled in yet.
     let mut s = Studio::new(folder, language);
     s.set(Config { look: Look::Dark, source: SourceKind::ShackPatch, ..Config::default() });
     s.window.welcome = true;
     s.window.draft.pretend = Some(StationView { nearby: 1, showing_code: vec![("radio".into(), "RADIO-PC".into())], ..StationView::default() });
+    s.window.draft.hamlib = Some(Hamlib::Missing);
     s.picture("first-start")?;
 
     // Every station seems late by the same time: this PC is fast.
@@ -510,6 +515,7 @@ mod tests {
             "settings-search",
             "settings-join",
             "settings-radio",
+            "settings-hamlib",
             "first-start",
             "clock-warning",
             "contact-sending-off",

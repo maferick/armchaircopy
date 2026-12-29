@@ -1,33 +1,21 @@
-//! Finds Hamlib, starts its rigctld, and talks to it. Written from Hamlib's own manual of rigctld and tried
+//! Starts Hamlib's rigctld, and talks to it. Written from Hamlib's own manual of rigctld and tried
 //! with version 4.7.2.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::os::windows::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 
+use windows::Win32::System::Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SetErrorMode};
+
 use super::{Handshake, KeyBy, PRETEND, PROGRAMS, RadioMode, RadioSettings, SoundFrom};
 
 pub const NO_WINDOW: u32 = 0x0800_0000;
 const ANSWER: Duration = Duration::from_secs(3);
-
-/// Hamlib as it comes out of its zip file, in the folder of this program.
-pub fn find(folder: &Path) -> Option<PathBuf> {
-    let exe = |f: PathBuf| Some(f.join("bin").join("rigctld.exe")).filter(|p| p.is_file());
-    let mut inside: Vec<PathBuf> = std::fs::read_dir(folder).ok()?.flatten().map(|e| e.path()).collect();
-    // The newest one, if there are several.
-    inside.sort();
-    inside.into_iter().rev().find_map(|f| {
-        f.file_name()?.to_str()?.to_lowercase().starts_with("hamlib").then(|| exe(f.clone()))?.or_else(|| {
-            // Windows likes to unpack a folder into a folder of the same name.
-            std::fs::read_dir(&f).ok()?.flatten().find_map(|e| exe(e.path()))
-        })
-    })
-}
 
 /// A radio that Hamlib knows.
 #[derive(Clone, Debug, PartialEq)]
@@ -37,6 +25,9 @@ pub struct Model {
 }
 
 pub fn models(rigctld: &Path) -> Result<Vec<Model>> {
+    // Or Windows itself puts a window on the screen when a part of Hamlib is missing.
+    // SAFETY: only sets a number, which the programs that this one starts get too.
+    unsafe { SetErrorMode(SEM_FAILCRITICALERRORS) };
     let out = Command::new(rigctld).arg("-l").stdin(Stdio::null()).creation_flags(NO_WINDOW).output().context("cannot start Hamlib")?;
     Ok(read_models(&String::from_utf8_lossy(&out.stdout)))
 }
@@ -301,17 +292,5 @@ mod tests {
         assert!(!arguments(&s, 50_000).join(" ").contains("rts_state"));
         s = RadioSettings { model: 4, port: "127.0.0.1:12345".into(), ..s };
         assert_eq!(arguments(&s, 50_000)[6..], ["-r", "127.0.0.1:12345"]);
-    }
-
-    #[test]
-    fn hamlib_is_found_next_to_the_program() {
-        let folder = std::env::temp_dir().join(format!("armchaircopy-hamlib-{}", std::process::id()));
-        assert_eq!(find(&folder), None);
-        let bin = folder.join("hamlib-w64-4.7.2").join("hamlib-w64-4.7.2").join("bin");
-        std::fs::create_dir_all(&bin).unwrap();
-        assert_eq!(find(&folder), None);
-        std::fs::write(bin.join("rigctld.exe"), "").unwrap();
-        assert_eq!(find(&folder), Some(bin.join("rigctld.exe")));
-        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

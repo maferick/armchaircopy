@@ -74,8 +74,8 @@ split_none_radio_button split_rig_radio_button split_emulate_radio_button | Spli
 test_CAT_push_button | Test CAT | Tries the link with the radio | {B} | Settings, Radio
 test_PTT_push_button | Test PTT | Makes the radio transmit for a moment | {B} | Settings, Radio. For one second, and only with sending on
 rbHamlib64 rbHamlib32 | Hamlib 64-bit or 32-bit | Which kind of Hamlib to use | {N} | This program is only made for Windows with 64 bits
-hamlib_download_button | Update Hamlib | Downloads a newer Hamlib | {L} | The program downloads no programs. You put a newer folder next to it
-revert_update_button | Revert Update | Goes back to the older Hamlib | {L} | The same: put the older folder back
+hamlib_download_button | Update Hamlib | Downloads Hamlib | {B} | Settings, Radio, and the first start: a button when it is missing or damaged. Always the version that was tried here
+revert_update_button | Revert Update | Goes back to the older Hamlib | {L} | Not needed: a newer one only comes when you put it next to the program yourself
 
 # Settings, Audio | Configuration.ui
 sound_input_combo_box | Input | The device that the sound of the radio comes from | {B} | Settings, Listening. Or ShackPatch

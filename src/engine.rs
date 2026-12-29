@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, s
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use crate::calibrate::{self, Calibration};
 use crate::clock::{TIME_SERVER, ask_server, search};
@@ -22,7 +22,8 @@ use crate::log::Log;
 use crate::message::{Message, is_call, is_locator, is_whole_call};
 use crate::mode::Mode;
 use crate::network::{self, HEARTBEAT, Line, Link, Out, Request, Status};
-use crate::radio::{Keyed, Radio, RadioSettings, hamlib};
+use crate::radio::fetched::{self, Hamlib};
+use crate::radio::{Keyed, Radio, RadioSettings};
 use crate::recorder::Recorder;
 use crate::sending::{Files, Output, Pretend};
 use crate::sound::device::Recording;
@@ -77,6 +78,14 @@ pub enum Fetch {
     Sample(Mode),
 }
 
+/// How it goes with getting Hamlib.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Getting {
+    No,
+    Busy,
+    Failed(String),
+}
+
 impl Fetch {
     pub fn url(self) -> &'static str {
         match self {
@@ -121,6 +130,9 @@ pub struct Engine {
     /// The radio, if the settings have one, and what it was started with.
     radio: Mutex<Option<(Arc<Radio>, RadioSettings)>>,
     exe: Option<PathBuf>,
+    getting: Mutex<Getting>,
+    /// How often Hamlib was put next to the program, so that the window knows when to look again.
+    pub hamlibs: AtomicU64,
     jobs: OnceLock<SyncSender<Job>>,
     /// Counts the sources, so that what an old one still had to say is not taken for the new one.
     turn: AtomicU64,
@@ -239,6 +251,8 @@ impl Engine {
             test: o.test,
             radio: Mutex::default(),
             exe: o.exe,
+            getting: Mutex::new(Getting::No),
+            hamlibs: AtomicU64::new(0),
             running: Mutex::default(),
             shackpatch: Mutex::default(),
             jobs: OnceLock::new(),
@@ -332,9 +346,36 @@ impl Engine {
         self.radio.lock().unwrap().as_ref().map(|(r, _)| r.clone())
     }
 
-    /// Where Hamlib is, if the user put it next to the program.
-    pub fn hamlib(&self) -> Option<PathBuf> {
-        hamlib::find(self.path.parent()?)
+    /// Whether Hamlib is next to the program, and whole.
+    pub fn hamlib(&self) -> Hamlib {
+        self.path.parent().map_or(Hamlib::Missing, fetched::look)
+    }
+
+    pub fn getting(&self) -> Getting {
+        self.getting.lock().unwrap().clone()
+    }
+
+    /// Fetches Hamlib, checks it and puts it next to the program, because the user clicked for it.
+    pub fn get_hamlib(self: &Arc<Self>, url: String) {
+        if std::mem::replace(&mut *self.getting.lock().unwrap(), Getting::Busy) == Getting::Busy {
+            return;
+        }
+        let me = self.clone();
+        std::thread::spawn(move || {
+            let part = me.path.with_file_name(format!("armchaircopy{}-hamlib.part", copy_of(&me.path)));
+            let got = crate::fetch::to_file(&url, &part)
+                .and_then(|()| Ok(std::fs::read(&part)?))
+                .and_then(|zip| fetched::unpack(&zip, me.path.parent().unwrap_or(Path::new("."))));
+            let _ = std::fs::remove_file(&part);
+            *me.getting.lock().unwrap() = got.as_ref().map_or_else(|e| Getting::Failed(format!("{e:#}")), |_| Getting::No);
+            if got.is_ok() {
+                me.hamlibs.fetch_add(1, Relaxed);
+                me.lock().say(now(), "Hamlib is there, and it was saved well.");
+                // A radio that was chosen before waited for it.
+                me.keep_links(false);
+            }
+            me.changed();
+        });
     }
 
     /// The links to other things that the settings ask for: the ShackPatch station and the radio. A new link
@@ -370,7 +411,12 @@ impl Engine {
         });
         let start = || {
             let exe = self.exe.clone().map_or_else(std::env::current_exe, Ok)?;
-            Radio::start(&settings, exe, self.hamlib().context("Hamlib is not next to this program")?, changed)
+            let rigctld = match self.hamlib() {
+                Hamlib::Whole(rigctld) => rigctld,
+                Hamlib::Missing => bail!("Hamlib is not next to this program. Settings, Radio has a button for it"),
+                Hamlib::Damaged => bail!("something in Hamlib is missing or changed. Settings, Radio has a button to get it again"),
+            };
+            Radio::start(&settings, exe, rigctld, changed)
         };
         match start() {
             Ok(r) => {

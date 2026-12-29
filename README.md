@@ -36,12 +36,13 @@ You need Windows 11, or 10 (not tried). The settings and the log come in the sam
 3. Click a station in the list, then **Answer**. Nothing goes out before you turn sending on.
 
 **To transmit through ShackPatch**, choose that in Settings. Then draw a cord in ShackPatch from "FT8 to send" to the
-transmitter, and arm it there. This program cannot arm it. **To let it set the frequency** of a radio on this PC,
-unzip [Hamlib](https://github.com/Hamlib/Hamlib/releases) next to the program. [More about the radio](docs/radio-control.md).
+transmitter, and arm it there. This program cannot arm it. **To let it set the frequency** of a radio on this PC, it
+needs Hamlib, a free library. Is that missing or damaged? Then the first start and Settings, Radio have
+[a button](screenshots/settings-hamlib.png) that gets it and checks it. [More about the radio](docs/radio-control.md).
 
 ## Coming from WSJT-X?
 
-**245 of the 307 options are in.** [The whole list](OPTIONS.md) says where each one is. The
+**246 of the 307 options are in.** [The whole list](OPTIONS.md) says where each one is. The
 daily ones are on the main screen; the others are in Settings, with a field that also knows the words of WSJT-X, such as
 "watchdog". Nearly all its keys work here too.
 
@@ -70,7 +71,7 @@ still need WSJT-X too.
 | *Enable Tx* goes off after each contact | Sending stays on until you turn it off, or are away for ten minutes. A red block shows it on every screen | [picture](screenshots/contact-sending-on.png) |
 | You confirm each contact for the log in a window | It is in the log by itself, and the screen says so. A form first is a setting | [picture](screenshots/log.png) |
 | Setting the clock right is on your checklist | It checks the clock, warns, and does not send when it is wrong | [picture](screenshots/clock-warning.png) |
-| 135 controls on eight settings pages, without a search | Two questions at the first start, and later a search over all pages | [picture](screenshots/settings-search.png) |
+| 135 controls on eight settings pages, without a search | Two questions at the first start and one that can wait, and later a search over all pages | [picture](screenshots/settings-search.png) |
 | Each period is decoded before the answer has to go out | The same, and as an experiment that you can turn on, a second look for very weak FT8 messages. They get a small clock | [picture](screenshots/deep-messages.png) |
 | With one setting on, a click in another program can start sending | Another program can choose a station or stop sending, but never turn sending on | [picture](screenshots/settings-programs.png) |
 

@@ -9,6 +9,7 @@ Zo werk je met Armchair Copy, van de eerste start tot een verbinding in het log.
 - Vul je **roepnaam** en je **locator** in. Zonder roepnaam wordt er niets gezonden of gemeld. Zes tekens is het best voor de afstanden; er worden er vier verzonden.
 - Kies **waar het geluid vandaan komt**. *ShackPatch* haalt het van een andere pc. Een *opnameapparaat* is de interface of de geluidskaart van je radio op deze pc.
 - Klik op **Begin met luisteren**. Er gaat niets de lucht in: zenden staat bij elke start uit.
+- **Zit de radio aan deze pc vast?** Klik op **Haal Hamlib op**, dan kan het programma de frequentie instellen. Dit mag ook later.
 
 Geen radio bij de hand? Kies **Luister naar een voorbeeld** in het menu. Dan zie je een drukke band.
 

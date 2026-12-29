@@ -1,9 +1,10 @@
 //! The settings screen: pages on the left, and a search that looks through all of them.
 
 use std::path::PathBuf;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{Receiver, channel};
 
-use eframe::egui::{self, Align, DragValue, Id, Label, Layout, RichText, ScrollArea, Sense, Slider, TextEdit, Ui, vec2};
+use eframe::egui::{self, Align, Button, DragValue, Id, Label, Layout, RichText, ScrollArea, Sense, Slider, TextEdit, Ui, vec2};
 use egui_phosphor::regular as icon;
 
 use armchaircopy::clock::Verdict;
@@ -11,11 +12,12 @@ use armchaircopy::config::{Band, Colors, Config, Curve, Keep, Language, Look, Se
 use armchaircopy::contact::{Respond, Turn, is_wanted};
 use armchaircopy::network::{is_group, networks};
 use armchaircopy::decoder::{Depth, tones_of};
-use armchaircopy::engine::{Fetch, is_copy_name};
+use armchaircopy::engine::{Fetch, Getting, is_copy_name};
 use armchaircopy::log::PROPAGATION;
 use armchaircopy::message::{is_call, is_locator, is_whole_call};
 use armchaircopy::mode::Mode;
 use armchaircopy::places::{self, Place, Region, bands, read_frequency};
+use armchaircopy::radio::fetched::{self, Hamlib};
 use armchaircopy::radio::hamlib::{self, Model};
 use armchaircopy::radio::{BEFORE_MS, Handshake, KeyBy, PRETEND, PROGRAMS, RadioMode, SoundFrom, Split};
 use armchaircopy::sound::device::{Side, names};
@@ -150,10 +152,12 @@ pub struct Draft {
     new_copy: String,
     copies: Vec<String>,
     pub ports: Vec<String>,
-    /// Where Hamlib is, and the radios that it knows.
-    pub hamlib: Option<PathBuf>,
+    /// Whether Hamlib is there, and the radios that it knows. None: that is being looked up.
+    pub hamlib: Option<Hamlib>,
     pub models: Vec<Model>,
-    looking: Option<Receiver<Vec<Model>>>,
+    looking: Option<Receiver<(Hamlib, Vec<Model>)>>,
+    /// The Hamlib that was put there last, when it was looked up.
+    hamlibs: u64,
     search: String,
     /// What somebody looks for in the settings.
     pub find: String,
@@ -268,12 +272,18 @@ impl Window {
             } else {
                 (d.devices, d.outputs, d.ports) = (names(), play::names(), hamlib::ports());
                 d.networks = networks().into_iter().filter(|(_, ip)| !ip.is_loopback()).map(|(n, ip)| (n, ip.to_string())).collect();
-                d.hamlib = self.engine.hamlib();
-                if let Some(h) = d.hamlib.clone() {
-                    let (to, from) = channel();
-                    std::thread::spawn(move || to.send(hamlib::models(&h).unwrap_or_default()));
-                    d.looking = Some(from);
-                }
+                d.hamlibs = self.engine.hamlibs.load(Relaxed);
+                let (to, from) = channel();
+                let engine = self.engine.clone();
+                // Reading all of Hamlib and asking for its radios takes a moment.
+                std::thread::spawn(move || {
+                    let found = engine.hamlib();
+                    let models = if let Hamlib::Whole(rigctld) = &found { hamlib::models(rigctld).unwrap_or_default() } else { vec![] };
+                    // Whole, and yet it does not start.
+                    let found = if models.len() <= PROGRAMS.len() && found != Hamlib::Missing { Hamlib::Damaged } else { found };
+                    to.send((found, models))
+                });
+                d.looking = Some(from);
             }
             d.copies = self.engine.other_copies();
             self.draft = d;
@@ -553,15 +563,44 @@ impl Window {
         }
     }
 
+    /// Says whether Hamlib is there and whole, and has a button to get it if not.
+    pub fn has_hamlib(&mut self, ui: &mut Ui) -> bool {
+        let c = pal(ui.ctx());
+        if self.draft.hamlibs != self.engine.hamlibs.load(Relaxed) && self.draft.looking.is_none() {
+            self.draft.loaded = false;
+            self.load();
+        }
+        if let Some(Ok((found, all))) = self.draft.looking.as_ref().map(|l| l.try_recv()) {
+            (self.draft.hamlib, self.draft.models, self.draft.looking) = (Some(found), all, None);
+        }
+        match self.draft.hamlib {
+            Some(Hamlib::Whole(_)) => return true,
+            None => {
+                muted(ui, "Looking for Hamlib…");
+                return false;
+            }
+            Some(Hamlib::Missing) => {}
+            Some(Hamlib::Damaged) => small(ui, "Hamlib is there, but something in it is missing or changed. Get it again.", c.warn_text),
+        }
+        muted(ui, "To read and set the frequency of a radio on this PC, the program needs Hamlib. That is a free library for some 300 radios. Without it, you turn the knob yourself.");
+        let getting = self.engine.getting();
+        ui.horizontal(|ui| {
+            let text = if getting == Getting::Busy { "Fetching Hamlib…" } else { "Get Hamlib" };
+            if ui.add_enabled(getting != Getting::Busy, Button::new(tr(text))).on_hover_text(tr(fetched::URL)).clicked() {
+                self.work(|e, _| e.get_hamlib(fetched::URL.into()));
+            }
+            small(ui, "3 MB, from its makers on GitHub. The program checks it and puts it next to itself.", c.muted);
+        });
+        if let Getting::Failed(why) = getting {
+            small(ui, format!("Not fetched: {why}."), c.warn_text);
+        }
+        false
+    }
+
     fn radio(&mut self, ui: &mut Ui, _: &Station, config: &mut Config) {
         let c = pal(ui.ctx());
-        if self.draft.hamlib.is_none() {
-            muted(ui, "To let the program read and set the frequency, unzip Hamlib next to it. That is a free library for some 300 radios. Without it, you turn the knob yourself.");
+        if !self.has_hamlib(ui) {
             return;
-        }
-        // Looking up the radios takes a moment, so that happens elsewhere.
-        if let Some(Ok(all)) = self.draft.looking.as_ref().map(|l| l.try_recv()) {
-            (self.draft.models, self.draft.looking) = (all, None);
         }
         let r = &mut config.radio;
         let was = r.model;

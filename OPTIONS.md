@@ -1,13 +1,13 @@
 # Every option of WSJT-X, and what Armchair Copy does with it
 
-**245 of the 307 options are in.** Another 5 have no meaning here.
+**246 of the 307 options are in.** Another 5 have no meaning here.
 
 | State | Options | Meaning |
 |---|---|---|
-| Built | 245 | It is in the program |
+| Built | 246 | It is in the program |
 | Not yet | 17 | It is not there yet |
 | Not applicable | 5 | It has no meaning in this program |
-| Left out | 45 | We chose not to have it. The reason is named |
+| Left out | 44 | We chose not to have it. The reason is named |
 
 Built means that it is in the program. The tests use recordings, a pretend radio, and pretend programs and websites on the same PC. Nothing was tried yet with a real radio, with GridTracker, JTAlert or Log4OM, or with PSK Reporter itself.
 
@@ -69,8 +69,8 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Test CAT | Tries the link with the radio | Built | Settings, Radio |
 | Test PTT | Makes the radio transmit for a moment | Built | Settings, Radio. For one second, and only with sending on |
 | Hamlib 64-bit or 32-bit | Which kind of Hamlib to use | Not applicable | This program is only made for Windows with 64 bits |
-| Update Hamlib | Downloads a newer Hamlib | Left out | The program downloads no programs. You put a newer folder next to it |
-| Revert Update | Goes back to the older Hamlib | Left out | The same: put the older folder back |
+| Update Hamlib | Downloads Hamlib | Built | Settings, Radio, and the first start: a button when it is missing or damaged. Always the version that was tried here |
+| Revert Update | Goes back to the older Hamlib | Left out | Not needed: a newer one only comes when you put it next to the program yourself |
 
 ## Settings, Audio
 

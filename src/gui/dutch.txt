@@ -549,6 +549,10 @@ Where does the sound of the radio come from?
 Waar komt het geluid van de radio vandaan?
 Later
 Later
+Is the radio connected to this PC? (may be done later)
+Zit de radio aan deze pc vast? (mag ook later)
+Hamlib is there, so the program can read and set the frequency. Choose your radio later, in Settings, Radio.
+Hamlib is er, dus het programma kan de frequentie lezen en instellen. Kies je radio straks bij Instellingen, Radio.
 Everything can be filled in under Settings as well.
 Alles kan ook later, bij Instellingen.
 
@@ -759,8 +763,18 @@ Choose the PC
 Kies de pc
 In ShackPatch on {}, put a cord from "FT8 to send" to the transmitter, and arm it there. This program cannot arm it.
 Leg in ShackPatch op {} een snoer van "FT8 to send" naar de zender, en zet die daar op scherp. Dit programma kan dat niet.
-To let the program read and set the frequency, unzip Hamlib next to it. That is a free library for some 300 radios. Without it, you turn the knob yourself.
-Wil je dat het programma de frequentie leest en instelt, pak dan Hamlib ernaast uit. Dat is een gratis bibliotheek voor zo'n 300 radio's. Zonder draai je zelf aan de knop.
+To read and set the frequency of a radio on this PC, the program needs Hamlib. That is a free library for some 300 radios. Without it, you turn the knob yourself.
+Om de frequentie van een radio aan deze pc te lezen en in te stellen, heeft het programma Hamlib nodig. Dat is een gratis bibliotheek voor zo'n 300 radio's. Zonder draai je zelf aan de knop.
+Looking for Hamlib…
+Kijken of Hamlib er is…
+Hamlib is there, but something in it is missing or changed. Get it again.
+Hamlib is er wel, maar er ontbreekt iets of er is iets veranderd. Haal het opnieuw op.
+Get Hamlib
+Haal Hamlib op
+Fetching Hamlib…
+Hamlib wordt opgehaald…
+3 MB, from its makers on GitHub. The program checks it and puts it next to itself.
+3 MB, van de makers op GitHub. Het programma controleert het en zet het naast zichzelf.
 No radio
 Geen radio
 Type a part of the name
@@ -1377,8 +1391,16 @@ cannot save the settings in {}
 de instellingen kunnen niet bewaard worden in {}
 this is not a list of countries
 dit is geen lijst met landen
-Hamlib is not next to this program
-Hamlib staat niet naast dit programma
+Hamlib is not next to this program. Settings, Radio has a button for it
+Hamlib staat niet naast dit programma. Bij Instellingen, Radio is er een knop voor
+something in Hamlib is missing or changed. Settings, Radio has a button to get it again
+er ontbreekt iets in Hamlib, of er is iets veranderd. Bij Instellingen, Radio haal je het opnieuw op
+Hamlib is there, and it was saved well.
+Hamlib is er, en het is goed opgeslagen.
+this is not the file that it should be
+dit is niet het bestand dat het moet zijn
+it was not saved well. A virus scanner may have stopped it
+het is niet goed opgeslagen. Misschien hield een virusscanner het tegen
 No link to the radio: {}.
 Geen verbinding met de radio: {}.
 No link to the radio: {}. Is it on, and is its cable in?

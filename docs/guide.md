@@ -9,6 +9,7 @@ How to work with Armchair Copy, from the first start to a contact in the log. In
 - Fill in your **call sign** and your **locator**. Without a call sign nothing is sent or reported. Six characters are best for distances; four are sent.
 - Choose **where the sound comes from**. *ShackPatch* brings it from another PC. A *recording device* is the interface or the sound card of your radio on this PC.
 - Click **Start listening**. Nothing goes out: sending is off at every start.
+- **Is the radio connected to this PC?** Click **Get Hamlib**, and the program can set its frequency. This can wait.
 
 No radio at hand? Choose **Listen to an example** in the menu. You then see a busy band.
 
