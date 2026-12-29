@@ -226,6 +226,8 @@ fn the_second_look_never_keeps_the_next_period_waiting() {
         r.until("the last period", || r.engine.lock().periods.iter().any(|p| p.at == first + 5 * 15_000));
         let took = start.elapsed();
         if deeper {
+            let before = r.engine.lock().second.clone().expect("it says that it stopped");
+            assert!(!before.whole && before.at < first + 5 * 15_000, "{before:?}");
             r.until("the second look at the last one", || r.engine.lock().second.as_ref().is_some_and(|s| s.at == first + 5 * 15_000 && s.whole));
         }
         let s = r.engine.lock();

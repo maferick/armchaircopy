@@ -26,6 +26,12 @@ their code tables are only published inside WSJT-X, under the GPL.
 `--ft8lib` what ft8_lib finds. Contests and expeditions: the bits are in
 `src/packing.rs`, the rules in `src/contest.rs` and `src/fox.rs`.
 
+**The deep decode** (`later.rs`, `deep.rs` and `repeat.rs` there) gets what the ordinary look left of a period. It follows the phase of a signal
+through the whole message, and adds up periods of a station that repeats itself. It has a memory and threads of its own, at a low priority, so
+the ordinary messages stay the same. It begins with a light way (500 places in the band), goes on to the full way (1200) when that
+probably takes less than 5 seconds, and back when that took more than 8 or had to stop. Its messages need a score of 10, the
+others 6. `--deeper` and `--deeper=light` after the `decode` example show them.
+
 ## A new version
 
 Put the number in `Cargo.toml`, let `cargo build` put it in `Cargo.lock`, and commit. Then push a tag with that number, such as
@@ -41,6 +47,7 @@ was not measured.
 |---|---|
 | Start of the program to its first screen | 0.04 s |
 | Decoding one busy period | 0.3 s, on eight threads |
+| The deep decode of such a period, light / full | 0.2 s / 0.5 s more, on six threads |
 | Messages on the screen | 0.5 s *before* the period ends |
 | Processor, waiting / listening and decoding | 0.2 % / 5 % of one core |
 | Making one screen, normally / while decoding | 0.6 ms / 0.9 ms, at most 8 ms |
@@ -73,6 +80,7 @@ A program that wants to understand the others has to use the same numbers and th
 | The usual frequencies, `places.rs` | `FrequencyList.cpp` of WSJT-X |
 | Talking to other programs, and to WSPRnet | `NetworkMessage.hpp` and `wsprnet.cpp` of WSJT-X |
 | Expeditions: how the turns go, and the code that proves who it is | the guides, and `foxgen.f90`, `otpgenerator.cpp` and `FoxVerifier.cpp` of WSJT-X |
+| The deep decode | our own study of how weak an FT8 signal can be. The way to follow the phase is known as expectation propagation (Minka, 2001). Nothing of it is from WSJT-X |
 | The quick tanh in `own/repair.rs` | `fast_tanh` of ft8_lib |
 
 **Numbers that are the same as in WSJT-X, though the protocol does not ask for them.** They are in the decoder of FT8 and FT4.

@@ -26,6 +26,8 @@ Geen radio bij de hand? Kies **Luister naar een voorbeeld** in het menu. Dan zie
 - Zet het geluid van de radio harder of zachter tot er **Geluid is goed** staat.
 - Berichten verschijnen aan het eind van elke periode. Na een minuut nog niets? Kijk onderaan bij "Als er iets misgaat".
 
+**Diep decoderen** is een proef voor heel zwakke stations in FT8. Het staat uit tot je het aanzet in Instellingen, Luisteren. Het programma kijkt dan een tweede keer naar elke periode en zet wat het vindt onder de andere berichten, met een klokje ervoor. Een antwoord op zo'n bericht kan een ronde later uitgaan. Het is niet zeker dat een heel zwak bericht klopt, dus kijk twee keer naar een vreemde roepnaam. Late berichten gaan niet naar PSK Reporter of naar andere programma's.
+
 ## Een station antwoorden
 
 1. Klik op een station onder **Roept nu**. Stations die jou roepen staan bovenaan, in oranje.

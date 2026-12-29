@@ -26,6 +26,8 @@ No radio at hand? Choose **Listen to an example** in the menu. You then see a bu
 - Turn the sound of the radio up or down until it says **Sound is good**.
 - Messages appear at the end of each period. Nothing after a minute? Look at "When something goes wrong" below.
 
+**Deep decode** is an experiment for very weak stations in FT8, and off until you turn it on in Settings, Listening. The program then looks at each period a second time, and adds what it finds below the others, with a small clock in front. An answer to such a message can go out one round later. It is not certain that a very weak message is right, so look twice at a strange call sign. Late messages do not go to PSK Reporter or to other programs.
+
 ## Answering a station
 
 1. Click a station under **Calling now**. Stations that call you are at the top, in orange.

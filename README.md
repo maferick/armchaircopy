@@ -71,6 +71,7 @@ still need WSJT-X too.
 | You confirm each contact for the log in a window | It is in the log by itself, and the screen says so. A form first is a setting | [picture](screenshots/log.png) |
 | Setting the clock right is on your checklist | It checks the clock, warns, and does not send when it is wrong | [picture](screenshots/clock-warning.png) |
 | 135 controls on eight settings pages, without a search | Two questions at the first start, and later a search over all pages | [picture](screenshots/settings-search.png) |
+| Each period is decoded before the answer has to go out | The same, and as an experiment that you can turn on, a second look for very weak FT8 messages. They get a small clock | [picture](screenshots/deep-messages.png) |
 | With one setting on, a click in another program can start sending | Another program can choose a station or stop sending, but never turn sending on | [picture](screenshots/settings-programs.png) |
 
 Keys: up and down choose, **Enter** answers, **C** calls CQ, **Esc** stops at once, **S** is the switch for sending.
@@ -79,8 +80,9 @@ Only ideas so far: a sound when somebody calls you, larger steps for the waterfa
 ## What was tried, and what was not
 
 - **Tried:** the window, on a test PC with Windows 11 over a remote desktop: opening, clicking, typing and the example. Reading messages, with
-  recordings. Whole contacts between copies of this program. The radio, with pretend radios.
-- **Not tried:** anything on the air. A real radio, sound device or graphics card. ShackPatch on another PC. The real GridTracker,
+  recordings. The deep decode (an experiment, off by default) too, on one fast PC. Whole contacts between copies of this program. The
+  radio, with pretend radios.
+- **Not tried:** anything on the air. The deep decode with live sound or on a slow PC. A real radio, sound device or graphics card. ShackPatch on another PC. The real GridTracker,
   JTAlert, Log4OM, PSK Reporter and WSPRnet.
 
 In our recordings it reads more FT8 and FT4 messages than WSJT-X does. [All tests, with the numbers](docs/tested.md).

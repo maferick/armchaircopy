@@ -132,6 +132,8 @@ pub struct Engine {
     later: OnceLock<SyncSender<Later>>,
     /// The number of the second look of now. One with another number stops.
     look: AtomicU64,
+    /// It stopped because a new period had to be decoded, and not for something that the user did.
+    in_the_way: AtomicBool,
     looking: AtomicBool,
     /// The frequency, and since when, with a few from before. What was heard belongs to the one of its period.
     dials: Mutex<Vec<(Ms, u64)>>,
@@ -244,6 +246,7 @@ impl Engine {
             decoding: AtomicBool::new(false),
             later: OnceLock::new(),
             look: AtomicU64::new(0),
+            in_the_way: AtomicBool::new(false),
             looking: AtomicBool::new(false),
             dials: Mutex::default(),
             calibration: Mutex::default(),
@@ -470,7 +473,7 @@ impl Engine {
             dials.drain(..most);
         }
         if (old.deeper, old.dial, old.mode) != (new.deeper, new.dial, new.mode) {
-            self.stop_looking();
+            self.stop_looking(false);
         }
         self.lock().follow(&new);
         if let Some(r) = self.radio().filter(|_| old.mode != new.mode) {
@@ -811,7 +814,7 @@ impl Engine {
                 Job::Decode { turn, period, mode, sound } if self.is_now(turn) => {
                     // Now this comes first. A recording waits for nobody, so there the second look can finish.
                     if !self.lock().recording {
-                        self.stop_looking();
+                        self.stop_looking(true);
                     }
                     let depth = self.config.lock().unwrap().depth;
                     let heard: Vec<Heard> = decoder.decode(&sound, &self.ask(Some(period), mode, depth)).into_iter().map(|d| Heard::in_mode(d, mode)).collect();
@@ -845,7 +848,7 @@ impl Engine {
                     }
                 }
                 Job::Again => {
-                    self.stop_looking();
+                    self.stop_looking(false);
                     let turn = self.turn.load(Relaxed);
                     let last = self.last.lock().unwrap().clone();
                     let (text, period) = match last {
@@ -863,7 +866,7 @@ impl Engine {
                 }
                 Job::Forget => {
                     decoder.forget();
-                    self.stop_looking();
+                    self.stop_looking(false);
                     if let Some(l) = self.later.get() {
                         let _ = l.send(Later::Forget);
                     }
@@ -887,7 +890,8 @@ impl Engine {
     }
 
     /// The second look ends as soon as it can. Nothing waits for that.
-    fn stop_looking(&self) {
+    fn stop_looking(&self, in_the_way: bool) {
+        self.in_the_way.store(in_the_way, Relaxed);
         self.look.fetch_add(1, Relaxed);
     }
 
@@ -913,20 +917,20 @@ impl Engine {
                 }
             };
             let stop = || !self.is_now(turn) || self.look.load(Relaxed) != look;
-            if stop() {
-                continue;
-            }
             self.looking.store(true, Relaxed);
             let (start, way) = (Instant::now(), choice.way());
-            let (found, whole) = deeper.get_or_insert_default().look(*rest, way, &stop);
+            // When the PC is far too slow, the next period is there already.
+            let (found, whole) = if stop() { (vec![], false) } else { deeper.get_or_insert_default().look(*rest, way, &stop) };
             let took = start.elapsed();
             self.looking.store(false, Relaxed);
             let mut s = self.lock();
             // Somebody may have chosen something else meanwhile.
             if self.is_now(turn) && s.set.mode == Mode::Ft8 && s.set.deeper {
-                choice.took(took, whole);
                 let new = s.heard_late(period, found.into_iter().map(|l| Heard::new(l.decode)).collect(), now());
-                s.second = Some(Second { at: period, new, took, whole, way });
+                if whole || self.in_the_way.load(Relaxed) {
+                    choice.took(took, whole);
+                    s.second = Some(Second { at: period, new, took, whole, way });
+                }
             }
             drop(s);
             self.changed();

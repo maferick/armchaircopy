@@ -24,6 +24,8 @@ pub const SURE_ENOUGH: f32 = 10.0;
 /// What a message costs extra for being read this way.
 pub const EXTRA: f32 = 2.0;
 const ROUNDS: usize = 5;
+/// Nothing can be read that is weaker than this, in dB, also not from three periods together.
+const WEAKEST: f32 = -28.0;
 /// Repeats from so many turns of the same station ago.
 pub const EARLIER: i64 = 2;
 
@@ -156,6 +158,8 @@ impl Deeper {
             self.left.push(Left { period, spectrum: spectrum.clone(), picture });
         }
         tools.measure(&mut spectrum, &mut found[ordinary..], &taken[ordinary..], seconds);
+        // Of a sum of periods, this one alone can be too weak to measure.
+        found[ordinary..].iter_mut().for_each(|f| f.snr = f.snr.max(WEAKEST));
         self.memory.name(&mut found[ordinary..]);
         self.memory.remember(&found);
         if let Some(memory) = kept {
