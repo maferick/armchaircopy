@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 530" width="960" height="530" role="img" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<title>Why version 0.1.0 missed 110 messages that WSJT-X read</title>
+<rect width="960" height="530" rx="8" fill="#ffffff"/>
+<text x="28" y="46" font-size="27" fill="#1f2428" text-anchor="start" font-weight="600">Why version 0.1.0 missed 110 messages that WSJT-X read</text>
+<text x="28" y="78" font-size="20" fill="#57606a" text-anchor="start">The cause of each, as far as it could be found.</text>
+<text x="404" y="129" font-size="21" fill="#1f2428" text-anchor="end">Its place was not on the list to try</text>
+<rect x="420" y="104" width="430.0" height="34" fill="#0072b2"/>
+<text x="862" y="129" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">30</text>
+<text x="404" y="175" font-size="21" fill="#1f2428" text-anchor="end">Time and pitch were set wrongly</text>
+<rect x="420" y="150" width="401.3" height="34" fill="#0072b2"/>
+<text x="833.333" y="175" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">28</text>
+<text x="404" y="221" font-size="21" fill="#1f2428" text-anchor="end">The error repair failed</text>
+<rect x="420" y="196" width="272.3" height="34" fill="#0072b2"/>
+<text x="704.333" y="221" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">19</text>
+<text x="404" y="267" font-size="21" fill="#1f2428" text-anchor="end">Hardly any trace of it in the sound</text>
+<rect x="420" y="242" width="157.7" height="34" fill="#0072b2"/>
+<text x="589.667" y="267" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">11</text>
+<text x="404" y="313" font-size="21" fill="#1f2428" text-anchor="end">Changed on the way, or partly heard</text>
+<rect x="420" y="288" width="114.7" height="34" fill="#0072b2"/>
+<text x="546.667" y="313" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">8</text>
+<text x="404" y="359" font-size="21" fill="#1f2428" text-anchor="end">Under another station that was missed</text>
+<rect x="420" y="334" width="100.3" height="34" fill="#0072b2"/>
+<text x="532.333" y="359" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">7</text>
+<text x="404" y="405" font-size="21" fill="#1f2428" text-anchor="end">Not tried again after others were out</text>
+<rect x="420" y="380" width="57.3" height="34" fill="#0072b2"/>
+<text x="489.333" y="405" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">4</text>
+<text x="404" y="451" font-size="21" fill="#1f2428" text-anchor="end">Cannot tell</text>
+<rect x="420" y="426" width="43.0" height="34" fill="#0072b2"/>
+<text x="475" y="451" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">3</text>
+<text x="28" y="508" font-size="18" fill="#57606a" text-anchor="start">Our own trial, 41 periods of live 40 m.</text>
+</svg>

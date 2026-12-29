@@ -1,0 +1,108 @@
+"""Makes the graphs of docs/decoder.md, from the numbers written here.
+
+    python tools/graphs.py            write the files
+    python tools/graphs.py --check    fail if they are not up to date
+"""
+
+import sys
+from html import escape
+from pathlib import Path
+
+DOCS = Path(__file__).resolve().parent.parent / "docs"
+WIDE = 960
+INK, SOFT, LINE = "#1f2428", "#57606a", "#c9ced4"
+# These can also be told apart by who is colour-blind, and in grey.
+THEIRS, OURS, DEEP, SUM = "#8a9199", "#0072b2", "#003f63", "#d55e00"
+
+# Half of the messages are read at this strength, in dB. Measured, or only calculated.
+STRENGTH = [
+    ("WSJT-X 3.3 beta, normal", -21.2, THEIRS, True),
+    ("Our trial, ordinary way", -21.3, OURS, True),
+    ("Our trial, deep way", -22.6, DEEP, True),
+    ("Limit, sent once", -23.8, SUM, False),
+    ("Limit, sent twice", -26.8, SUM, False),
+    ("Limit, sent three times", -28.5, SUM, False),
+]
+READ = [
+    ("WSJT-X 3.0.2, normal", 1093, THEIRS),
+    ("WSJT-X 3.0.2, newer mode", 1188, THEIRS),
+    ("Armchair Copy 0.1.0", 1234, OURS),
+    ("Armchair Copy 0.3", 1302, OURS),
+    ("0.3 with the deep decode", 1370, DEEP),
+]
+MISSED = [
+    ("Its place was not on the list to try", 30, OURS),
+    ("Time and pitch were set wrongly", 28, OURS),
+    ("The error repair failed", 19, OURS),
+    ("Hardly any trace of it in the sound", 11, OURS),
+    ("Changed on the way, or partly heard", 8, OURS),
+    ("Under another station that was missed", 7, OURS),
+    ("Not tried again after others were out", 4, OURS),
+    ("Cannot tell", 3, OURS),
+]
+
+
+def text(x, y, words, size=21, color=INK, anchor="start", bold=False):
+    weight = ' font-weight="600"' if bold else ""
+    return f'<text x="{x:g}" y="{y:g}" font-size="{size}" fill="{color}" text-anchor="{anchor}"{weight}>{escape(words)}</text>'
+
+
+def picture(title, under, source, inside, high):
+    head = [text(28, 46, title, 27, bold=True), text(28, 78, under, 20, SOFT)]
+    return "\n".join([
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDE} {high}" width="{WIDE}" height="{high}" role="img" font-family="Segoe UI, Helvetica, Arial, sans-serif">',
+        f"<title>{escape(title)}</title>",
+        f'<rect width="{WIDE}" height="{high}" rx="8" fill="#ffffff"/>',
+        *head, *inside, text(28, high - 22, source, 18, SOFT), "</svg>", ""])
+
+
+def bars(title, under, source, rows, left):
+    most, room, out = max(n for _, n, _ in rows), WIDE - left - 110, []
+    for i, (name, n, color) in enumerate(rows):
+        y = 104 + 46 * i
+        out += [text(left - 16, y + 25, name, anchor="end"),
+                f'<rect x="{left}" y="{y}" width="{room * n / most:.1f}" height="34" fill="{color}"/>',
+                text(left + room * n / most + 12, y + 25, str(n), bold=True)]
+    return picture(title, under, source, out, 104 + 46 * len(rows) + 58)
+
+
+def strength():
+    left, top, step = 320, 146, 46
+    at = lambda db: left + (-20 - db) * (WIDE - left - 60) / 10
+    low, out = top + step * len(STRENGTH), []
+    for db in range(-20, -31, -2):
+        out += [f'<line x1="{at(db):g}" y1="{top - 10}" x2="{at(db):g}" y2="{low}" stroke="{LINE}"/>',
+                text(at(db), top - 20, f"−{-db} dB", 18, SOFT, "middle")]
+    for i, (name, db, color, measured) in enumerate(STRENGTH):
+        y = top + step * i + 22
+        fill = color if measured else "#ffffff"
+        dashes = "" if measured else ' stroke-dasharray="7 6"'
+        out += [text(left - 24, y + 7, name, anchor="end"),
+                f'<line x1="{left}" y1="{y}" x2="{at(db):.1f}" y2="{y}" stroke="{color}" stroke-width="3"{dashes}/>',
+                f'<circle cx="{at(db):.1f}" cy="{y}" r="9" fill="{fill}" stroke="{color}" stroke-width="3"/>',
+                text(at(db) + 18, y + 7, f"−{-db}", bold=True)]
+    return picture("How far under the noise", "Half of the messages are read at this strength. Further to the right is weaker.",
+                   "Full dots: measured in our own trial with made-up, steady signals. Open dots: calculated.", out, low + 56)
+
+
+GRAPHS = {
+    "graph-strength.svg": strength(),
+    "graph-messages.svg": bars("Messages read in the same 38 busy periods", "One after the other, everything at its deepest setting.",
+                               "Our own trial, 38 periods of a busy 20 m band.", READ, 320),
+    "graph-missed.svg": bars("Why version 0.1.0 missed 110 messages that WSJT-X read", "The cause of each, as far as it could be found.",
+                             "Our own trial, 41 periods of live 40 m.", MISSED, 420),
+}
+
+
+def main():
+    if "--check" in sys.argv:
+        old = [n for n, svg in GRAPHS.items() if not (DOCS / n).is_file() or (DOCS / n).read_text(encoding="utf-8") != svg]
+        print(f"Not up to date: {', '.join(old)}. Run python tools/graphs.py" if old else "The graphs are up to date.")
+        sys.exit(bool(old))
+    for name, svg in GRAPHS.items():
+        (DOCS / name).write_text(svg, encoding="utf-8", newline="\n")
+        print(f"docs/{name}")
+
+
+if __name__ == "__main__":
+    main()

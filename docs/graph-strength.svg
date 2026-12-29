@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 478" width="960" height="478" role="img" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<title>How far under the noise</title>
+<rect width="960" height="478" rx="8" fill="#ffffff"/>
+<text x="28" y="46" font-size="27" fill="#1f2428" text-anchor="start" font-weight="600">How far under the noise</text>
+<text x="28" y="78" font-size="20" fill="#57606a" text-anchor="start">Half of the messages are read at this strength. Further to the right is weaker.</text>
+<line x1="320" y1="136" x2="320" y2="422" stroke="#c9ced4"/>
+<text x="320" y="126" font-size="18" fill="#57606a" text-anchor="middle">−20 dB</text>
+<line x1="436" y1="136" x2="436" y2="422" stroke="#c9ced4"/>
+<text x="436" y="126" font-size="18" fill="#57606a" text-anchor="middle">−22 dB</text>
+<line x1="552" y1="136" x2="552" y2="422" stroke="#c9ced4"/>
+<text x="552" y="126" font-size="18" fill="#57606a" text-anchor="middle">−24 dB</text>
+<line x1="668" y1="136" x2="668" y2="422" stroke="#c9ced4"/>
+<text x="668" y="126" font-size="18" fill="#57606a" text-anchor="middle">−26 dB</text>
+<line x1="784" y1="136" x2="784" y2="422" stroke="#c9ced4"/>
+<text x="784" y="126" font-size="18" fill="#57606a" text-anchor="middle">−28 dB</text>
+<line x1="900" y1="136" x2="900" y2="422" stroke="#c9ced4"/>
+<text x="900" y="126" font-size="18" fill="#57606a" text-anchor="middle">−30 dB</text>
+<text x="296" y="175" font-size="21" fill="#1f2428" text-anchor="end">WSJT-X 3.3 beta, normal</text>
+<line x1="320" y1="168" x2="389.6" y2="168" stroke="#8a9199" stroke-width="3"/>
+<circle cx="389.6" cy="168" r="9" fill="#8a9199" stroke="#8a9199" stroke-width="3"/>
+<text x="407.6" y="175" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">−21.2</text>
+<text x="296" y="221" font-size="21" fill="#1f2428" text-anchor="end">Our trial, ordinary way</text>
+<line x1="320" y1="214" x2="395.4" y2="214" stroke="#0072b2" stroke-width="3"/>
+<circle cx="395.4" cy="214" r="9" fill="#0072b2" stroke="#0072b2" stroke-width="3"/>
+<text x="413.4" y="221" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">−21.3</text>
+<text x="296" y="267" font-size="21" fill="#1f2428" text-anchor="end">Our trial, deep way</text>
+<line x1="320" y1="260" x2="470.8" y2="260" stroke="#003f63" stroke-width="3"/>
+<circle cx="470.8" cy="260" r="9" fill="#003f63" stroke="#003f63" stroke-width="3"/>
+<text x="488.8" y="267" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">−22.6</text>
+<text x="296" y="313" font-size="21" fill="#1f2428" text-anchor="end">Limit, sent once</text>
+<line x1="320" y1="306" x2="540.4" y2="306" stroke="#d55e00" stroke-width="3" stroke-dasharray="7 6"/>
+<circle cx="540.4" cy="306" r="9" fill="#ffffff" stroke="#d55e00" stroke-width="3"/>
+<text x="558.4" y="313" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">−23.8</text>
+<text x="296" y="359" font-size="21" fill="#1f2428" text-anchor="end">Limit, sent twice</text>
+<line x1="320" y1="352" x2="714.4" y2="352" stroke="#d55e00" stroke-width="3" stroke-dasharray="7 6"/>
+<circle cx="714.4" cy="352" r="9" fill="#ffffff" stroke="#d55e00" stroke-width="3"/>
+<text x="732.4" y="359" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">−26.8</text>
+<text x="296" y="405" font-size="21" fill="#1f2428" text-anchor="end">Limit, sent three times</text>
+<line x1="320" y1="398" x2="813.0" y2="398" stroke="#d55e00" stroke-width="3" stroke-dasharray="7 6"/>
+<circle cx="813.0" cy="398" r="9" fill="#ffffff" stroke="#d55e00" stroke-width="3"/>
+<text x="831" y="405" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">−28.5</text>
+<text x="28" y="456" font-size="18" fill="#57606a" text-anchor="start">Full dots: measured in our own trial with made-up, steady signals. Open dots: calculated.</text>
+</svg>

@@ -78,6 +78,13 @@ still need WSJT-X too.
 Keys: up and down choose, **Enter** answers, **C** calls CQ, **Esc** stops at once, **S** is the switch for sending.
 Only ideas so far: a sound when somebody calls you, larger steps for the waterfall.
 
+## The decoder
+
+![Messages read in the same 38 busy periods: WSJT-X 3.0.2 normal 1093, its newer mode 1188, Armchair Copy 0.1.0 1234, 0.3 1302, 0.3 with the deep decode 1370](docs/graph-messages.svg)
+
+This is our own count, on our own recordings of one busy band, and not on the air. [How it works](docs/decoder.md) tells how a message is read, what helped, and what did not.
+It also says where WSJT-X is better.
+
 ## What was tried, and what was not
 
 - **Tried:** the window, on a test PC with Windows 11 over a remote desktop: opening, clicking, typing and the example. Reading messages, with

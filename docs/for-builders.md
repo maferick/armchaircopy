@@ -9,7 +9,7 @@ the test with ShackPatch (two minutes). `python tools/build.py` makes the progra
 draws the screens and `--measure <WAV file>` measures the speed, both without a window.
 
 `python tools/options.py` makes [the list of options](../OPTIONS.md), and `python tools/notices.py` the list of other
-people's work. Both have `--check`.
+people's work. `python tools/graphs.py` makes the graphs of [the page about the decoder](decoder.md). All have `--check`.
 
 **The Dutch texts** are in `src/gui/dutch.txt`, the English line above the Dutch one. `python tools/words.py --check`
 and a test that draws every screen in Dutch say which ones are missing. Names of countries, and the window of Windows
