@@ -501,7 +501,8 @@ impl Window {
                         ui.add(Label::new(tr(text)).truncate());
                     } else if let Some(l) = &s.second {
                         let text = match l.new {
-                            _ if !l.whole => "Deep decode: stopped, because the next period began".into(),
+                            0 if !l.whole => "Deep decode: stopped, because the next period began".into(),
+                            n if !l.whole => format!("Deep decode: {n} more, then stopped for the next period"),
                             0 => "Deep decode: nothing more".into(),
                             n => format!("Deep decode: {n} more"),
                         };

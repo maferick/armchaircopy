@@ -31,6 +31,10 @@ through the whole message, and adds up periods of a station that repeats itself.
 the ordinary messages stay the same. It begins with a light way (500 places in the band), goes on to the full way (1200) when that
 probably takes less than 5 seconds, and back when that took more than 8 or had to stop. Its messages need a score of 10, the
 others 6. `--deeper` and `--deeper=light` after the `decode` example show them.
+Another decoder can take its place: provide `LookAgain` in `src/decoder/mod.rs` and name it in `best_again`. It gets the sound, the
+ordinary messages and a question that says when to stop, and hands over messages as soon as it has them. What it handed over stays when it
+is stopped. The path of the phase is worked out with a few shapes in place of a table of 79 by 79 numbers, which is some three times as
+fast. The test `the_short_way_to_the_path_gives_the_same` compares the two.
 
 ## A new version
 

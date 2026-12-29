@@ -2004,5 +2004,7 @@ Deep decode: stopped, because the next period began
 Diep decoderen: gestopt, omdat de volgende periode begon
 Deep decode: nothing more
 Diep decoderen: niets erbij
+Deep decode: {} more, then stopped for the next period
+Diep decoderen: {} erbij, toen gestopt voor de volgende periode
 Deep decode: {} more
 Diep decoderen: {} erbij

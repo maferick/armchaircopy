@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use armchaircopy::decoder::{Ask, Decode, Decoder, Deeper, Depth, Ft8Lib, Own, RATE, Way};
+use armchaircopy::decoder::{Ask, Decode, Decoder, Deeper, Depth, Ft8Lib, LookAgain, Own, RATE, Way};
 use armchaircopy::mode::Mode;
 use armchaircopy::tones::sound_of;
 
@@ -264,7 +264,7 @@ fn the_deep_decode_changes_nothing_about_the_others() {
         assert!(off.rest().is_none(), "nothing is kept when it is off");
         let with = on.decode(&sound, &Ask { deeper: true, ..usual });
         assert_eq!(without, with);
-        let (more, whole) = deeper.look(on.rest().unwrap(), Way::Full, &|| false);
+        let (more, whole) = deeper.all(on.rest().unwrap(), Way::Full, &|| false);
         assert!(on.rest().is_none() && whole);
         for l in more {
             assert!(l.sure >= 10.0 && with.iter().all(|d| d.text != l.decode.text), "{l:?}");
@@ -285,7 +285,7 @@ fn the_deep_decode_finds_nothing_in_noise_and_silence() {
     let (mut d, mut deeper) = (Own::patient(), Deeper::new());
     let mut look = |sound: &[f32], i: i64| {
         d.decode(sound, &Ask { deeper: true, when: Some(FIRST + i * 30_000), ..ask(Mode::Ft8, Depth::Deep) });
-        deeper.look(d.rest().unwrap(), Way::Full, &|| false).0
+        deeper.all(d.rest().unwrap(), Way::Full, &|| false).0
     };
     for i in 0..12 {
         assert_eq!(look(&period(Mode::Ft8, &[], 7919 * (i as u64 + 1)), i), []);
@@ -303,7 +303,7 @@ fn the_deep_decode_stops_when_it_has_to() {
     for ms in [0, 20, 60] {
         d.decode(&sound, &asked);
         let start = Instant::now();
-        let (_, whole) = deeper.look(d.rest().unwrap(), Way::Full, &|| start.elapsed() >= Duration::from_millis(ms));
+        let (_, whole) = deeper.all(d.rest().unwrap(), Way::Full, &|| start.elapsed() >= Duration::from_millis(ms));
         let over = start.elapsed().saturating_sub(Duration::from_millis(ms));
         println!("told to stop after {ms} ms, and ready {over:?} later");
         assert!(!whole && over < Duration::from_millis(1500), "{over:?}");

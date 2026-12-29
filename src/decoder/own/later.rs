@@ -17,7 +17,7 @@ use super::repeat::Left;
 use super::shape::{Ft8, Shape};
 use super::signal::{Place, symbols};
 use super::{Changed, Found, HAS_CHANGED, Hopeless, Looked, Team, Tools, cost, texts};
-use crate::decoder::{Ask, Decode};
+use crate::decoder::{Ask, Decode, LookAgain};
 
 /// What it takes to believe a message here: more than in the ordinary look, because so many places are tried.
 pub const SURE_ENOUGH: f32 = 10.0;
@@ -55,10 +55,13 @@ impl Way {
     }
 }
 
-/// What the ordinary look left of a period.
+/// A period that the ordinary look is ready with.
 pub struct Rest {
+    pub sound: Vec<f32>,
+    pub heard: Vec<Decode>,
+    pub ask: Ask,
+    /// The sound without what was read, for our own second look.
     pub(super) looked: Looked,
-    pub(super) ask: Ask,
     pub(super) tools: Arc<Tools<Ft8>>,
 }
 
@@ -87,21 +90,22 @@ impl Deeper {
         Deeper { spreads: Spread::all(), memory: Memory::default(), left: vec![], team: Team { threads: threads.max(1), calm: true } }
     }
 
-    /// Forgets what it learned from earlier periods.
-    pub fn forget(&mut self) {
+}
+
+impl LookAgain for Deeper {
+    fn forget(&mut self) {
         (self.memory, self.left) = (Memory::default(), vec![]);
     }
 
-    /// Looks for more in what is left. When `stop` says so it is ready a moment later, with what it has.
-    /// Gives whether it came to the end.
-    pub fn look(&mut self, rest: Rest, way: Way, stop: &(dyn Fn() -> bool + Sync)) -> (Vec<Late>, bool) {
-        let Rest { looked: Looked { mut spectrum, mut found, mut taken, seconds }, ask, tools } = rest;
+    fn look(&mut self, rest: Rest, way: Way, stop: &(dyn Fn() -> bool + Sync), say: &mut dyn FnMut(Vec<Late>)) -> bool {
+        let Rest { looked: Looked { mut spectrum, mut found, mut taken, seconds }, ask, tools, .. } = rest;
         let (most, exact, line_ups) = way.effort();
         // Sound from another time has nothing to do with what was heard before, and is not to be remembered.
         let kept = ask.when.is_none().then(|| std::mem::take(&mut self.memory));
         self.memory.begin::<Ft8>(&ask);
         found.iter().for_each(|f| _ = self.memory.learn(f));
-        let ordinary = found.len();
+        // These wait for the end, because a call sign in them may become known.
+        let mut unnamed: Vec<Found> = vec![];
         let mut have: BTreeSet<Word> = found.iter().map(|f| f.word).collect();
         let mut hopeless: Vec<Hopeless> = vec![];
         let mut learned: Vec<u32> = vec![];
@@ -147,27 +151,47 @@ impl Deeper {
                     found.push(f);
                 }
             }
-            if found.len() == before.0 || stop() {
+            if found.len() > before.0 {
+                let ready = stop();
+                if !ready {
+                    tools.take_out_again(&mut spectrum, &mut found, &mut taken);
+                }
+                let mut new = found[before.0..].to_vec();
+                tools.measure(&mut spectrum.clone(), &mut new, &taken[before.0..], seconds);
+                let (later, now): (Vec<Found>, _) = new.into_iter().partition(|f| f.text.contains("<...>"));
+                unnamed.extend(later);
+                give(&now, say);
+                if ready {
+                    break;
+                }
+            } else {
                 break;
             }
-            tools.take_out_again(&mut spectrum, &mut found, &mut taken);
             changed = Changed::between::<Ft8>(&before.1, &spectrum);
         }
         if let Some(period) = period {
             let picture = tools.level_picture(&spectrum);
             self.left.push(Left { period, spectrum: spectrum.clone(), picture });
         }
-        tools.measure(&mut spectrum, &mut found[ordinary..], &taken[ordinary..], seconds);
-        // Of a sum of periods, this one alone can be too weak to measure.
-        found[ordinary..].iter_mut().for_each(|f| f.snr = f.snr.max(WEAKEST));
-        self.memory.name(&mut found[ordinary..]);
+        self.memory.name(&mut unnamed);
+        give(&unnamed, say);
+        self.memory.name(&mut found);
         self.memory.remember(&found);
         if let Some(memory) = kept {
             self.memory = memory;
         }
-        let mut out: Vec<Late> = found[ordinary..].iter().filter(|f| f.helps()).map(|f| Late { decode: f.decode::<Ft8>(), sure: f.quality }).collect();
-        out.sort_by(|a, b| a.decode.hz.total_cmp(&b.decode.hz));
-        (out, !stop())
+        !stop()
+    }
+}
+
+/// Hands over what can be shown.
+fn give(found: &[Found], say: &mut dyn FnMut(Vec<Late>)) {
+    let mut out: Vec<Late> = found.iter().filter(|f| f.helps()).map(|f| Late { decode: f.decode::<Ft8>(), sure: f.quality }).collect();
+    // Of a sum of periods, this one alone can be too weak to measure.
+    out.iter_mut().for_each(|l| l.decode.snr = l.decode.snr.max(WEAKEST));
+    out.sort_by(|a, b| a.decode.hz.total_cmp(&b.decode.hz));
+    if !out.is_empty() {
+        say(out);
     }
 }
 

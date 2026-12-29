@@ -404,3 +404,88 @@ pub fn read<T>(cells: &Cells, spreads: &[Spread], repair: &Repair, heard: &Sure,
     None
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Numbers that are the same in every run, spread as noise is.
+    struct Chance(u64);
+
+    impl Chance {
+        fn even(&mut self) -> f64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 >> 11) as f64 / (1u64 << 53) as f64
+        }
+
+        fn wave(&mut self) -> Complex32 {
+            let far = (-self.even().max(1e-300).ln()).sqrt();
+            turn(TAU * self.even()) * far as f32
+        }
+    }
+
+    /// What [`path`] gives, worked out in full: all 79 symbols against each other, with twice the digits.
+    fn in_full(spread: &Spread, h: &Hints) -> (Row, Row, Row) {
+        let mut rows = [[0f64; SYMBOLS]; SYMBOLS];
+        let (mut re, mut im, mut unsure) = ([0f64; SYMBOLS], [0f64; SYMBOLS], [1f64; SYMBOLS]);
+        let root = |i: usize| (h.sure[i] as f64).sqrt();
+        let given = |hint: &Row, k: usize| (0..SYMBOLS).map(|q| spread.common[k.abs_diff(q)] * hint[q] as f64).sum::<f64>();
+        for k in 0..SYMBOLS {
+            (re[k], im[k]) = (given(&h.re, k), given(&h.im, k));
+        }
+        let mut lower = vec![[0f64; SYMBOLS]; SYMBOLS];
+        for i in 0..SYMBOLS {
+            for j in 0..=i {
+                let whole = root(i) * root(j) * spread.common[i - j] + if i == j { 1.0 } else { 0.0 };
+                let left = whole - (0..j).map(|x| lower[i][x] * lower[j][x]).sum::<f64>();
+                lower[i][j] = if i == j { left.sqrt() } else { left / lower[j][j] };
+            }
+            let row: [f64; SYMBOLS] = std::array::from_fn(|q| {
+                let before: f64 = (0..i).map(|j| lower[i][j] * rows[j][q]).sum();
+                (root(i) * spread.common[i.abs_diff(q)] - before) / lower[i][i]
+            });
+            rows[i] = row;
+            let with = |hint: &Row| (0..SYMBOLS).map(|q| row[q] * hint[q] as f64).sum::<f64>();
+            let (a, b) = (with(&h.re), with(&h.im));
+            for q in 0..SYMBOLS {
+                re[q] -= row[q] * a;
+                im[q] -= row[q] * b;
+                unsure[q] -= row[q] * row[q];
+            }
+        }
+        let row = |v: [f64; SYMBOLS]| std::array::from_fn(|i| if i < SYMBOLS { v[i] as f32 } else { 0.0 });
+        (row(re), row(im), row(unsure))
+    }
+
+    /// A few shapes in place of a table of 79 by 79 is only there for the speed.
+    #[test]
+    fn the_short_way_to_the_path_gives_the_same() {
+        let mut chance = Chance(20_261_229);
+        for (spread, hz) in Spread::all().iter().zip(SPREADS) {
+            let mut worst = [0f32; 3];
+            for strength in [0.3f32, 1.0, 1.8, 3.0, 10.0, 100.0] {
+                for _ in 0..20 {
+                    // A path of this speed, tones that nobody knows, and noise.
+                    let made: Vec<(Complex32, &Row)> = spread.shapes.iter().map(|s| (chance.wave(), s)).collect();
+                    let at = |k: usize| made.iter().fold(ZERO, |sum, (w, s)| sum + w * s[k]);
+                    let mut h = Hints::new();
+                    for k in 0..SYMBOLS {
+                        let sure = strength * chance.even() as f32;
+                        let hint = at(k) * sure + chance.wave() * sure.sqrt();
+                        (h.sure[k], h.re[k], h.im[k]) = (sure, hint.re, hint.im);
+                    }
+                    let (a, b) = (path(spread, &h), in_full(spread, &h));
+                    for k in 0..SYMBOLS {
+                        for (w, (x, y)) in worst.iter_mut().zip([(a.0[k], b.0[k]), (a.1[k], b.1[k]), (a.2[k], b.2[k])]) {
+                            *w = w.max((x - y).abs());
+                        }
+                    }
+                }
+            }
+            println!("{hz} Hz, {} shapes: at most {worst:?} off, of a path of about 1", spread.shapes.len());
+            assert!(worst.iter().all(|w| *w < 0.1), "{hz} Hz: {worst:?}");
+        }
+    }
+}

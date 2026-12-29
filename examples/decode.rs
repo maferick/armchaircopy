@@ -1,7 +1,7 @@
 //! Decodes recordings (WAV, 12000 Hz, mono) as periods that follow each other, and prints what is in them:
 //! cargo run --release --example decode -- [--mode=FT4] [--ft8lib] [--fast | --normal] [--patient] [--contest] [--deeper | --deeper=light] [--high=4000] file.wav ...
 
-use armchaircopy::decoder::{Ask, Decoder, Deeper, Depth, Ft8Lib, Own, RATE, Slow, Way};
+use armchaircopy::decoder::{Ask, Decoder, Deeper, Depth, Ft8Lib, LookAgain, Own, RATE, Slow, Way};
 use armchaircopy::mode::Mode;
 
 /// Which period of the day a recording is of, if its name ends like 260829_233853.wav. Half seconds are left out
@@ -50,7 +50,7 @@ fn main() {
         }
         let ordinary = start.elapsed().as_secs_f32();
         if let Some((way, rest)) = way.zip(decoder.rest()) {
-            for l in deeper.look(rest, way, &|| false).0 {
+            for l in deeper.all(rest, way, &|| false).0 {
                 let d = l.decode;
                 println!("000000 {:3.0} {:4.1} {:4.0} ~  {}  | late {:.2}", d.snr, d.dt, d.hz, d.text, l.sure);
             }

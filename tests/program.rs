@@ -4,13 +4,14 @@
 use std::net::{SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use armchaircopy::config::{Config, Telling, Texts};
 use armchaircopy::engine::{Engine, Fetch, Options, begin_copy, is_copy_name, settings_of};
 use armchaircopy::log::Entry;
 use armchaircopy::message::Message;
-use armchaircopy::decoder::RATE;
+use armchaircopy::decoder::{Decode, Late, LookAgain, RATE, Rest, Way};
 use armchaircopy::mode::Mode;
 use armchaircopy::sound::{Outlet, Said, Source, wav};
 use armchaircopy::time::{Ms, now};
@@ -211,6 +212,75 @@ fn late_messages_stay_here() {
     for text in late.iter().chain(&others) {
         assert_eq!(written.lines().filter(|l| l.ends_with(&format!(" {text}"))).count(), 1, "{text}\n{written}");
     }
+    r.end();
+}
+
+/// Another decoder in the place of the second look. It never comes to an end by itself.
+struct Another;
+
+impl LookAgain for Another {
+    fn look(&mut self, rest: Rest, _: Way, stop: &(dyn Fn() -> bool + Sync), say: &mut dyn FnMut(Vec<Late>)) -> bool {
+        assert_eq!(rest.sound.len(), Mode::Ft8.samples());
+        let late = |text: &str| Late { decode: Decode { text: text.into(), dt: 0.1, hz: 700.0, snr: -23.0 }, sure: 20.0 };
+        // What is in the list already does not come twice.
+        say(vec![late("CQ K1ABC FN42"), late(&rest.heard[0].text)]);
+        say(vec![late("CQ K1ABC FN42"), late("CQ W9XYZ EN37")]);
+        while !stop() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        false
+    }
+
+    fn forget(&mut self) {}
+}
+
+/// One period, and the next one when somebody says so.
+struct OneByOne(Ms, Receiver<()>);
+
+impl Source for OneByOne {
+    fn run(self: Box<Self>, out: Outlet) {
+        let (mut sound, rate) = wav::read(Path::new(SAMPLE)).unwrap();
+        sound.resize(rate as usize * 15, 0.0);
+        for n in 0.. {
+            for (i, s) in sound.chunks(rate as usize / 10).enumerate() {
+                if !out.say(Said::Sound { samples: s.to_vec(), rate, end: self.0 + n * 15_000 + (i as Ms + 1) * 100 }) {
+                    return;
+                }
+            }
+            if self.1.recv().is_err() {
+                return;
+            }
+        }
+    }
+}
+
+/// Late messages show as soon as they are found, and what was found stays when it has to stop.
+#[test]
+fn late_messages_come_one_by_one() {
+    let r = Run::new("one-by-one", |c| (c.deeper, c.texts) = (true, Texts::One));
+    *r.engine.looks_again.lock().unwrap() = Some(Box::new(Another));
+    let first = Mode::Ft8.period_of(now()) - 60_000;
+    let (next, wait) = channel();
+    r.engine.listen_live(Box::new(OneByOne(first, wait)));
+    let heard = |at: Ms, late: bool| -> Vec<String> {
+        let s = r.engine.lock();
+        s.periods.iter().filter(|p| p.at == at).flat_map(|p| &p.heard).filter(|h| h.late == late).map(|h| h.text.clone()).collect()
+    };
+    r.until("both", || heard(first, true).len() == 2);
+    assert_eq!(heard(first, true), ["CQ K1ABC FN42", "CQ W9XYZ EN37"]);
+    assert!(r.engine.lock().second.is_none() && r.engine.is_busy(), "it is still looking");
+    let written = || std::fs::read_to_string(r.engine.texts_path(first).unwrap()).unwrap_or_default();
+    r.until("the text file", || written().contains("CQ W9XYZ EN37"));
+    assert_eq!(written().matches("CQ K1ABC FN42").count(), 1, "{}", written());
+    let start = Instant::now();
+    next.send(()).unwrap();
+    r.until("the next period", || heard(first + 15_000, false).len() >= 8);
+    println!("the next period was there after {:?}", start.elapsed());
+    let second = r.engine.lock().second.clone().expect("it says that it stopped");
+    assert_eq!((second.at, second.new, second.whole), (first, 2, false));
+    assert_eq!(heard(first, true).len(), 2, "what was found stays");
+    assert_eq!(heard(first, false), heard(first + 15_000, false));
+    drop(next);
     r.end();
 }
 

@@ -51,6 +51,7 @@ const SURE_ENOUGH_FROM_MEMORY: f32 = 10.0;
 const CLEARLY_BETTER: f32 = 3.0;
 
 /// A message that was read, with everything needed to take it out of the sound.
+#[derive(Clone)]
 pub struct Found {
     text: String,
     to: u32,
@@ -481,7 +482,7 @@ impl Decoder for Own {
         }
         let (out, looked) = self.ft8.decode(sound, ask, self.patient);
         if ask.deeper {
-            self.rest = Some(Rest { looked, ask: ask.clone(), tools: self.ft8.tools.clone() });
+            self.rest = Some(Rest { sound: sound.to_vec(), heard: out.clone(), ask: ask.clone(), looked, tools: self.ft8.tools.clone() });
         }
         out
     }

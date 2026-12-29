@@ -3,6 +3,8 @@
 //! The sound of one period goes in, a list of messages comes out. The rest of the program knows nothing
 //! else about decoding, so another decoder only has to provide [`Decoder`] and be named in [`best`]. The same
 //! goes for another mode: see [`crate::mode`].
+//!
+//! The second, later look at a period has a seam of its own, [`LookAgain`], and is named in [`best_again`].
 
 mod ft8lib;
 mod own;
@@ -61,7 +63,7 @@ pub struct Ask {
     pub when: Option<Ms>,
     /// The user is in a contest or with an expedition, so the messages of those are no surprise.
     pub special: bool,
-    /// Keep what is left of the period for a [`Deeper`] look.
+    /// Keep what is left of the period for a second look, see [`LookAgain`].
     pub deeper: bool,
 }
 
@@ -91,6 +93,31 @@ pub trait Decoder: Send {
 
     /// Forgets what it learned from earlier periods.
     fn forget(&mut self) {}
+}
+
+/// Looks at a period once more, when its ordinary messages are on the screen already.
+///
+/// It gets a thread of its own that everything else goes before. When the next period has to be decoded, `stop`
+/// says so. Nothing waits for it then, but it should be ready soon, because it cannot take the next period before.
+pub trait LookAgain: Send {
+    /// Gives messages to `say` as soon as it has them, the likeliest first: what was given stays, also when it is
+    /// stopped. Each message only once, and none that the ordinary look found. Gives whether it came to the end.
+    fn look(&mut self, rest: Rest, way: Way, stop: &(dyn Fn() -> bool + Sync), say: &mut dyn FnMut(Vec<Late>)) -> bool;
+
+    /// Forgets what it learned from earlier periods.
+    fn forget(&mut self);
+
+    /// The same, for who can wait: everything together.
+    fn all(&mut self, rest: Rest, way: Way, stop: &(dyn Fn() -> bool + Sync)) -> (Vec<Late>, bool) {
+        let mut all = vec![];
+        let whole = self.look(rest, way, stop, &mut |l| all.extend(l));
+        (all, whole)
+    }
+}
+
+/// What the program uses for the second look.
+pub fn best_again() -> Box<dyn LookAgain> {
+    Box::new(Deeper::new())
 }
 
 /// Each mode goes to the decoder that reads it best.

@@ -17,7 +17,7 @@ use crate::config::{Config, Keep, SendTo, SourceKind, Telling, Texts};
 use crate::contact::Heard;
 use crate::contest::Activity;
 use crate::country::{self, Countries};
-use crate::decoder::{Ask, Choice, Decoder, Deeper, Depth, RATE, Rest, best, calm_down};
+use crate::decoder::{Ask, Choice, Decoder, Depth, Late, LookAgain, RATE, Rest, best, best_again, calm_down};
 use crate::log::Log;
 use crate::message::{Message, is_call, is_locator, is_whole_call};
 use crate::mode::Mode;
@@ -132,6 +132,8 @@ pub struct Engine {
     later: OnceLock<SyncSender<Later>>,
     /// The number of the second look of now. One with another number stops.
     look: AtomicU64,
+    /// Who takes that second look. Made when it is needed: most of the time it is not.
+    pub looks_again: Mutex<Option<Box<dyn LookAgain>>>,
     /// It stopped because a new period had to be decoded, and not for something that the user did.
     in_the_way: AtomicBool,
     looking: AtomicBool,
@@ -246,6 +248,7 @@ impl Engine {
             decoding: AtomicBool::new(false),
             later: OnceLock::new(),
             look: AtomicU64::new(0),
+            looks_again: Mutex::default(),
             in_the_way: AtomicBool::new(false),
             looking: AtomicBool::new(false),
             dials: Mutex::default(),
@@ -905,32 +908,37 @@ impl Engine {
     /// Looks a second time in each period, for what is weaker still, when nothing else needs the processor.
     fn look_again(self: Arc<Self>, jobs: &Receiver<Later>) {
         calm_down();
-        // Made when it is needed: most of the time it is not.
-        let mut deeper: Option<Deeper> = None;
         let mut choice = Choice::default();
         for job in jobs {
             let (turn, look, period, rest) = match job {
                 Later::Look { turn, look, period, rest } => (turn, look, period, rest),
                 Later::Forget => {
-                    deeper = None;
+                    self.looks_again.lock().unwrap().iter_mut().for_each(|l| l.forget());
                     continue;
                 }
             };
             let stop = || !self.is_now(turn) || self.look.load(Relaxed) != look;
             self.looking.store(true, Relaxed);
             let (start, way) = (Instant::now(), choice.way());
+            // Somebody may have chosen something else meanwhile.
+            let wanted = |s: &Station| self.is_now(turn) && s.set.mode == Mode::Ft8 && s.set.deeper;
+            let mut new = 0;
+            let mut say = |found: Vec<Late>| {
+                let mut s = self.lock();
+                if wanted(&s) {
+                    new += s.heard_late(period, found.into_iter().map(|l| Heard::new(l.decode)).collect(), now());
+                    drop(s);
+                    self.changed();
+                }
+            };
             // When the PC is far too slow, the next period is there already.
-            let (found, whole) = if stop() { (vec![], false) } else { deeper.get_or_insert_default().look(*rest, way, &stop) };
+            let whole = !stop() && self.looks_again.lock().unwrap().get_or_insert_with(best_again).look(*rest, way, &stop, &mut say);
             let took = start.elapsed();
             self.looking.store(false, Relaxed);
             let mut s = self.lock();
-            // Somebody may have chosen something else meanwhile.
-            if self.is_now(turn) && s.set.mode == Mode::Ft8 && s.set.deeper {
-                let new = s.heard_late(period, found.into_iter().map(|l| Heard::new(l.decode)).collect(), now());
-                if whole || self.in_the_way.load(Relaxed) {
-                    choice.took(took, whole);
-                    s.second = Some(Second { at: period, new, took, whole, way });
-                }
+            if wanted(&s) && (whole || self.in_the_way.load(Relaxed)) {
+                choice.took(took, whole);
+                s.second = Some(Second { at: period, new, took, whole, way });
             }
             drop(s);
             self.changed();
