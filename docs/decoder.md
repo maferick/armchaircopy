@@ -4,7 +4,7 @@ In fifteen seconds of noise there can be fifty FT8 messages, many of them too we
 it better, and what did not.
 
 Some numbers come from the program itself, others from **a trial**: a separate program in which we tried ideas first. It says which.
-Everything was counted on recordings. Nothing was tried on the air.
+Everything was counted on recordings, and not on the air.
 
 ## How a message is read
 
@@ -37,7 +37,8 @@ On a real band a signal fades, and all of this is about 2 dB worse.
 
 ![Messages read in the same 38 busy periods: WSJT-X 3.0.2 normal 1093, its newer mode 1188, Armchair Copy 0.1.0 1234, 0.3 1302, 0.3 with the deep decode 1370](graph-messages.svg)
 
-*Newer mode* is a setting of WSJT-X that uses more of the processor. Its 3.3 beta read 1093 and 1181.
+*Newer mode* is a setting of WSJT-X that uses more of the processor. Its 3.3 beta read 1093 and 1181. There are other FT8 programs, such as JTDX and MSHV.
+Those were not compared.
 
 **The first decoder.** The first three are from the trial, which read 1480 messages in 54 recordings:
 - Listening for stations whose clock is 2.5 seconds or more off: 42 messages that WSJT-X does not look for.
@@ -90,17 +91,34 @@ the station was answering somebody.
 
 ## What is not proven
 
-- Nothing was tried on the air, or with live sound from a radio.
+- Nothing was ever sent on the air, and no radio of our own was connected. The program has listened once to live sound, from a web receiver. How well it read there was not counted.
 - The recordings are from a few places and bands, and the times are from one fast PC.
 - Many settings were chosen on the same recordings that we count here. That helps our numbers, and not those of WSJT-X. The 45 kept apart were not used for that.
 - Of the extra messages, some could not be confirmed. A few of them may be wrong.
 
 [All tests, with more numbers](tested.md).
 
+## Is this a copy of the WSJT-X decoder?
+
+**It was not made as one, but we did learn from it.** The source of WSJT-X was read, to understand its method. The code here was then written by ourselves,
+and not copied or translated from it. Some lists and numbers do come from it, and they are named below.
+
+- **What we worked from:** the article about FT8 and FT4 by Franke, Somerville and Taylor (QEX, 2020), the source of WSJT-X, and the source of ft8_lib. We
+  also ran WSJT-X on the same recordings, to compare what both read. For the study behind the deep decode it was not opened again.
+- **What is the same because FT8 is made that way:** the known tones by which a message is found, the code that repairs the errors, the check sum, and how
+  a message is packed in 77 bits. Every FT8 program has to share those, or they could not read each other. The two tables of the repair code are files that the makers of FT8 published.
+- **The steps are alike too.** Find, listen, repair, take out and look again is the known way to do this.
+- **What does come from the source of WSJT-X:** details of how messages are packed, the lists of contest sections and states, the usual frequencies, and how it talks
+  to other programs. In the decoder a few numbers are the same without FT8 asking for it, such as at most 30 rounds of error repair. We learned them by reading, and they work well.
+  [Every list and number, with its source](for-builders.md#where-things-come-from).
+- **What is in the program of somebody else:** a part of [ft8_lib](https://github.com/kgoba/ft8_lib), under its MIT licence and [with its notice](../THIRD-PARTY-NOTICES.md). It makes the tones of
+  our own messages, and puts a few rare kinds of message into words. Its decoder comes with it as a second one, but only our tests and a test tool use that. One small function in our decoder is taken from it as well.
+
+This program is given out under the [MIT licence](../LICENSE), and WSJT-X under the GPL. **This is how we see it ourselves. It is not legal advice.**
+
+**Compared routine by routine:** version 0.3.1 is being laid next to the source of WSJT-X and ft8_lib. The result comes here.
+
 ## Whose work this stands on
 
 FT8 and WSJT-X are the work of Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS and others. Without their published description there
-would be nothing to read here. [ft8_lib](https://github.com/kgoba/ft8_lib) is by Kārlis Goba YL3JG; this program uses it for making messages.
-
-This decoder is our own code, under the [MIT licence](../LICENSE). It was written from the articles, and after reading the source of WSJT-X, without
-taking over its code. [Where things come from](for-builders.md#where-things-come-from) has the whole list.
+would be nothing to read here. ft8_lib is by Kārlis Goba YL3JG. Thank you.

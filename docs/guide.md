@@ -2,7 +2,7 @@
 
 How to work with Armchair Copy, from the first start to a contact in the log. In the program it is in the menu at the top right.
 
-**This program has never been used on the air.** Try the transmitter into a dummy load first, at low power.
+**This program has never sent anything on the air.** Try the transmitter into a dummy load first, at low power.
 
 ## The first start
 

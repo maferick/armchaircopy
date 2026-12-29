@@ -2,7 +2,7 @@
 
 Zo werk je met Armchair Copy, van de eerste start tot een verbinding in het log. In het programma staat deze gids in het menu rechtsboven.
 
-**Dit programma is nog nooit in de lucht gebruikt.** Probeer de zender eerst op een dummyload, met weinig vermogen.
+**Dit programma heeft nog nooit iets uitgezonden.** Probeer de zender eerst op een dummyload, met weinig vermogen.
 
 ## De eerste start
 

@@ -4,7 +4,8 @@ A program for FT8, FT4, JT65, JT9, JT4 and WSPR on Windows, made for PA0BWL. It 
 by itself, and writes it in the log. The sound of the radio comes straight from [ShackPatch](https://github.com/maferick/shackpatch), so no
 virtual cable is needed. *(Hams call a signal "armchair copy" when it is so clear that you can lean back and listen.)*
 
-**It has never been used on the air.** Everything that transmits was only tried with a pretend radio.
+**It has never sent anything on the air**, and no radio of our own was ever connected. Everything that transmits was only tried with a pretend radio.
+It has listened once to live sound, from a web receiver.
 
 ![The main screen: who is calling, and one button to answer](screenshots/main.png)
 
@@ -61,39 +62,31 @@ daily ones are on the main screen; the others are in Settings, with a field that
 **Not here:** FST4, FST4W, Q65, MSK144, the fast kinds of JT9, and everything that follows the moon (Echo, Doppler). For those you
 still need WSJT-X too.
 
-## What we do differently, and why
+## What it is like to use
 
-| WSJT-X (from its own guide and window files) | Here | |
-|---|---|---|
-| The main window has parts for all its modes: 97 buttons, boxes and displays in its file | Only what a contact needs, and one large button for what to do now | [picture](screenshots/main.png) |
-| The main window lists all messages. *Active Stations* is a window of its own | It starts with a list of only those you can answer: country, distance, strength, and what is new | [picture](screenshots/main.png) |
-| Eleven modes, each with its own fields on the main window | FT8 and FT4 have a button. The slow modes share one, and WSPR has [a screen of its own](screenshots/wspr.png) | [picture](screenshots/jt65.png) |
-| *Enable Tx* goes off after each contact | Sending stays on until you turn it off, or are away for ten minutes. A red block shows it on every screen | [picture](screenshots/contact-sending-on.png) |
-| You confirm each contact for the log in a window | It is in the log by itself, and the screen says so. A form first is a setting | [picture](screenshots/log.png) |
-| Setting the clock right is on your checklist | It checks the clock, warns, and does not send when it is wrong | [picture](screenshots/clock-warning.png) |
-| 135 controls on eight settings pages, without a search | Two questions at the first start and one that can wait, and later a search over all pages | [picture](screenshots/settings-search.png) |
-| Each period is decoded before the answer has to go out | The same, and as an experiment that you can turn on, a second look for very weak FT8 messages. They get a small clock | [picture](screenshots/deep-messages.png) |
-| With one setting on, a click in another program can start sending | Another program can choose a station or stop sending, but never turn sending on | [picture](screenshots/settings-programs.png) |
+- **One screen with only what a contact needs**, and [one large button](screenshots/main.png) for what to do now.
+- **It starts with those you can answer:** a [list](screenshots/main.png) with their country, distance and strength, and what is new for you.
+- **FT8 and FT4 have a button.** The slow modes [share one](screenshots/jt65.png), and WSPR has [a screen of its own](screenshots/wspr.png).
+- **Sending stays on** until you turn it off, or are away for ten minutes. [A red block](screenshots/contact-sending-on.png) shows it on every screen.
+- **A contact is in [the log](screenshots/log.png) by itself**, and the screen says so. A form first is a setting.
+- **It checks the clock**, [warns](screenshots/clock-warning.png), and does not send when it is wrong.
+- **Two questions at the first start**, and one that can wait. Later there is [a search](screenshots/settings-search.png) over all settings.
+- **You see the messages before you have to answer.** As an experiment that you can turn on, it looks a second time for very weak FT8 messages. Those get [a small clock](screenshots/deep-messages.png).
+- **Another program can choose a station or stop sending**, but [never turn sending on](screenshots/settings-programs.png).
 
 Keys: up and down choose, **Enter** answers, **C** calls CQ, **Esc** stops at once, **S** is the switch for sending.
 Only ideas so far: a sound when somebody calls you, larger steps for the waterfall.
-
-## The decoder
-
-![Messages read in the same 38 busy periods: WSJT-X 3.0.2 normal 1093, its newer mode 1188, Armchair Copy 0.1.0 1234, 0.3 1302, 0.3 with the deep decode 1370](docs/graph-messages.svg)
-
-This is our own count, on our own recordings of one busy band, and not on the air. [How it works](docs/decoder.md) tells how a message is read, what helped, and what did not.
-It also says where WSJT-X is better.
 
 ## What was tried, and what was not
 
 - **Tried:** the window, on a test PC with Windows 11 over a remote desktop: opening, clicking, typing and the example. Reading messages, with
   recordings. The deep decode (an experiment, off by default) too, on one fast PC. Whole contacts between copies of this program. The
   radio, with pretend radios.
-- **Not tried:** anything on the air. The deep decode with live sound or on a slow PC. A real radio, sound device or graphics card. ShackPatch on another PC. The real GridTracker,
+- **Tried once, only listening:** live sound of a web receiver, brought by ShackPatch from another PC on the same home network. Messages came in and were read.
+- **Not tried:** sending anything on the air, or through ShackPatch to another PC. A radio of our own, a real sound device or a graphics card. The deep decode on a slow PC, or for certain with live sound. The real GridTracker,
   JTAlert, Log4OM, PSK Reporter and WSPRnet.
 
-In our recordings it reads more FT8 and FT4 messages than WSJT-X does. [All tests, with the numbers](docs/tested.md).
+How well it reads messages, with the numbers and graphs, is on [the page about the decoder](docs/decoder.md). [All tests](docs/tested.md) are on a page too.
 
 ## Licence
 
