@@ -3,6 +3,7 @@
 
 use crate::packing::{self, Calls};
 
+/// The characters of a call sign, with the names from `std_call_to_c28.f90`, which the makers published with their article.
 const A1: &[u8] = b" 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const A2: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const A4: &[u8] = b" ABCDEFGHIJKLMNOPQRSTUVWXYZ";

@@ -95,7 +95,8 @@ fn everywhere() -> Region {
     Region::All
 }
 
-/// What most of the world uses.
+/// What most of the world uses. The list was read in `FrequencyList.cpp` of WSJT-X. Most of it is published too, as in "Work the
+/// World with WSJT-X, Part 1" (QST, October 2017): `docs/for-builders.md` says which.
 pub fn usual() -> Vec<Place> {
     let ft8: [(u64, Region); 14] = [
         (1840, Region::All),

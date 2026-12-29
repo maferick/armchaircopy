@@ -69,7 +69,8 @@ pub fn calls_in(text: &str) -> impl Iterator<Item = &str> {
 }
 
 /// The sections of Field Day, from number 1. The order is a part of the protocol, and was taken from the list `csec` in
-/// `packjt77.f90` of WSJT-X. The file that the makers published with their article has an older list.
+/// `packjt77.f90` of WSJT-X. The file that the makers published with their article, `arrl_rac_sections.txt`, has an older list:
+/// GTA, MAR and NT where GH, NS and TER are now, and no PE and NB. The names are from the ARRL.
 pub const SECTIONS: [&str; 86] = [
     "AB", "AK", "AL", "AR", "AZ", "BC", "CO", "CT", "DE", "EB", "EMA", "ENY", "EPA", "EWA", "GA", "GH", "IA", "ID", "IL", "IN", "KS", "KY",
     "LA", "LAX", "NS", "MB", "MDC", "ME", "MI", "MN", "MO", "MS", "MT", "NC", "ND", "NE", "NFL", "NH", "NL", "NLI", "NM", "NNJ", "NNY",
@@ -79,7 +80,8 @@ pub const SECTIONS: [&str; 86] = [
 ];
 
 /// The states and provinces of FT Roundup, from number 1. After them come X01 to X99. The order is a part of the protocol,
-/// and was taken from the list `cmult` in `packjt77.f90` of WSJT-X. The file with the article stops at DC.
+/// and was taken from the list `cmult` in `packjt77.f90` of WSJT-X. The file with the article,
+/// `states_provinces.txt`, has the first 65 and stops at DC.
 pub const STATES: [&str; 72] = [
     "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN",
     "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA",

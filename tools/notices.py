@@ -243,15 +243,18 @@ Where a crate offers a choice of licences, the most permissive one was taken. Th
 
 ## Lists that are part of the modes
 
-These are the same as in the source of WSJT-X (https://github.com/WSJTX/wsjtx, GPL 3), by Joe Taylor K1JT, Steve Franke
-K9AN, Bill Somerville G4WJS and others. A message carries only the place of a name in the list. So every program needs the same names
-in the same order, or it reads something else than what was sent. No code of WSJT-X is in this program.
+A message carries only the place of a name in a list. So every program needs the same names in the same order, or it reads something
+else than what was sent. The lists were made by Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS and others, who published most of them:
 
-- The 339 prefixes and 12 suffixes of JT65, JT9 and JT4 in `src/packing72.rs`: as in `lib/pfx.f90`. Most of them are also in the
-  article about JT65 (Taylor, QEX 2005).
-- The 86 sections of Field Day and the 72 states and provinces of FT Roundup in `src/packing.rs`: as in `lib/77bit/packjt77.f90`.
+- The 339 prefixes and 12 suffixes of JT65, JT9 and JT4, in `src/packing72.rs`: 336 of the prefixes are in "The JT65 Communications Protocol"
+  (Taylor, QEX 2005), and the suffixes except /A.
+- The 86 sections of Field Day, in `src/packing.rs`: 81 are in a file that came with "The FT4 and FT8 Communication Protocols" (Franke, Somerville
+  and Taylor, QEX 2020). The names are from the ARRL.
+- The 72 states and provinces of FT Roundup, in `src/packing.rs`: 65 are in another file that came with it.
 
-What else was learned from WSJT-X is in `docs/for-builders.md`.
+These few we found only in the source of WSJT-X (https://github.com/WSJTX/wsjtx, GPL 3), by the same makers: the prefixes HK0, KC4 and E5, the
+suffix /A, the sections GH, NS, TER, PE and NB, the states DR, FR, GD, GR, OV, ZH and ZL, and X01 to X99. No code of it is in this program.
+What else was learned there is in `docs/for-builders.md`, with the usual frequencies.
 
 ## The list of countries
 

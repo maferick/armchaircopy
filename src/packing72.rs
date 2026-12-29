@@ -11,8 +11,8 @@
 //! | WSPR, whole square | <PJ4/K1ABC> FK52UD 37       |
 //!
 //! Written from "The JT65 Communications Protocol" by Joe Taylor, K1JT (QEX, September 2005), and from the
-//! descriptions of WSPR and JT4 by Andy Talbot, G4JNT. What came later is not in those: the numbers of CQ, QRZ and DE with
-//! a long call sign, CQ with two letters behind it (sent as a call sign: CQ9DX, or E9 and the letters), how 3DA0 and 3X fit in a call sign,
+//! descriptions of WSPR and JT4 by Andy Talbot, G4JNT. Not in those are: the numbers of CQ, QRZ, DE and the reports, also
+//! with a long call sign, CQ with two letters behind it (sent as a call sign: CQ9DX, or E9 and the letters), how 3DA0 and 3X fit in a call sign,
 //! reports outside -01 to -30, and how WSPR writes a long call sign. For that, `packjt.f90`, `pfx.f90`,
 //! `wsprd_utils.c` and `nhash.c` of WSJT-X were read. The numbers are a part of the protocols, and the code is our own.
 
@@ -52,7 +52,7 @@ const FIRST_PARTS: &str = "1A 1S 3A 3B6 3B8 3B9 3C 3C0 3D2 3D2C 3D2R 3DA 3V 3W 3
     V8 VE VK VK0H VK0M VK9C VK9L VK9M VK9N VK9W VK9X VP2E VP2M VP2V VP5 VP6 VP6D VP8 VP8G VP8H VP8O VP8S VP9 VQ9 VR VU VU4 VU7 XE XF4 \
     XT XU XW XX9 XZ YA YB YI YJ YK YL YN YO YS YU YV YV0 Z2 Z3 ZA ZB ZC4 ZD7 ZD8 ZD9 ZF ZK1N ZK1S ZK2 ZK3 \
     ZL ZL7 ZL8 ZL9 ZP ZS ZS8 KC4 E5";
-/// The last parts come after the first ones.
+/// The last parts come after the first ones. The paper names them too, except A.
 const LAST_PARTS: &str = "P 0 1 2 3 4 5 6 7 8 9 A";
 const FIRST_LAST_PART: u32 = 401;
 /// There is room for this many. For the second call sign of a message they are counted on from here.

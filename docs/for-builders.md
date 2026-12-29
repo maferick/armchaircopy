@@ -78,43 +78,68 @@ nothing changes. With `--measure <WAV file> --drawing-costs 115`, which acts as 
 ## Where things come from
 
 The code is our own. It was written from the articles, and after reading the source of WSJT-X, without taking over its code.
-A program that wants to understand the others has to use the same numbers and the same lists. Those are here. The files with
-names that end in `.f90`, `.cpp`, `.hpp` or `.c` are all from that source:
+A program that wants to understand the others has to use the same numbers and the same lists. We first read many of these in that source, such
+as the sections, the states and the frequencies. Later we looked up where each thing was published, and compared. The table names that publication.
+What we found nowhere else is [below the table](#only-in-the-source-of-wsjt-x). Most of the articles are on [the website of the makers](https://wsjt.sourceforge.io/refs.html).
 
-| What | Where it is from |
+| What | Where it is published |
 |---|---|
-| The messages of FT8 and FT4 | the article in QEX (Franke, Somerville and Taylor, 2020), and `packjt77.f90` |
-| The two code tables of FT8 and FT4, `own/tables.rs` | files that the makers published with that article. They come with ft8_lib |
-| The sections of Field Day and the states of FT Roundup, `packing.rs` | the lists `csec` and `cmult` in `packjt77.f90` |
-| The messages of JT65, JT9 and JT4, `packing72.rs` | the article about JT65 (Taylor, QEX 2005). What came later: `packjt.f90` |
-| The prefixes of JT65 | the list in that article. HK0, KC4 and E5: `pfx.f90` |
+| The messages of FT8 and FT4 | Franke, Somerville and Taylor, "The FT4 and FT8 Communication Protocols", QEX, July 2020, and the files that they published with it |
+| The two code tables of FT8 and FT4, `own/tables.rs` | those files. They come with ft8_lib |
+| The names A1, A2 and A4 in `own/texts.rs`, for the characters of a call sign | `std_call_to_c28.f90`, one of those files |
+| Listening to blocks of 1, 2 and 3 tones in FT8, and of 1, 2 and 4 in FT4 | the same article |
+| The sections of Field Day, `packing.rs` | the names: the list of the ARRL. The order: `arrl_rac_sections.txt`, one of those files. 81 of our 86 are the same there |
+| The states and provinces of FT Roundup | `states_provinces.txt`, one of those files: the first 65 of our 72 |
+| The messages of JT65, JT9 and JT4, `packing72.rs` | what fits in one, and in how many bits: Taylor, "The JT65 Communications Protocol", QEX, September 2005. How a call sign and a locator become a number: Andy Talbot, G4JNT, "The WSPR Coding Process", and for a text his "The JT4 Coding Process". CQ with two letters, sent as a call sign with E9: the user guide of the makers |
+| The prefixes of JT65 | the list at the end of the article of 2005: 336 of our 339, in the same order |
 | The error correction of JT65 | the same article, and Franke and Taylor, QEX 2016, for the idea of how to read it |
-| WSPR and JT4 | the descriptions by Andy Talbot, G4JNT. Long call signs in WSPR: `wsprd_utils.c` and `nhash.c` |
-| The known tones of JT9 | the user guide of that program |
-| The usual frequencies, `places.rs` | `FrequencyList.cpp` |
-| Talking to other programs, and to WSPRnet | `NetworkMessage.hpp` and `wsprnet.cpp` |
-| Expeditions: how the turns go, and the code that proves who it is | the guides, and `foxgen.f90`, `otpgenerator.cpp` and `FoxVerifier.cpp` |
-| Expected messages from stations that were heard before, `own/memory.rs` | the idea is from `ft8_a7.f90`. The code and the way of judging are our own |
-| The report in a contest, `contest.rs` | the strength in dB and 36, divided by 6, between 2 and 9: as in `mainwindow.cpp`. FT8 does not ask for it |
-| The deep decode | our own study of how weak an FT8 signal can be. The way to follow the phase is known as expectation propagation (Minka, 2001). Nothing of it is from that source |
+| WSPR | Andy Talbot, G4JNT, "The WSPR Coding Process", 2009. The number for a long call sign is made with `lookup3.c` by Bob Jenkins, 2006, which is free for any use |
+| JT4, and the known tones of JT9 | Andy Talbot, G4JNT, "The JT4 Coding Process" and "The JT9 Coding Process" |
+| The usual frequencies of FT8, JT65, JT9 and WSPR from 160 to 6 m, `places.rs` | Taylor, Franke and Somerville, "Work the World with WSJT-X, Part 1", QST, October 2017, table 1. All 40 are the same |
+| Other frequencies there | FT4 on 30, 17, 15, 12, 10, 6 and 2 m: "The FT4 Protocol for Digital Contesting", 2019. FT8 on 50.323: the UK Six Metre Group. JT65 on 144.120: the article of 2005. JT65 on 432.065 and 1296.065: K1JT, "Recommended Procedures for Random Digital EME". JT4 on those two is our own choice: where JT65 is used for the same |
+| Fox and Hound: how the turns go, `fox.rs` | K1JT, "FT8 DXpedition Mode User Guide", 2018. How often a CQ goes out in between is our own choice |
+| The code that proves who a Fox is | how it is made: RFC 6238 |
+| Expected messages from stations that were heard before, `own/memory.rs` | the idea is in the user guide of the makers, as "a7". The code and the way of judging are our own |
+| The second way of repairing, `own/repair.rs` | the method: Fossorier and Lin, IEEE Transactions on Information Theory 41(5), 1995 |
+| The deep decode | our own study of how weak an FT8 signal can be. The way to follow the phase is known as expectation propagation (Minka, 2001) |
 | The quick tanh in `own/repair.rs` | the longer formula that stands in `fast_tanh` of ft8_lib as a comment. ft8_lib itself uses a shorter one |
+| The file with the log | [ADIF](https://adif.org) |
 
-**Numbers that are the same in that source, though the protocol does not ask for them.** They are choices, in the decoder of FT8 and FT4.
-We learned them by reading, and they work well:
+### Only in the source of WSJT-X
+
+For these we found no other source. Some also stand in other programs or in lists on the internet, but those took them from there, or do not say
+where they have them from. We learned them by reading [that source](https://github.com/WSJTX/wsjtx) (GPL 3). The names of its files are behind them.
+
+**Lists, numbers and formats:**
 
 | | |
 |---|---|
-| Rounds of the error correction | at most 30. It also stops after 5 without getting better. That source has such a rule too, but only from round 10 on and while more than 15 checks are wrong. Ours has no such conditions |
+| Frequencies | FT8 on 5.357, 70.154 (also in its release notes) and 144.174. FT4 on 3.568, 3.575, 7.0475 and 14.080. JT65 on 50.276 and 70.102. JT9 on 0.136, 0.4742 and 70.104. WSPR on 0.136, 0.4742, 70.091, 144.489, 432.300 and 1296.500. Also which of all these are for one part of the world (`FrequencyList.cpp`) |
+| Sections of Field Day | the numbers of PE and NB, and that GH, NS and TER came in the place of GTA, MAR and NT (`packjt77.f90`) |
+| States and provinces | the numbers of DR, FR, GD, GR, OV, ZH and ZL, and X01 to X99 (`packjt77.f90`) |
+| Prefixes and suffixes of JT65 | HK0 in the place of HK0A, KC4, E5, and the suffix /A (`pfx.f90`) |
+| The messages of JT65, JT9 and JT4 | the numbers that stand for CQ, QRZ, DE, the reports, RRR and 73, and for a long call sign. CQ DX as CQ9DX (`packjt.f90`) |
+| Call signs that begin with 3DA0 or 3X | the shorter way to write them, in all modes (`packjt.f90` and `packjt77.f90`) |
+| A long call sign in WSPR | where its bits go, and that its number starts from 146 and keeps 15 bits (`wsprd_utils.c` and `nhash.c`) |
+| The report in a contest | the strength in dB and 36, divided by 6, between 2 and 9 (`mainwindow.cpp`). FT8 does not ask for it |
+| The code of a Fox | how it travels, and where it is checked (`otpgenerator.cpp` and `FoxVerifier.cpp`) |
+| Talking to other programs | all of it. This is known as the WSJT-X UDP protocol, and `NetworkMessage.hpp` is its only description |
+| Sending to WSPRnet | all of it (`wsprnet.cpp`) |
+| Two kinds of file | a line of `ALL.TXT`, and the list of frequencies `.qrg.json` |
+
+**Choices in the decoder.** The modes do not ask for these, but they work well. The first ones are for FT8 and FT4:
+
+| | |
+|---|---|
+| Rounds of the error correction | at most 30 (`decode174_91.f90`). It also stops after 5 without getting better. There is such a rule there too, but only from round 10 on and while more than 15 checks are wrong. Ours has no such conditions |
 | The second way of repairing | starts from the sums of the first 3 rounds, and turns over one or two of the surest bits (order 2) |
 | Looking for signals | 4 steps in time for each symbol, 2 in frequency for each tone |
-| How good a place is, `find.rs` | the known tone against the other six, and the largest of "all groups" and "all but the first". Of the whole decoder this is the nearest to that source (`sync8.f90`): the same quantity, in different code. "All but the last" and "one alone" are our own |
+| How good a place is, `find.rs` | the known tone against the other six, and the largest of "all groups" and "all but the first" (`sync8.f90`). Of the whole decoder this is the nearest to that source: the same quantity, in different code. "All but the last" and "one alone" are our own |
 | The exact time | FT4: a whole group of known tones added up in phase. FT8: each tone by itself |
-| Too few known tones right: do not go on | the idea. The limits are our own |
-| Listening to more than one tone at a time | blocks of 1, 2 and 3 tones in FT8, and 1, 2 and 4 in FT4 |
-| What counts as noise there | the value that 40 % of the places stay under |
-| Cutting out one signal of FT8 | from 192000 points to 3200, from 1.5 tones below to 8.5 above, with soft edges of 100 |
+| Too few known tones right: do not go on | the idea (`ft8b.f90`). The limits are our own |
+| What counts as noise there | the value that 40 % of the places stay under (`sync8.f90`) |
+| Cutting out one signal of FT8 | from 192000 points to 3200, from 1.5 tones below to 8.5 above, with soft edges of 100 (`ft8_downsample.f90`) |
 | Samples of a tone after that | 32, in FT4 too |
-| The names A1, A2 and A4 in `own/texts.rs` | for the characters that a call sign can have, as in `packjt77.f90` |
 | The slow modes, `slow/find.rs` | also 4 steps in time for each symbol, 2 in frequency for each tone, and as noise the value that 40 % stay under |
 
 ## Licences

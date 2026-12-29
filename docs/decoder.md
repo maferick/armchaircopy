@@ -110,7 +110,9 @@ and not copied or translated from it. Some lists and numbers do come from it, an
 - **What is the same because FT8 is made that way:** the known tones by which a message is found, the code that repairs the errors, the check sum, and how
   a message is packed in 77 bits. Every FT8 program has to share those, or they could not read each other. The two tables of the repair code are files that the makers of FT8 published.
 - **The steps are alike too.** Find, listen, repair, take out and look again is the known way to do this.
-- **What does come from the source of WSJT-X:** details of how messages are packed, the lists of contest sections and states, the usual frequencies, and how it talks
+- **What is published by the makers, and the same here:** most of the lists of contest sections, states and prefixes, and most of the usual frequencies. We first read
+  the sections, the states and the frequencies in the source, and compared them with the articles later.
+- **What we found only in the source of WSJT-X:** the newest names in those lists, the frequencies of some bands, some numbers in the messages of the slow modes, and how it talks
   to other programs. In the decoder a few numbers are the same without FT8 asking for it, such as at most 30 rounds of error repair. We learned them by reading, and they work well.
   [Every list and number, with its source](for-builders.md#where-things-come-from).
 - **What is in the program of somebody else:** a part of [ft8_lib](https://github.com/kgoba/ft8_lib), under its MIT licence and [with its notice](../THIRD-PARTY-NOTICES.md). It makes the tones of
@@ -125,7 +127,7 @@ that was copied, translated or closely paraphrased.**
 
 - **Our own, without a counterpart there:** the deep decode, the second look, adding up repeats, the way tones become bits, the way a station is taken out, the list decoder of the
   slow modes, and judging a message by its evidence.
-- **Taken over, and named in the list:** the one small function from ft8_lib, the lists, and choices such as how long the blocks of tones are. The nearest thing to WSJT-X
+- **Taken over, and named in the list:** the one small function from ft8_lib, the lists, and choices such as how finely it looks for signals. The nearest thing to WSJT-X
   was the score by which a message is found: the same quantity, in different code.
 - **What they could not say:** they did not read every file of WSJT-X in full. They compared only the final state of the code, and not with other programs such as JTDX and MSHV. They could not check
   the articles themselves.

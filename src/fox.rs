@@ -4,6 +4,8 @@
 //! above 1000 Hz. The user picks who is answered, and the rest goes by itself: a report until the answer comes, RR73,
 //! and the next one from the line. Where it can, one message does both: "K1ABC RR73; W9XYZ <KH1/KH7Z> -08".
 //!
+//! How the turns go is in the "FT8 DXpedition Mode User Guide" by Joe Taylor, K1JT (2018).
+//!
 //! Like [`crate::contact`] this is only logic. It is told what was heard and what was really sent.
 
 use serde::{Deserialize, Serialize};
