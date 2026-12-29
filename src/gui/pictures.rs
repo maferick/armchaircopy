@@ -97,6 +97,8 @@ struct Studio {
     start: Ms,
     /// A click before the picture is taken, for a menu that has to be open.
     click: Option<Pos2>,
+    /// The mouse is here in the picture, and this is heard after it came there.
+    meanwhile: Option<(Pos2, Ms, Vec<Heard>)>,
 }
 
 impl Studio {
@@ -111,7 +113,7 @@ impl Studio {
         window.engine.lock().follow(&c);
         window.engine.pretend(c);
         window.engine.lock().clock.server_says(start, 0.02);
-        Studio { window, decoder: best(), deeper: Deeper::new(), noise: Noise(99), folder: folder.into(), language, start, click: None }
+        Studio { window, decoder: best(), deeper: Deeper::new(), noise: Noise(99), folder: folder.into(), language, start, click: None, meanwhile: None }
     }
 
     /// Puts one period of the band through the program. All stations are `off` seconds later than they should be.
@@ -176,6 +178,11 @@ impl Studio {
                 painter.update(&mut out);
             }
         }
+        if let Some((pos, at, heard)) = self.meanwhile.take() {
+            let mut out = ctx.run_ui(RawInput { events: vec![Event::PointerMoved(pos)], ..input(4.5) }, |ui| self.window.draw(ui));
+            painter.update(&mut out);
+            self.window.engine.lock().heard(at, heard, at + 14_000);
+        }
         let mut out = ctx.run_ui(input(5.0), |ui| self.window.draw(ui));
         painter.update(&mut out);
         let mut out = ctx.run_ui(input(5.5), |ui| self.window.draw(ui));
@@ -232,6 +239,14 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     s.hear(t + 4 * Mode::Ft8.period_ms(), &last, 0.0);
     s.window.stopped_at = Some(t + 5 * Mode::Ft8.period_ms() + 1700);
     s.picture("main")?;
+    // The mouse is over the list, so what comes in waits.
+    let heard = |text: &str, snr| Heard::new(Decode { text: text.into(), dt: 0.1, hz: 1700.0, snr });
+    s.meanwhile = Some((pos2(300.0, 480.0), t + 5 * Mode::Ft8.period_ms(), vec![heard("CQ JA1XYZ PM95", -7.0), heard("PA0BWL KA1ABC FN42", -12.0)]));
+    s.window.stopped_at = Some(t + 6 * Mode::Ft8.period_ms() + 1700);
+    s.picture("list-holds")?;
+    s.window.engine.lock().periods.pop_back();
+    s.window.stopped_at = Some(t + 5 * Mode::Ft8.period_ms() + 1700);
+    s.window.held = None;
     let light = Config { look: Look::Light, ..s.window.engine.config() };
     s.set(light);
     s.picture("main-light")?;
@@ -506,6 +521,7 @@ mod tests {
         let names = [
             "main",
             "main-light",
+            "list-holds",
             "all-messages",
             "deep-messages",
             "deep-setting",

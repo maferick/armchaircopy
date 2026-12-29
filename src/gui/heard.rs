@@ -1,5 +1,7 @@
 //! The list of messages, period by period.
 
+use std::collections::VecDeque;
+
 use eframe::egui::text::{LayoutJob, TextFormat};
 use eframe::egui::{self, Align2, Color32, FontId, Label, Rect, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
 use egui_phosphor::regular as icon;
@@ -8,7 +10,7 @@ use armchaircopy::config::Config;
 use armchaircopy::contact::Heard;
 use armchaircopy::message::{Message, Says, same_station};
 use armchaircopy::place;
-use armchaircopy::station::Station;
+use armchaircopy::station::{Period, Station};
 use armchaircopy::time::{Ms, hms};
 use armchaircopy::worked::Kind;
 
@@ -69,6 +71,12 @@ fn text_with_marks(text: &str, font: FontId, ink: Color32, now: Option<&Now>, co
 
 impl Window {
     pub fn heard(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
+        let held = self.held.take();
+        self.messages(ui, s, held.as_ref().map_or(&s.periods, |h| &h.periods), config);
+        self.held = held;
+    }
+
+    fn messages(&mut self, ui: &mut Ui, s: &Station, periods: &VecDeque<Period>, config: &Config) {
         let c = pal(ui.ctx());
         let high = config.text_size + 12.0;
         let head = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover()).0;
@@ -90,7 +98,7 @@ impl Window {
         let chosen = || self.selected.as_ref().and_then(|(_, h)| Some(Now { call: h.message.from()?.into(), grid: grid_of(h).map(Into::into) }));
         let of_now = s.sequence.with().map(|w| Now { call: w.call.clone(), grid: w.grid.clone() }).or_else(chosen);
         let mut rows = vec![];
-        for p in &s.periods {
+        for p in periods {
             let heard: Vec<&Heard> = p.heard.iter().filter(|h| wanted(h)).collect();
             if !all && heard.is_empty() && p.sent.is_empty() {
                 continue;

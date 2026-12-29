@@ -359,7 +359,8 @@ impl Window {
         if f != config.fox {
             self.change(move |c| c.fox = f);
         }
-        let all = s.fox.list();
+        let held = self.held.as_ref().map(|h| h.hounds.clone());
+        let all = held.as_ref().map_or_else(|| s.fox.list(), |h| h.iter().collect());
         if all.is_empty() {
             ui.add_space(24.0);
             ui.vertical_centered(|ui| {

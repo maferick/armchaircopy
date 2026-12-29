@@ -28,6 +28,10 @@ Het gaat nooit naar het apparaat dat je voor zenden koos. Zit je radio op een an
 The sound for a caller was not heard: {}.
 Het geluid voor een roepend station was niet te horen: {}.
 # The main screen
+holds still
+staat stil
+holds still, {} new
+staat stil, {} nieuw
 Back
 Terug
 No call sign yet

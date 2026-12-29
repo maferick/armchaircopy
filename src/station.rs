@@ -32,6 +32,7 @@ const CALLS_AGAIN_MS: Ms = 10 * 60_000;
 const SOON_MS: Ms = 300;
 
 /// One period on the screen.
+#[derive(Clone)]
 pub struct Period {
     pub at: Ms,
     pub mode: Mode,

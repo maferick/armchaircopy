@@ -5,6 +5,7 @@ mod contact;
 mod files;
 mod guide;
 mod heard;
+mod hold;
 mod logbook;
 mod menu;
 pub mod measure;
@@ -93,6 +94,9 @@ pub struct Window {
     only_cq: bool,
     /// Only who has something new for the user, or calls them.
     only_new: bool,
+    /// Where the list was on the last screen, and the list as the mouse holds it.
+    list_at: Option<egui::Rect>,
+    held: Option<hold::Held>,
     /// How many callers that leaves out.
     left_out: usize,
     /// The first start: three questions instead of the main screen.
@@ -167,6 +171,8 @@ impl Window {
             list: List::Callers,
             only_cq: false,
             only_new: false,
+            list_at: None,
+            held: None,
             left_out: 0,
             welcome,
             draft: settings::Draft::default(),
@@ -250,7 +256,11 @@ impl Window {
                 callers.retain(|c| c.calls_me || new(c));
             }
             self.left_out = all - callers.len();
+            self.hold(ui, &s, &callers);
             self.follow_selected(&s, &callers);
+            // What the user sees counts, for the keys too.
+            let held = self.held.as_ref().map(|h| h.callers.clone());
+            let callers = held.unwrap_or(callers);
             self.keys(ui, &s, &callers);
             egui::Panel::top("header")
                 .exact_size(56.0)
@@ -538,6 +548,7 @@ impl Window {
                 let hint = "Only stations with something new for you, by the list in Settings, What is new. Whoever calls you is always there.";
                 ticks(ui, |ui| ui.checkbox(&mut self.only_new, tr("Only new")).on_hover_text(tr(hint)));
             }
+            self.says_it_holds(ui);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // Nobody is answered in WSPR, so nothing is followed.
                 let lock = if config.hold || !contacts { icon::LOCK_SIMPLE } else { icon::LOCK_SIMPLE_OPEN };
@@ -553,6 +564,7 @@ impl Window {
                 ui.label(rich("You send at").font(body(13.0)).color(pal(ui.ctx()).muted));
             });
         });
+        self.list_at = Some(ui.available_rect_before_wrap());
         match self.list {
             _ if !config.mode.has_contacts() => self.heard(ui, s, config),
             List::Callers if s.is_fox() => self.fox_list(ui, s, config),
@@ -567,7 +579,9 @@ impl Window {
         if let Some((at, h)) = &self.selected
             && self.list == List::Callers
         {
-            let now = callers.iter().find(|c| h.message.from() == Some(&c.call));
+            // Somebody who is gone can still be in the list that the mouse holds.
+            let held = self.held.iter().flat_map(|h| &h.callers);
+            let now = callers.iter().chain(held).find(|c| h.message.from() == Some(&c.call));
             if now.is_none_or(|c| c.at != *at) {
                 self.selected = now.map(|c| (c.at, c.heard.clone()));
             }
@@ -896,6 +910,54 @@ mod tests {
         h.window.engine.lock().compare_again();
         h.frame(vec![]);
         assert_eq!(h.window.left_out, 0);
+    }
+
+    /// Puts a period with these messages in the list.
+    fn hear(h: &Hands, at: Ms, texts: &[&str]) {
+        use armchaircopy::decoder::Decode;
+        let heard = texts.iter().map(|t| Heard::new(Decode { text: t.to_string(), dt: 0.0, hz: 1000.0, snr: -5.0 }));
+        h.window.engine.lock().heard(at, heard.collect(), at + 14_000);
+    }
+
+    #[test]
+    fn the_list_holds_still_under_the_mouse() {
+        let mut h = Hands::new();
+        let at = Mode::Ft8.period_of(time::now());
+        let shown = |h: &Hands| h.window.held.as_ref().map(|x| (x.callers.iter().map(|c| c.call.clone()).collect::<Vec<_>>(), x.new));
+        let chosen = |h: &Hands| h.window.selected.as_ref().and_then(|(_, h)| h.message.from().map(String::from));
+        h.window.stopped_at = Some(at + 14_500);
+        hear(&h, at, &["CQ K1ABC FN42"]);
+        h.frame(vec![]);
+        let list = h.window.list_at.unwrap();
+        // The first row, and a station that comes in above it while the mouse is on its way.
+        let row = pos2(list.left() + 60.0, list.top() + 20.0);
+        h.frame(vec![Event::PointerMoved(row)]);
+        assert_eq!(shown(&h), Some((vec!["K1ABC".into()], 0)));
+        h.window.stopped_at = Some(at + 29_500);
+        hear(&h, at + 15_000, &["PA0BWL W9XYZ EN37", "CQ G4ABC IO91"]);
+        h.frame(vec![]);
+        assert_eq!(shown(&h), Some((vec!["K1ABC".into()], 2)));
+        // Whoever calls is chosen, but the click goes to what is on the screen.
+        assert_eq!(chosen(&h).as_deref(), Some("W9XYZ"));
+        h.click(row.x, row.y);
+        assert_eq!(chosen(&h).as_deref(), Some("K1ABC"));
+        // A list that lies still too long would be old.
+        (0..45).for_each(|_| h.frame(vec![]));
+        assert_eq!(shown(&h), None);
+        h.click(row.x, row.y);
+        assert_eq!(chosen(&h).as_deref(), Some("W9XYZ"));
+        h.frame(vec![Event::PointerMoved(pos2(600.0, 200.0))]);
+        assert_eq!(shown(&h), None);
+        // The list with all messages too. It is held as it was, and another list is another matter.
+        h.window.list = List::All;
+        h.frame(vec![Event::PointerMoved(row)]);
+        hear(&h, at + 30_000, &["CQ KA1ABC FN42", "CQ GM4ABC IO85"]);
+        h.frame(vec![Event::PointerMoved(row + vec2(1.0, 0.0))]);
+        let held = |h: &Hands| h.window.held.as_ref().map(|x| (x.periods.len(), x.new));
+        assert_eq!(held(&h), Some((2, 2)));
+        h.window.engine.lock().erase();
+        h.frame(vec![]);
+        assert_eq!(held(&h), None);
     }
 
     #[test]
