@@ -12,7 +12,7 @@
 //!
 //! Written from "The JT65 Communications Protocol" by Joe Taylor, K1JT (QEX, September 2005), and from the
 //! descriptions of WSPR and JT4 by Andy Talbot, G4JNT. What came later is not in those: the numbers of CQ, QRZ and DE with
-//! a long call sign, CQ with two letters behind it (sent as a call sign that begins with E9), how 3DA0 and 3X fit in a call sign,
+//! a long call sign, CQ with two letters behind it (sent as a call sign: CQ9DX, or E9 and the letters), how 3DA0 and 3X fit in a call sign,
 //! reports outside -01 to -30, and how WSPR writes a long call sign. For that, `packjt.f90`, `pfx.f90`,
 //! `wsprd_utils.c` and `nhash.c` of WSJT-X were read. The numbers are a part of the protocols, and the code is our own.
 
@@ -29,6 +29,8 @@ const CQ_ON: u32 = CALLS + 3;
 const DE: u32 = 267_796_945;
 /// CQ, QRZ and DE with the first or the last part of a long call sign. These and DE were read in `packjt.f90`.
 const LONG: [(&str, u32, u32); 3] = [("CQ", 262_178_563, 267_649_090), ("QRZ", 264_002_072, 267_698_375), ("DE", 265_825_581, 267_747_660)];
+/// What travels for "CQ DX". With two other letters it is a call sign too, which begins with E9.
+const CQ_DX: &str = "CQ9DX";
 const BEFORE: u32 = 37 * 37 * 37 * 37;
 const AFTER: u32 = 37 * 37 * 37;
 /// Numbers below this are locators.
@@ -187,7 +189,7 @@ fn pack_words(text: &str) -> Option<u128> {
     let instead;
     if let Some(to) = directed {
         if to.len() == 2 {
-            instead = format!("E9{to}");
+            instead = if to == "DX" { CQ_DX.into() } else { format!("E9{to}") };
             first = &instead;
         }
         second = words.next()?;
@@ -280,6 +282,7 @@ pub fn unpack(m: u128) -> Option<String> {
         n if (CQ_ON..CQ_ON + 1000).contains(&n) => format!("CQ {:03} {from}", n - CQ_ON),
         _ => match (long, call_of(first)) {
             (Some(text), _) => text,
+            (_, Some(to)) if to == CQ_DX => format!("CQ DX {from}"),
             (_, Some(to)) => match to.strip_prefix("E9") {
                 Some(where_to) if where_to.len() == 2 => format!("CQ {where_to} {from}"),
                 _ if last < LOCATORS && last % 180 >= 175 => {
@@ -413,6 +416,17 @@ mod tests {
             ("G3LTF DL9KR JO41", [61, 37, 30, 28, 9, 27, 61, 58, 26, 3, 49, 17]),
         ] {
             assert_eq!(sixes(pack(text).unwrap()), wanted, "{text}");
+        }
+    }
+
+    /// WSJT-X sends CQ9DX. This program sent E9DX before version 0.3.2, and WSJT-X reads that as the same.
+    #[test]
+    fn cq_dx_goes_as_wsjtx_sends_it() {
+        let as_call = |to: &str| bits(number_of(to).unwrap(), number_of("K1ABC").unwrap(), rest("FN42").unwrap());
+        assert_eq!(pack("CQ DX K1ABC FN42"), Some(as_call("CQ9DX")));
+        assert_eq!(pack("CQ EU K1ABC FN42"), Some(as_call("E9EU")));
+        for (to, text) in [("CQ9DX", "CQ DX K1ABC FN42"), ("E9DX", "CQ DX K1ABC FN42"), ("E9EU", "CQ EU K1ABC FN42")] {
+            assert_eq!(unpack(as_call(to)).as_deref(), Some(text));
         }
     }
 
