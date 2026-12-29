@@ -29,6 +29,7 @@ READ = [
     ("Armchair Copy 0.1.0", 1234, OURS),
     ("Armchair Copy 0.3", 1302, OURS),
     ("0.3 with the deep decode", 1370, DEEP),
+    ("0.4 with the deep decode", 1396, DEEP),
 ]
 MISSED = [
     ("Its place was not on the list to try", 30, OURS),

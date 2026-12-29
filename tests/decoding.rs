@@ -325,6 +325,33 @@ fn the_deep_decode_changes_nothing_about_the_others() {
     assert!(on.rest().is_none());
 }
 
+/// In a conversation only the call signs stay the same. They help to read what comes next, and nothing old comes out again.
+#[test]
+fn the_deep_decode_follows_weak_conversations() {
+    let pairs = ["K1ABC G4XYZ", "PA3XYZ W9ABC", "JA1XYZ DL1ABC", "VK3ABC F5XYZ", "OZ1ABC SM5XYZ", "EA3ABC I2XYZ", "ON4ABC SP3XYZ", "OK1ABC YO3XYZ"];
+    let sent = |turn: i64| -> Vec<(String, f32, f32, f32)> {
+        let says = ["-15", "RR73", "73"];
+        // The last time half of them are silent.
+        let there = |i: usize| turn % 2 == 0 && (turn < 4 || i.is_multiple_of(2));
+        (0..pairs.len()).filter(|i| there(*i)).map(|i| (format!("{} {}", pairs[i], says[turn as usize / 2]), 0.1 * i as f32, 400.0 + 300.0 * i as f32, -23.0)).collect()
+    };
+    let (mut d, mut deeper) = (Own::patient(), Deeper::new());
+    let mut read = [0; 3];
+    for turn in 0..5 {
+        let now = sent(turn);
+        let messages: Vec<(&str, f32, f32, f32)> = now.iter().map(|m| (&*m.0, m.1, m.2, m.3)).collect();
+        let sound = period(Mode::Ft8, &messages, 4000 + turn as u64);
+        let mut all: Vec<String> = d.decode(&sound, &Ask { deeper: true, when: Some(FIRST + turn * 15_000), ..ask(Mode::Ft8, Depth::Deep) }).into_iter().map(|d| d.text).collect();
+        all.extend(deeper.all(d.rest().unwrap(), &|| false).0.into_iter().map(|l| l.decode.text));
+        for text in &all {
+            assert!(now.iter().any(|m| m.0 == *text), "{text} was not sent in turn {turn}");
+        }
+        read[turn as usize / 2] += all.len();
+    }
+    println!("{read:?}");
+    assert!(read[1] >= 6 && read[2] == 4, "{read:?}");
+}
+
 #[test]
 fn the_deep_decode_finds_nothing_in_noise_and_silence() {
     let (mut d, mut deeper) = (Own::patient(), Deeper::new());

@@ -38,7 +38,7 @@ On a real band a signal fades, and all of this is about 2 dB worse.
 
 ## What helped
 
-![Messages read in the same 38 busy periods: reference program (3.0.2) normal 1093, its newer mode 1188, Armchair Copy 0.1.0 1234, 0.3 1302, 0.3 with the deep decode 1370](graph-messages.svg)
+![Messages read in the same 38 busy periods: reference program (3.0.2) normal 1093, its newer mode 1188, Armchair Copy 0.1.0 1234, 0.3 1302, 0.3 with the deep decode 1370, 0.4 with it 1396](graph-messages.svg)
 
 *Newer mode* is a setting of the reference program that uses more of the processor. Its 3.3 beta read 1093 and 1181.
 
@@ -51,16 +51,20 @@ On a real band a signal fades, and all of this is about 2 dB worse.
 **A fairer eye for time and pitch** (in the program). A short loud crackle used to count as much as all the rest. Now each piece is weighed by how
 loud it is there. The program also looks again where a station was taken out. Together: **1234 became 1302**, and 1119 became 1144 in 45 recordings that we had kept apart.
 
-**The deep decode** (in the program). It looks a second time, in two ways: **1302 became 1370**, and 1144 became 1235 in the ones kept apart.
+**The deep decode** (in the program). It looks a second time, in two ways: **1302 became 1396**, and 1144 became 1252 in the ones kept apart.
 - *Follow the phase.* A tone is a wave, and the phase is where that wave is in its swing. Who follows it through the whole message can add up all 79 tones as one.
 - *Add up repeats.* A station that calls three times says the same thing three times. In the trial, a made-up station at -25 dB was never read
   from one sending. After three, 67% was.
+- *The call signs only* (since version 0.4.0). In a conversation the messages change, but the two call signs stay. So those are added up too. In made-up
+  conversations the third message was read in 192 of 360 cases, and now in 268.
+- *A deeper repair* (since version 0.4.0). It dares to turn over four doubtful bits in place of two, but only where the check sum comes out right. It guesses more, so
+  it also asks for more proof: for kinds of messages that are seldom sent, and when only the deeper way finds the message.
 
 **Can it exist?** (in the program, since version 0.4.0) By chance a call sign mostly does not fit its locator, and for real stations it nearly always does. So the program checks that, with a small map of the land. In 316 new periods played backwards the
-deep decode gave 3 wrong messages with the check, and 4 without. In 162 real periods it cost no message that could be real. Three is still not none: many messages have no locator to check.
+deep decode gave 3 wrong messages with the check, and 4 without. In 162 real periods it cost no message that could be real. With the extra proof that the deeper repair asks for, those 3 are gone too.
 
 **Speed.** With the deep way, our trial went from 4.3 to 0.52 second for a busy period, with the same 1281 messages.
-In the program it takes 0.3 to 0.5 second extra on a fast PC. The likeliest places go first, so a slow PC misses only the last few.
+In the program it takes 0.6 to 1 second extra on a fast PC. The likeliest places go first, so a slow PC misses only the last few.
 
 **The same answer every time.** Several parts of the processor work at once. Which one is first no longer makes a difference.
 
@@ -71,11 +75,11 @@ In the program it takes 0.3 to 0.5 second extra on a fast PC. The likeliest plac
 | Going back and forth between listening and error repair, in the ordinary decode | At most 3 messages more. In the deep decode it does help |
 | Simply calculating more | 4 to 10 messages more, for up to twice the time |
 | A ready-made library for the sums that split sound into tones (Fourier) | It does the same sums, so it finds no more messages. The program does use one |
-| 1000 places to try instead of 500, and seven rounds instead of five | In the ordinary decode: 1303 became 1321 in a copy of the program, but it took a quarter longer. Together with the deep decode: 1370 became 1372, and 2437 became 2432 on another band. Left out |
+| 1000 places to try instead of 500, and seven rounds instead of five | In the ordinary decode: 1303 became 1321 in a copy of the program, but it took a quarter longer. Together with the deep decode: 1370 became 1372, and 2437 became 2432 on another band. That was before version 0.4.0. Left out |
 | Reading two overlapping stations together | 1281 became 1291 in the trial, about 1%, and it was slow. On a crowded band 5 in 100 messages is the most that any way could win. Left out |
 | Taking strong stations out more cleanly | Two ideas, and neither gave anything |
 | A stricter limit against wrong messages | We took one for the deep decode: it costs 0.3% of the messages. Still stricter does not help, because some wrong ones look very sure |
-| A lower limit again, now that the program checks whether a call sign and locator can exist | Nothing more in 162 real periods, 2 more in the 45 kept apart, and twice as many wrong ones in sound played backwards. Left out |
+| A lower limit again, now that the program checks whether a call sign and locator can exist | Nothing more in 162 real periods, 2 more in the 45 kept apart, and twice as many wrong ones in sound played backwards. That was before the deeper repair. Left out |
 
 **Not tried:** a small neural network in the error repair, from which we expect little, and two receivers or antennas together, which may help with fading.
 
@@ -93,7 +97,8 @@ the station was answering somebody.
 - **Speed on many threads:** the newer mode of the 3.3 beta took 0.21 second for a busy period, and ours 0.31, before the fairer eye. It read 1181 messages, and ours 1234.
   The two were not put side by side again since.
 - **During your own contact** both use what they know of it. Which one does that better was not compared.
-- **Wrong messages:** the deep decode gave 3 in 708 periods played backwards, where every message is wrong. Before the check of call sign and locator it was 8. The ordinary decode gave none. So look twice at a strange call sign with a small clock in front.
+- **An old message shown as new:** if the program knows both call signs, it can take what a very weak station said before for what it says now. It happens less than it did, but it is not solved.
+- **Wrong messages:** the deep decode gave none in 708 periods played backwards, where every message is wrong. Before version 0.4.0 it was 8. In made-up recordings there is still one now and then. So look twice at a strange call sign with a small clock in front.
 
 ## What is not proven
 

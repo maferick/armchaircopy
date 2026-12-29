@@ -24,6 +24,20 @@ use crate::decoder::{Ask, Decode, LookAgain};
 pub const SURE_ENOUGH: f32 = 10.0;
 /// What a message costs extra for being read this way.
 pub const EXTRA: f32 = 2.0;
+/// What some kinds of messages cost more, see [`seldom`]: a CQ with a word behind it that nobody uses, or one that is used,
+/// a locator that this station did not send before, and a call sign that is spelled in full.
+const STRANGE_WORD: f32 = 13.0;
+const USUAL_WORD: f32 = 3.0;
+const NEW_LOCATOR: f32 = 4.0;
+const IN_FULL: f32 = 8.0;
+const USUAL: [&str; 24] = [
+    "DX", "NA", "SA", "EU", "AS", "AF", "OC", "JA", "TEST", "POTA", "SOTA", "WWFF", "IOTA", "QRP", "YOTA", "ASIA", "USA", "WW", "RU", "UK", "FD", "UP", "BOTA", "LOTA",
+];
+/// What it costs that only the deeper error correction gives a message.
+const FAR_FETCHED: f32 = 7.0;
+/// When periods are added up, this one alone has to say so much for what comes after the call signs. Otherwise an old
+/// message would come out again as if it were sent now.
+const SAID_NOW: f32 = 4.0;
 /// Places to try in the band, and in each sum of periods.
 const PLACES: usize = 1200;
 const PLACES_TOGETHER: usize = 400;
@@ -142,7 +156,7 @@ impl LookAgain for Deeper {
         let mut spots: Vec<Spot> = vec![];
         // The places that were tried, and those of which all exact places were tried too. The same in the sums of periods.
         let mut tried: BTreeMap<(i32, u32), (Place, bool)> = BTreeMap::new();
-        let mut tried_together: BTreeSet<(usize, i64, (i32, u32))> = BTreeSet::new();
+        let mut tried_together: BTreeSet<(bool, usize, i64, (i32, u32))> = BTreeSet::new();
         let mut before = vec![Complex32::default(); spectrum.len()];
         let (mut new_sound, mut together, mut recalled) = (true, !self.left.is_empty(), 0);
         let mut picture: Vec<f32> = vec![];
@@ -175,7 +189,7 @@ impl LookAgain for Deeper {
                     before.copy_from_slice(&spectrum);
                     let is_new = |hz: f32| changed.at::<Ft8>(hz) >= HAS_CHANGED;
                     tried.retain(|_, (p, _)| !is_new(p.hz));
-                    tried_together.retain(|(_, _, (_, hz))| !is_new(f32::from_bits(*hz)));
+                    tried_together.retain(|(_, _, _, (_, hz))| !is_new(f32::from_bits(*hz)));
                     spots.retain(|s| !is_new(s.rough.hz));
                     together = !self.left.is_empty();
                     picture = tools.level_picture(&spectrum);
@@ -202,11 +216,13 @@ impl LookAgain for Deeper {
             } else if together && step >= 3 {
                 together = false;
                 let period = period.unwrap_or(0);
-                let mut jobs = tools.repeat_places(&picture, &self.left, period, band, PLACES_TOGETHER, team);
-                jobs.retain(|(set, p)| tried_together.insert((set.len(), period - set[0].period, key(p))));
-                let look = |(set, p): &(Vec<&Left>, Place)| {
+                let places = tools.repeat_places(&picture, &self.left, period, band, PLACES_TOGETHER, team);
+                // First as if everything was sent again, then as if only the call signs were.
+                let mut jobs: Vec<(Vec<&Left>, Place, bool)> = [false, true].iter().flat_map(|w| places.iter().map(|(s, p)| (s.clone(), *p, *w))).collect();
+                jobs.retain(|(set, p, calls)| tried_together.insert((*calls, set.len(), period - set[0].period, key(p))));
+                let look = |(set, p, calls): &(Vec<&Left>, Place, bool)| {
                     let spectra: Vec<&[Complex32]> = std::iter::once(&spectrum[..]).chain(set.iter().map(|l| &l.spectrum[..])).collect();
-                    begin(tools.first_look_together(&spectra, p, spreads))
+                    begin(tools.first_look_together(&spectra, p, spreads, *calls))
                 };
                 add(in_turn(team, &jobs, stop, |j| j.1, look), &mut spots);
             } else if step < STEPS {
@@ -280,6 +296,22 @@ impl Default for Deeper {
     }
 }
 
+/// What a message costs more than [`cost`] says, for the kinds that come out of noise more often than they are sent.
+fn seldom(word: &Word, m: &texts::Message, memory: &Memory) -> f32 {
+    if m.from == 0 {
+        return if m.odd || m.special { 0.0 } else { IN_FULL };
+    }
+    let words: Vec<&str> = m.text.split(' ').collect();
+    let after_cq = match (texts::CQ + 1..texts::FIRST_SHORT).contains(&m.to) {
+        true if USUAL.contains(&words[1]) => USUAL_WORD,
+        true => STRANGE_WORD,
+        false => 0.0,
+    };
+    let says = texts::get(word.0, 59, 15);
+    let is_locator = says < texts::LOCATORS && says != texts::RR73_AS_LOCATOR;
+    after_cq + if is_locator && !memory.is_known_at(m.from, words[words.len() - 1]) { NEW_LOCATOR } else { 0.0 }
+}
+
 /// To find a place again.
 fn key(p: &Place) -> (i32, u32) {
     (p.start, p.hz.to_bits())
@@ -346,29 +378,31 @@ impl Tools<Ft8> {
     fn go_on(&self, spectrum: &[Complex32], spot: &mut Spot, memory: &Memory, in_contest: bool, spreads: &[Spread]) -> Option<Found> {
         let Spot { rough, exact, looks, step, together } = spot;
         *step += 1;
-        let believe = |at: usize, look: &Look, word: Word| {
+        let believe = |at: usize, look: &Look, word: Word, far_fetched: bool| {
             let evidence = look.evidence(spreads, &word);
-            if *together && !repeat::in_all(&evidence) {
+            if *together && (!repeat::in_all(&evidence) || look.evidence_of_rest(spreads, &word) < SAID_NOW) {
                 return None;
             }
             let m = texts::read(word.0, &memory.calls)?;
-            let quality = evidence.iter().sum::<f32>() - cost(&m, memory, in_contest && !*together) - doubt_when_deep(&m, memory) - EXTRA;
+            let evidence = if *together { look.evidence_together(spreads, &word) } else { evidence.iter().sum() };
+            let costs = cost(&m, memory, in_contest && !*together) + doubt_when_deep(&m, memory) + seldom(&word, &m, memory) + EXTRA;
+            let quality = evidence - costs - if far_fetched { FAR_FETCHED } else { 0.0 };
             (quality >= SURE_ENOUGH).then(|| Found::new::<Ft8>(word, m, quality, exact[at]))
         };
         match *step {
-            1 => looks.iter_mut().take(2).find_map(|(at, look)| look.quick(&self.repair).and_then(|w| believe(*at, look, w))),
+            1 => looks.iter_mut().take(2).find_map(|(at, look)| look.quick(&self.repair).and_then(|w| believe(*at, look, w, false))),
             2 => looks.iter_mut().find_map(|(at, look)| {
                 while !look.over {
                     if look.began() {
                         look.follow_on(spreads);
                     }
-                    if let Some(f) = look.quick(&self.repair).and_then(|w| believe(*at, look, w)) {
+                    if let Some(f) = look.quick(&self.repair).and_then(|w| believe(*at, look, w, false)) {
                         return Some(f);
                     }
                 }
                 None
             }),
-            3 => looks.iter_mut().find_map(|(at, look)| look.thorough().find_map(|w| believe(*at, look, w))),
+            3 => looks.iter_mut().find_map(|(at, look)| look.thorough().find_map(|(w, far)| believe(*at, look, w, far))),
             _ if *together => None,
             _ => self.read(spectrum, rough, memory, in_contest, SURE_ENOUGH).ok().and_then(|f| {
                 let quality = f.quality - doubt_when_deep(&texts::read(f.word.0, &memory.calls)?, memory);
@@ -387,6 +421,39 @@ mod tests {
         fn place(&self) -> Option<Place> {
             (!self.0.is_multiple_of(7)).then_some(self.1)
         }
+    }
+
+    #[test]
+    fn what_is_seldom_sent_costs_more() {
+        let mut memory = Memory::default();
+        let call = |c: &str| texts::number_of(c).unwrap();
+        let fn42 = (0..texts::LOCATORS).find(|n| texts::locator(*n) == "FN42").unwrap();
+        // CQ with up to four letters behind it, as a number.
+        let cq = |word: &str| texts::CQ + 1001 + word.bytes().fold(0, |n, b| n * 27 + u32::from(b - b'A') + 1);
+        let weigh = |bits: u128, memory: &Memory| {
+            let m = texts::read(bits, &memory.calls).unwrap();
+            (m.text.clone(), seldom(&(bits, 0), &m, memory))
+        };
+        let normal = |to: u32, rest: u32, memory: &Memory| weigh(texts::normal(to, call("K1ABC"), 0, rest), memory);
+        for (to, rest, text, costs) in [
+            (texts::CQ, fn42, "CQ K1ABC FN42", 4.0),
+            (texts::CQ, texts::NOTHING, "CQ K1ABC", 0.0),
+            (cq("DX"), fn42, "CQ DX K1ABC FN42", 7.0),
+            (cq("POTA"), texts::NOTHING, "CQ POTA K1ABC", 3.0),
+            (cq("QZVX"), fn42, "CQ QZVX K1ABC FN42", 17.0),
+            (call("PA0BWL"), fn42, "PA0BWL K1ABC FN42", 4.0),
+            (call("PA0BWL"), texts::RR73, "PA0BWL K1ABC RR73", 0.0),
+            (call("PA0BWL"), texts::RR73_AS_LOCATOR, "PA0BWL K1ABC RR73", 0.0),
+            (call("PA0BWL"), texts::REPORT - 12, "PA0BWL K1ABC -12", 0.0),
+        ] {
+            assert_eq!(normal(to, rest, &memory), (text.into(), costs));
+        }
+        // A call sign in full letters.
+        let full = texts::Message { text: "CQ PJ4/K1ABC".into(), to: 0, from: 0, odd: false, special: false };
+        assert_eq!(seldom(&(0, 0), &full, &memory), 8.0);
+        assert_eq!(seldom(&(0, 0), &texts::Message { odd: true, ..full }, &memory), 0.0, "that costs a lot already");
+        memory.locators.insert(call("K1ABC"), fn42);
+        assert_eq!(normal(texts::CQ, fn42, &memory).1, 0.0, "it was heard there before");
     }
 
     #[test]

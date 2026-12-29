@@ -38,7 +38,11 @@ expensive repair needs 8 right known tones: with 7 it takes a fifth longer, and 
 through the whole message, and adds up periods of a station that repeats itself. It has a memory and threads of its own, at a low priority, so
 the ordinary messages stay the same. It tries 1200 places in the band, the likeliest first, in rounds until nothing new is found, and
 looks again where it took a station out. It stops after 8 seconds or when the next period has to be decoded (`LOOKS_FOR` in
-`src/engine.rs`). Its messages need a score of 10, the others 6. In both, `own/exists.rs` takes 14 off for a call sign or a locator that cannot be, and the deep decode 31 more for one at sea. `--deeper` after the `decode` example shows them, and `--limit=0.5`
+`src/engine.rs`). Its messages need a score of 10, the others 6. In both, `own/exists.rs` takes 14 off for a call sign or a locator that cannot be, and the deep decode 31 more for one at sea.
+The deep decode has four more guards against wrong messages, and they belong together: in our study the wrong ones came back without the first, the third or the fourth. The second was not tried alone.
+Kinds that are seldom sent cost 3 to 13 more (`seldom` in `later.rs`). What only the deeper repair finds (`search_with_check` in `repair.rs`) costs 7 more. In a sum of
+periods the same luck counts once (`evidence_together` in `deep.rs`), and the period of now has to show something of the message itself (`SAID_NOW`).
+`--deeper` after the `decode` example shows them, and `--limit=0.5`
 stops it after half a second. With the same recordings and no limit, every run gives the same, on any number of threads (`in_turn` in `later.rs`).
 Another decoder can take its place: provide `LookAgain` in `src/decoder/mod.rs` and name it in `best_again`. It gets the sound, the
 ordinary messages and a question that says when to stop, and hands over messages as soon as it has them. What it handed over stays when it
@@ -60,7 +64,7 @@ program was measured.
 |---|---|
 | Start of the program to its first screen | 0.04 s |
 | Decoding one busy period | 0.2 s, on six threads |
-| The deep decode of such a period | 0.3 to 0.5 s more, on six threads |
+| The deep decode of such a period | 0.6 to 1 s more, on six threads |
 | Messages on the screen | 0.5 s *before* the period ends |
 | Processor, waiting / listening and decoding | 0.2 % / 5 % of one core |
 | Making one screen, normally / while decoding | 0.6 ms / 0.9 ms, at most 8 ms |

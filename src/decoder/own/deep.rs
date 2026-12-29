@@ -12,11 +12,13 @@ use std::f64::consts::{PI, TAU};
 use rustfft::num_complex::Complex32;
 
 use super::listen::{Noise, exp};
-use super::repair::{BITS, Repair, Sure, Word, ln, search};
+use super::repair::{BITS, Repair, Sure, Word, ln, search, search_with_check};
 use super::shape::{Ft8, Shape, symbol_of, sync_of};
 use super::signal::{Symbols, Tones, turn};
 
 const SYMBOLS: usize = Ft8::SYMBOLS;
+/// The first so many symbols of the message carry both call signs, and nothing else.
+const CALLS: usize = 19;
 const SYMBOL_S: f64 = 0.16;
 /// The symbols, rounded up to a multiple of eight: the processor does that many at once.
 const ROOM: usize = 80;
@@ -27,6 +29,8 @@ const ZERO: Complex32 = Complex32::new(0.0, 0.0);
 const SPREADS: [f64; 4] = [0.03, 0.15, 0.5, 1.2];
 /// Times back and forth with the error correction.
 const TURNS: usize = 4;
+/// The deeper error correction only looks at messages that fit so much better than chance, as a natural logarithm.
+const WORTH_A_LOOK: f32 = 12.0;
 /// Less than this and there is no signal at all here.
 const SIGNAL: f32 = 40.0;
 /// Less than this on the usual speeds, and the others need not be tried.
@@ -58,6 +62,25 @@ impl Cells {
             }
         }
         out
+    }
+
+    /// Leaves these symbols out, as if they were not heard.
+    fn without(&mut self, symbols: impl Iterator<Item = usize>) {
+        for k in symbols {
+            self.there[k] = false;
+            self.tones[k] = [ZERO; 8];
+            self.strength[k] = [0.0; 8];
+        }
+    }
+
+    /// Only what comes after both call signs, and the check.
+    fn without_calls(&mut self) {
+        self.without((0..CALLS).map(symbol_of::<Ft8>));
+    }
+
+    /// Only the symbols that carry both call signs.
+    pub fn only_calls(&mut self) {
+        self.without((CALLS..Ft8::DATA).map(symbol_of::<Ft8>));
     }
 
     /// Turns everything back by a small error in the frequency and the time.
@@ -383,13 +406,25 @@ fn signal(heard: &PerTone) -> f32 {
 /// the known ones first, each judged by a path that only knows the ones before it. For a wrong message the average of
 /// e to this power is at most 1, so the chance that it comes above x by luck is at most e to the power -x.
 fn evidence(cells: &Cells, spread: &Spread, tones: &Tones) -> f32 {
+    luck(&fits_along(cells, spread, tones), tones)
+}
+
+/// How much better than chance these tones are, when the tones fit so well.
+fn luck(fits: &PerTone, tones: &Tones) -> f32 {
+    // One symbol in twenty may be spoiled by something else.
+    let one = |k: usize| (0.95 * 8.0 * (fits[k][tones[k]] - sum_of(&fits[k])).exp() + 0.05).ln();
+    (0..Ft8::DATA).map(symbol_of::<Ft8>).filter(|k| fits[*k] != [0.0; 8]).map(one).sum()
+}
+
+/// How well each tone fits at each symbol, along the path of this message.
+fn fits_along(cells: &Cells, spread: &Spread, tones: &Tones) -> PerTone {
     let known: Vec<usize> = sync_of::<Ft8>().map(|(k, _)| k).collect();
     let mut order: Vec<usize> = (0..SYMBOLS).filter(|k| cells.there[*k]).collect();
     let far = |k: usize| [3usize, 39, 75].iter().map(|c| c.abs_diff(k)).min().unwrap_or(0);
     order.sort_by_key(|k| if known.contains(k) { 0 } else { 1 + far(*k) });
     let mut rows: Vec<Vec<f64>> = vec![];
     let mut seen: Vec<(f64, f64)> = vec![];
-    let mut out = 0f32;
+    let mut out = [[0f32; 8]; SYMBOLS];
     for (n, k) in order.iter().copied().enumerate() {
         let mut row = vec![0f64; n + 1];
         let (mut a, mut b, mut explained) = (0f64, 0f64, 0f64);
@@ -403,13 +438,11 @@ fn evidence(cells: &Cells, spread: &Spread, tones: &Tones) -> f32 {
         }
         let unsure = (1.0 - explained).max(1e-9);
         if !known.contains(&k) {
-            let fits: [f32; 8] = std::array::from_fn(|t| {
+            out[k] = std::array::from_fn(|t| {
                 let (g, z) = (cells.strength[k][t], cells.tones[k][t]);
                 let wide = 1.0 + g * g * unsure as f32;
                 z.norm_sqr() - (z - Complex32::new(a as f32, b as f32) * g).norm_sqr() / wide - wide.ln()
             });
-            // One symbol in twenty may be spoiled by something else.
-            out += (0.95 * 8.0 * (fits[tones[k]] - sum_of(&fits)).exp() + 0.05).ln();
         }
         let g = cells.strength[k][tones[k]] as f64;
         row[..n].iter_mut().for_each(|r| *r *= g);
@@ -511,9 +544,34 @@ impl Look {
         None
     }
 
-    /// The thorough error correction, on everything that the quick one could not read.
-    pub fn thorough(&mut self) -> impl Iterator<Item = Word> + use<> {
-        std::mem::take(&mut self.open).into_iter().filter_map(|bits| search(&bits, false))
+    /// The thorough error correction, on everything that the quick one could not read. With each message, whether only the
+    /// deeper search gives it: that chose from far more, so it is more often wrong.
+    pub fn thorough(&mut self) -> impl Iterator<Item = (Word, bool)> + use<> {
+        std::mem::take(&mut self.open).into_iter().filter_map(|bits| {
+            let near = search(&bits, false);
+            let word = search_with_check(&bits, WORTH_A_LOOK).or(near)?;
+            Some((word, near != Some(word)))
+        })
+    }
+
+    /// The evidence of all periods together. Who sends the same again also gives the same luck again, so that counts once:
+    /// first the periods are added for each tone, and then comes the question how likely these tones are by chance.
+    pub fn evidence_together(&self, spreads: &[Spread], word: &Word) -> f32 {
+        let tones = super::tones_of::<Ft8>(word);
+        let mut all = [[0f32; 8]; SYMBOLS];
+        for p in &self.periods {
+            let fits = fits_along(&p.cells, &spreads[self.spread], &tones);
+            all.iter_mut().zip(&fits).for_each(|(a, f)| a.iter_mut().zip(f).for_each(|(a, f)| *a += f));
+        }
+        luck(&all, &tones)
+    }
+
+    /// The evidence in this period for what comes after the call signs.
+    pub fn evidence_of_rest(&self, spreads: &[Spread], word: &Word) -> f32 {
+        let tones = super::tones_of::<Ft8>(word);
+        let mut cells = self.periods[0].cells.clone();
+        cells.without_calls();
+        evidence(&cells, &spreads[self.spread], &tones)
     }
 
     /// The evidence for a message, in each period.

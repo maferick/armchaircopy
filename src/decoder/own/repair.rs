@@ -2,6 +2,8 @@
 //!
 //! Every bit comes in as a number: above zero means 1, below zero 0, and the further from zero the surer.
 
+use std::sync::LazyLock;
+
 use super::tables::{CHECKS, REPAIR};
 
 pub const BITS: usize = 174;
@@ -176,76 +178,117 @@ fn word_from(bit: impl Fn(usize) -> bool) -> Word {
     (take(0, INFO), take(INFO, RULES))
 }
 
+/// The surest 91 bits that say all the others, and what follows from them.
+struct Believed {
+    weights: Sure,
+    /// The bits to believe, the surest first.
+    base: [u8; INFO],
+    /// The others, also the surest first.
+    rest: [u8; RULES],
+    /// Which of the rest change when one of the believed bits is turned over.
+    changes: [u128; INFO],
+    /// Which of the rest are not as they were heard.
+    wrong: u128,
+    /// What it costs to be wrong in eight of the rest at once.
+    table: [[f32; 256]; 11],
+}
+
+impl Believed {
+    fn new(sure: &Sure, fixed: bool) -> Believed {
+        let weights: Sure = std::array::from_fn(|b| if fixed && is_fixed(b) { CERTAIN } else { sure[b].abs() });
+        let surest_first = |a: &u8, b: &u8| weights[*b as usize].total_cmp(&weights[*a as usize]);
+
+        // At first the message bits are the ones to believe, and each repair bit is a sum of some of them.
+        let mut base: [u8; INFO] = std::array::from_fn(|i| i as u8);
+        let mut rest: [u8; RULES] = std::array::from_fn(|i| (INFO + i) as u8);
+        let mut sums = REPAIR;
+        // Then every repair bit takes the place of the least sure bit in its sum, if it is surer itself.
+        let mut order = base;
+        order.sort_unstable_by(surest_first);
+        let mut worst: Vec<u8> = order.to_vec();
+        let mut turns: [u8; RULES] = std::array::from_fn(|i| i as u8);
+        turns.sort_unstable_by(|a, b| surest_first(&rest[*a as usize], &rest[*b as usize]));
+        for j in turns.map(usize::from) {
+            let sum = sums[j];
+            let Some(at) = worst.iter().rposition(|p| sum >> p & 1 == 1) else { continue };
+            let p = worst[at] as usize;
+            if weights[p] >= weights[rest[j] as usize] {
+                continue;
+            }
+            worst.remove(at);
+            std::mem::swap(&mut base[p], &mut rest[j]);
+            let others = sum & !(1 << p);
+            for (k, s) in sums.iter_mut().enumerate() {
+                // Without a branch: whether it has the bit is a coin toss.
+                *s ^= others & u128::from(k != j && *s >> p & 1 == 1).wrapping_neg();
+            }
+        }
+
+        // Turned around: which of the rest change when one of the believed bits is turned over. Surest first.
+        let mut rows: [u8; INFO] = std::array::from_fn(|i| i as u8);
+        rows.sort_unstable_by(|a, b| surest_first(&base[*a as usize], &base[*b as usize]));
+        turns.sort_unstable_by(|a, b| surest_first(&rest[*a as usize], &rest[*b as usize]));
+        let mut by_row = [0u128; INFO];
+        for (i, j) in turns.iter().enumerate() {
+            let mut left = sums[*j as usize];
+            while left != 0 {
+                by_row[left.trailing_zeros() as usize] |= 1 << i;
+                left &= left - 1;
+            }
+        }
+        let base = rows.map(|r| base[r as usize]);
+        let changes = rows.map(|r| by_row[r as usize]);
+        let rest = turns.map(|j| rest[j as usize]);
+        let is_one = |b: u8| sure[b as usize] > 0.0;
+
+        let mut wrong = rest.iter().enumerate().fold(0u128, |all, (i, b)| all | u128::from(is_one(*b)) << i);
+        for (b, change) in base.iter().zip(&changes) {
+            wrong ^= change & u128::from(is_one(*b)).wrapping_neg();
+        }
+        let mut table = [[0f32; 256]; 11];
+        for (part, bits) in table.iter_mut().zip(rest.chunks(8)) {
+            for (i, b) in bits.iter().enumerate() {
+                let (done, new) = part.split_at_mut(1 << i);
+                new.iter_mut().zip(done).for_each(|(n, d)| *n = *d + weights[*b as usize]);
+            }
+        }
+        Believed { weights, base, rest, changes, wrong, table }
+    }
+
+    /// What it costs that these of the rest are wrong, or something above `most`.
+    #[inline(always)]
+    fn cost(&self, wrong: u128, most: f32) -> f32 {
+        let bytes = wrong.to_le_bytes();
+        let part = |from: usize, to: usize| (from..to).map(|k| self.table[k][bytes[k] as usize]).sum::<f32>();
+        let half = part(0, 5);
+        if half >= most { half } else { half + part(5, 11) }
+    }
+
+    /// The message when these of the believed bits are turned over, if its check is right.
+    fn word(&self, sure: &Sure, turned: &[u8]) -> Option<Word> {
+        let is_one = |b: u8| sure[b as usize] > 0.0;
+        let mut wrong = self.wrong;
+        let mut ones = [false; BITS];
+        for (i, b) in self.base.iter().enumerate() {
+            let turn = turned.contains(&(i as u8));
+            ones[*b as usize] = is_one(*b) ^ turn;
+            wrong ^= self.changes[i] & u128::from(turn).wrapping_neg();
+        }
+        for (i, b) in self.rest.iter().enumerate() {
+            ones[*b as usize] = is_one(*b) ^ (wrong >> i & 1 == 1);
+        }
+        let word = word_from(|b| ones[b]);
+        check_is_right(word.0).then_some(word)
+    }
+}
+
 /// The thorough way: believe the 91 surest bits, work out the rest, and see whether turning over one or two of
 /// them fits better. Gives the message that fits best, if its check is right. With `fixed`, the first call sign
 /// and the kind of message are certain.
 pub fn search(sure: &Sure, fixed: bool) -> Option<Word> {
-    let weights: Sure = std::array::from_fn(|b| if fixed && is_fixed(b) { CERTAIN } else { sure[b].abs() });
-    let surest_first = |a: &u8, b: &u8| weights[*b as usize].total_cmp(&weights[*a as usize]);
-
-    // At first the message bits are the ones to believe, and each repair bit is a sum of some of them.
-    let mut base: [u8; INFO] = std::array::from_fn(|i| i as u8);
-    let mut rest: [u8; RULES] = std::array::from_fn(|i| (INFO + i) as u8);
-    let mut sums = REPAIR;
-    // Then every repair bit takes the place of the least sure bit in its sum, if it is surer itself.
-    let mut order = base;
-    order.sort_unstable_by(surest_first);
-    let mut worst: Vec<u8> = order.to_vec();
-    let mut turns: [u8; RULES] = std::array::from_fn(|i| i as u8);
-    turns.sort_unstable_by(|a, b| surest_first(&rest[*a as usize], &rest[*b as usize]));
-    for j in turns.map(usize::from) {
-        let sum = sums[j];
-        let Some(at) = worst.iter().rposition(|p| sum >> p & 1 == 1) else { continue };
-        let p = worst[at] as usize;
-        if weights[p] >= weights[rest[j] as usize] {
-            continue;
-        }
-        worst.remove(at);
-        std::mem::swap(&mut base[p], &mut rest[j]);
-        let others = sum & !(1 << p);
-        for (k, s) in sums.iter_mut().enumerate() {
-            // Without a branch: whether it has the bit is a coin toss.
-            *s ^= others & u128::from(k != j && *s >> p & 1 == 1).wrapping_neg();
-        }
-    }
-
-    // Turned around: which of the rest change when one of the believed bits is turned over. Surest first.
-    let mut rows: [u8; INFO] = std::array::from_fn(|i| i as u8);
-    rows.sort_unstable_by(|a, b| surest_first(&base[*a as usize], &base[*b as usize]));
-    turns.sort_unstable_by(|a, b| surest_first(&rest[*a as usize], &rest[*b as usize]));
-    let mut by_row = [0u128; INFO];
-    for (i, j) in turns.iter().enumerate() {
-        let mut left = sums[*j as usize];
-        while left != 0 {
-            by_row[left.trailing_zeros() as usize] |= 1 << i;
-            left &= left - 1;
-        }
-    }
-    let base = rows.map(|r| base[r as usize]);
-    let changes = rows.map(|r| by_row[r as usize]);
-    let rest = turns.map(|j| rest[j as usize]);
-    let is_one = |b: u8| sure[b as usize] > 0.0;
-
-    // Which of the rest are not as they were heard.
-    let mut wrong = rest.iter().enumerate().fold(0u128, |all, (i, b)| all | u128::from(is_one(*b)) << i);
-    for (b, change) in base.iter().zip(&changes) {
-        wrong ^= change & u128::from(is_one(*b)).wrapping_neg();
-    }
-    let mut table = [[0f32; 256]; 11];
-    for (part, bits) in table.iter_mut().zip(rest.chunks(8)) {
-        for (i, b) in bits.iter().enumerate() {
-            let (done, new) = part.split_at_mut(1 << i);
-            new.iter_mut().zip(done).for_each(|(n, d)| *n = *d + weights[*b as usize]);
-        }
-    }
-    let cost = |wrong: u128, most: f32| {
-        let bytes = wrong.to_le_bytes();
-        let part = |from: usize, to: usize| (from..to).map(|k| table[k][bytes[k] as usize]).sum::<f32>();
-        let half = part(0, 5);
-        if half >= most { half } else { half + part(5, 11) }
-    };
-    let mut best = (cost(wrong, f32::MAX), 0);
-    let mut turned = [NOBODY; 2];
+    let all = Believed::new(sure, fixed);
+    let Believed { weights, base, changes, wrong, .. } = &all;
+    let mut best = (all.cost(*wrong, f32::MAX), [NOBODY; 2]);
     let free = base.iter().position(|b| weights[*b as usize] < CERTAIN).unwrap_or(INFO);
     for i in (free..INFO).rev() {
         let one = weights[base[i] as usize];
@@ -253,33 +296,121 @@ pub fn search(sure: &Sure, fixed: bool) -> Option<Word> {
             break;
         }
         let wrong = wrong ^ changes[i];
-        let c = one + cost(wrong, best.0 - one);
+        let c = one + all.cost(wrong, best.0 - one);
         if c < best.0 {
-            best = (c, changes[i]);
-            turned = [base[i], NOBODY];
+            best = (c, [i as u8, NOBODY]);
         }
         for j in (i + 1..INFO).rev() {
             let two = one + weights[base[j] as usize];
             if two >= best.0 {
                 break;
             }
-            let c = two + cost(wrong ^ changes[j], best.0 - two);
+            let c = two + all.cost(wrong ^ changes[j], best.0 - two);
             if c < best.0 {
-                best = (c, changes[i] ^ changes[j]);
-                turned = [base[i], base[j]];
+                best = (c, [i as u8, j as u8]);
             }
         }
     }
-    let wrong = wrong ^ best.1;
-    let mut ones = [false; BITS];
-    for b in base {
-        ones[b as usize] = is_one(b) ^ turned.contains(&b);
+    all.word(sure, &best.1)
+}
+
+/// What each bit of the message does to its check.
+static CHECK_OF: LazyLock<[u16; INFO]> = LazyLock::new(|| {
+    let alone = |b: usize| ((with_check(1 << b) ^ 1 << b) >> MESSAGE) as u16;
+    std::array::from_fn(alone)
+});
+
+/// One or two of the believed bits, turned over.
+#[derive(Clone, Copy)]
+struct Turned {
+    weight: f32,
+    /// What that does to the check.
+    check: u16,
+    /// The first is the surer one. [`NOBODY`] for none.
+    bits: [u8; 2],
+    /// The one before it that does the same to the check.
+    next: u16,
+    changes: u128,
+}
+
+/// More thorough: up to four of the believed bits, and only what makes the check right. The check is a sum of bits, as the
+/// rest is, so for each pair it is known beforehand what it does to the check. Then for one pair only those others are of use
+/// that make up for it: one in 16384. So four take no longer than two without this.
+///
+/// There is nearly always something with a right check, so what comes out proves nothing yet. `least` is how much better than
+/// chance the bits together have to fit, as a natural logarithm: below that it is not worth looking at.
+pub fn search_with_check(sure: &Sure, least: f32) -> Option<Word> {
+    const NONE: u16 = u16::MAX;
+    let said: f32 = sure.iter().map(|s| std::f32::consts::LN_2 - (-s.abs()).exp().ln_1p()).sum();
+    if said < least {
+        return None;
     }
-    for (i, b) in rest.iter().enumerate() {
-        ones[*b as usize] = is_one(*b) ^ (wrong >> i & 1 == 1);
+    let all = Believed::new(sure, false);
+    let Believed { weights, base, rest, changes, wrong, .. } = &all;
+    let check_of = |b: u8| if (b as usize) < INFO { CHECK_OF[b as usize] } else { 0 };
+    let of_rest = rest.map(check_of);
+    let sum_of = |mut which: u128| {
+        let mut sum = 0;
+        while which != 0 {
+            sum ^= of_rest[which.trailing_zeros() as usize];
+            which &= which - 1;
+        }
+        sum
+    };
+    let checks: [u16; INFO] = std::array::from_fn(|i| check_of(base[i]) ^ sum_of(changes[i]));
+    // What is not right yet about the check, when nothing is turned over.
+    let heard = (0..INFO).filter(|b| sure[*b] > 0.0).fold(0, |sum, b| sum ^ CHECK_OF[b]);
+    let now = heard ^ sum_of(*wrong);
+
+    let mut best = (said - least, None);
+    let nothing = Turned { weight: 0.0, check: 0, bits: [NOBODY; 2], next: NONE, changes: 0 };
+    let mut before: Vec<Turned> = Vec::with_capacity(1024);
+    before.push(nothing);
+    let mut last = [NONE; 1 << 14];
+    last[0] = 0;
+    if now == 0 {
+        let c = all.cost(*wrong, best.0);
+        if c < best.0 {
+            best = (c, Some([NOBODY; 4]));
+        }
     }
-    let word = word_from(|b| ones[b]);
-    check_is_right(word.0).then_some(word)
+    // The least sure ones first. Each pair goes with those before it of which both are less sure, so nothing comes twice.
+    for i in (0..INFO).rev() {
+        let one = weights[base[i] as usize];
+        if one >= best.0 {
+            break;
+        }
+        let from = before.len();
+        for j in (i + 1..=INFO).rev() {
+            let me = if j == INFO {
+                Turned { weight: one, check: checks[i], bits: [i as u8, NOBODY], next: NONE, changes: changes[i] }
+            } else {
+                let weight = one + weights[base[j] as usize];
+                Turned { weight, check: checks[i] ^ checks[j], bits: [i as u8, j as u8], next: NONE, changes: changes[i] ^ changes[j] }
+            };
+            if me.weight >= best.0 {
+                break;
+            }
+            let mut at = last[(now ^ me.check) as usize];
+            while at != NONE {
+                let other = &before[at as usize];
+                let turned = me.weight + other.weight;
+                let apart = other.bits[0] == NOBODY || other.bits[0] > me.bits[1] && me.bits[1] != NOBODY;
+                if apart && turned < best.0 {
+                    let c = turned + all.cost(wrong ^ me.changes ^ other.changes, best.0 - turned);
+                    if c < best.0 {
+                        best = (c, Some([me.bits[0], me.bits[1], other.bits[0], other.bits[1]]));
+                    }
+                }
+                at = other.next;
+            }
+            before.push(me);
+        }
+        for (n, me) in before.iter_mut().enumerate().skip(from) {
+            me.next = std::mem::replace(&mut last[me.check as usize], n as u16);
+        }
+    }
+    all.word(sure, &best.1?)
 }
 
 const CERTAIN: f32 = 1e6;
@@ -304,6 +435,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn goes_deeper_with_the_check() {
+        let word = word_of(with_check(0x0bad_cafe_1234_5678_9abc));
+        // Four bits that look sure and are wrong, among others that are less sure.
+        let heard = |wrong: &[usize]| -> Sure {
+            std::array::from_fn(|b| {
+                let sure = 2.0 + (b * 37 % 11) as f32 * 0.2;
+                if bit(&word, b) != wrong.contains(&b) { sure } else { -sure }
+            })
+        };
+        // Believing the surest bits, so many of the wrong ones are among them.
+        let believed = |sure: &Sure| Believed::new(sure, false).base.iter().filter(|b| (sure[**b as usize] > 0.0) != bit(&word, **b as usize)).count();
+        let (mut both, mut only_deeper) = (0, 0);
+        for n in 0..400 {
+            let sure = heard(&std::array::from_fn::<usize, 7, _>(|i| (n * 13 + i * (23 + n % 7)) % BITS));
+            let (near, deeper) = (search(&sure, false), search_with_check(&sure, 12.0));
+            match believed(&sure) {
+                0..=2 => {
+                    assert_eq!((near, deeper), (Some(word), Some(word)), "{n}");
+                    both += 1;
+                }
+                3 | 4 => {
+                    assert!(near != Some(word) && deeper == Some(word), "{n}");
+                    only_deeper += 1;
+                }
+                _ => assert_ne!(near, Some(word), "{n}"),
+            }
+        }
+        assert!(both > 20 && only_deeper > 20, "{both} {only_deeper}");
+        // What says too little is not looked at.
+        assert_eq!(search_with_check(&heard(&[]).map(|s| s * 0.01), 12.0), None);
+    }
+
+    #[test]
     fn repairs_a_damaged_message() {
         let repair = Repair::new();
         let word = word_of(with_check(0x1234_5678_9abc_def0_1357));
@@ -316,6 +480,7 @@ mod tests {
         }
         assert_eq!(repair.talk(&sure, 30).0, Some(word));
         assert_eq!(search(&sure, false), Some(word));
+        assert_eq!(search_with_check(&sure, 24.0), Some(word));
         for b in (0..BITS).step_by(2) {
             sure[b] = -sure[b];
         }

@@ -1,22 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 392" width="960" height="392" role="img" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 438" width="960" height="438" role="img" font-family="Segoe UI, Helvetica, Arial, sans-serif">
 <title>Messages read in the same 38 busy periods</title>
-<rect width="960" height="392" rx="8" fill="#ffffff"/>
+<rect width="960" height="438" rx="8" fill="#ffffff"/>
 <text x="28" y="46" font-size="27" fill="#1f2428" text-anchor="start" font-weight="600">Messages read in the same 38 busy periods</text>
 <text x="28" y="78" font-size="20" fill="#57606a" text-anchor="start">One after the other, everything at its deepest setting.</text>
 <text x="334" y="129" font-size="21" fill="#1f2428" text-anchor="end">Reference program, normal</text>
-<rect x="350" y="104" width="398.9" height="34" fill="#8a9199"/>
-<text x="760.905" y="129" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">1093</text>
+<rect x="350" y="104" width="391.5" height="34" fill="#8a9199"/>
+<text x="753.476" y="129" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">1093</text>
 <text x="334" y="175" font-size="21" fill="#1f2428" text-anchor="end">Reference program, newer mode</text>
-<rect x="350" y="150" width="433.6" height="34" fill="#8a9199"/>
-<text x="795.577" y="175" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">1188</text>
+<rect x="350" y="150" width="425.5" height="34" fill="#8a9199"/>
+<text x="787.501" y="175" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">1188</text>
 <text x="334" y="221" font-size="21" fill="#1f2428" text-anchor="end">Armchair Copy 0.1.0</text>
-<rect x="350" y="196" width="450.4" height="34" fill="#0072b2"/>
-<text x="812.365" y="221" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">1234</text>
+<rect x="350" y="196" width="442.0" height="34" fill="#0072b2"/>
+<text x="803.977" y="221" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">1234</text>
 <text x="334" y="267" font-size="21" fill="#1f2428" text-anchor="end">Armchair Copy 0.3</text>
-<rect x="350" y="242" width="475.2" height="34" fill="#0072b2"/>
-<text x="837.182" y="267" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">1302</text>
+<rect x="350" y="242" width="466.3" height="34" fill="#0072b2"/>
+<text x="828.332" y="267" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">1302</text>
 <text x="334" y="313" font-size="21" fill="#1f2428" text-anchor="end">0.3 with the deep decode</text>
-<rect x="350" y="288" width="500.0" height="34" fill="#003f63"/>
-<text x="862" y="313" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">1370</text>
-<text x="28" y="370" font-size="18" fill="#57606a" text-anchor="start">Our own trial, 38 periods of a busy 20 m band. Reference program: WSJT-X 3.0.2.</text>
+<rect x="350" y="288" width="490.7" height="34" fill="#003f63"/>
+<text x="852.688" y="313" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">1370</text>
+<text x="334" y="359" font-size="21" fill="#1f2428" text-anchor="end">0.4 with the deep decode</text>
+<rect x="350" y="334" width="500.0" height="34" fill="#003f63"/>
+<text x="862" y="359" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">1396</text>
+<text x="28" y="416" font-size="18" fill="#57606a" text-anchor="start">Our own trial, 38 periods of a busy 20 m band. Reference program: WSJT-X 3.0.2.</text>
 </svg>

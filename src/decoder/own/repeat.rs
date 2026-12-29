@@ -17,6 +17,8 @@ use super::{Team, Tools};
 const NOW: f32 = 9.0;
 /// In each period on average, so many of the sync tones have to be the strongest at their moment.
 const RIGHT: usize = 5;
+/// The bits of both call signs.
+const CALL_BITS: usize = 57;
 /// Exact places to try.
 const EXACT: usize = 2;
 
@@ -58,8 +60,9 @@ impl Tools<Ft8> {
         team.all(&sets, || false, places).into_iter().flatten().collect()
     }
 
-    /// The first look at one place in several periods at once. The first one is the period of now.
-    pub fn first_look_together(&self, spectra: &[&[Complex32]], place: &Place, spreads: &[Spread]) -> Option<Spot> {
+    /// The first look at one place in several periods at once. The first one is the period of now. With `only_calls` just the
+    /// call signs are taken from the others: in a conversation the rest changes.
+    pub fn first_look_together(&self, spectra: &[&[Complex32]], place: &Place, spreads: &[Spread], only_calls: bool) -> Option<Spot> {
         let cut = |s: &&[Complex32]| {
             let mut cut = self.transforms.cut(s, place.hz, false);
             let power = cut.iter().map(|c| c.norm_sqr()).sum::<f32>() / cut.len() as f32;
@@ -78,9 +81,10 @@ impl Tools<Ft8> {
                 continue;
             }
             let mut sure: Sure = [0.0; BITS];
-            for (symbols, noise) in &periods {
+            for (n, (symbols, noise)) in periods.iter().enumerate() {
                 let one = Heard::<Ft8>::new(symbols, noise, Fading(1000.0, 4)).bits(2, &self.bessel);
-                sure.iter_mut().zip(&one).for_each(|(s, o)| *s += o);
+                let same = if only_calls && n > 0 { CALL_BITS } else { BITS };
+                sure[..same].iter_mut().zip(&one).for_each(|(s, o)| *s += o);
             }
             let likely = deep::likely(Some(&sure));
             let lined_up = |(symbols, noise): &(Box<Symbols>, Noise)| {
@@ -88,7 +92,10 @@ impl Tools<Ft8> {
                 let (hz, seconds) = cells.line_up(&likely, 1)[0];
                 cells.turned(hz, seconds)
             };
-            let cells: Vec<Cells> = periods.iter().map(lined_up).collect();
+            let mut cells: Vec<Cells> = periods.iter().map(lined_up).collect();
+            if only_calls {
+                cells[1..].iter_mut().for_each(Cells::only_calls);
+            }
             spot.add(Place { start: at[0].0, hz: place.hz + at[0].1 }, Look::first(&cells, spreads));
         }
         spot.with_a_signal()
