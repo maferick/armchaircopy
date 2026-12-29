@@ -18,6 +18,8 @@ const PER_TONE: usize = 2;
 /// The exact search goes over frequencies in steps of this part of a tone.
 const FINE: f32 = 0.008;
 const FINE_STEPS: i32 = 120;
+/// Added to how loud it is during a sync tone, as a part of the average: silence is not to count for everything.
+const QUIET: f32 = 0.1;
 
 /// First all real parts, then the others.
 type Wave = ([f32; SPS], [f32; SPS]);
@@ -115,6 +117,12 @@ impl<S: Shape> Finder<S> {
         kept.into_iter().map(|(k, start)| Place { start: start * (SPS / PER_SYMBOL) as i32, hz: k as f32 * Self::BIN_HZ }).collect()
     }
 
+    /// The rough place that is closest to an exact one.
+    pub fn roughly(place: &Place) -> Place {
+        let step = (SPS / PER_SYMBOL) as f32;
+        Place { start: ((place.start as f32 / step).round() * step) as i32, hz: (place.hz / Self::BIN_HZ).round() * Self::BIN_HZ }
+    }
+
     /// The exact places near a rough one, as start and how much higher in Hz: at most `most`, and clearly
     /// different. The best one is not always the right one.
     pub fn exactly(&self, cut: &[Complex32], start: i32, most: usize) -> Vec<(i32, f32)> {
@@ -199,7 +207,7 @@ impl<S: Shape> Finder<S> {
             let mut group = (0f32, 0f32);
             for (n, (re, im)) in tones[g % S::SYNC.len() * many..][..many].iter().enumerate() {
                 let Ok(from) = usize::try_from(start + ((at + n) * SPS) as i32) else { continue };
-                let (Some(x), Some(y)) = (cut.0.get(from..from + SPS), cut.1.get(from..from + SPS)) else { continue };
+                let (Some(x), Some(y)) = (cut.re.get(from..from + SPS), cut.im.get(from..from + SPS)) else { continue };
                 let (mut a, mut b) = ([0f32; 8], [0f32; 8]);
                 for k in (0..SPS).step_by(8) {
                     let (x, y, re, im) = (&x[k..k + 8], &y[k..k + 8], &re[k..k + 8], &im[k..k + 8]);
@@ -212,7 +220,9 @@ impl<S: Shape> Finder<S> {
                 if S::TOGETHER {
                     group = (group.0 + a, group.1 + b);
                 } else {
-                    total += a.powi(2) + b.powi(2);
+                    // Else one short loud burst counts as heavily as all the rest together.
+                    let loud = (cut.before[from + SPS] - cut.before[from]) * cut.part;
+                    total += (a.powi(2) + b.powi(2)) / (loud + QUIET);
                 }
             }
             total += group.0.powi(2) + group.1.powi(2);
@@ -221,10 +231,24 @@ impl<S: Shape> Finder<S> {
     }
 }
 
-type Parts = (Vec<f32>, Vec<f32>);
+struct Parts {
+    re: Vec<f32>,
+    im: Vec<f32>,
+    /// How much sound there is before each sample.
+    before: Vec<f32>,
+    /// Makes of the sound during a symbol how loud that is, with 1 for the average.
+    part: f32,
+}
 
 fn parts(cut: &[Complex32]) -> Parts {
-    (cut.iter().map(|c| c.re).collect(), cut.iter().map(|c| c.im).collect())
+    let mut before = vec![0f32; cut.len() + 1];
+    let mut sum = 0f32;
+    for (b, c) in before[1..].iter_mut().zip(cut) {
+        sum += c.norm_sqr();
+        *b = sum;
+    }
+    let part = cut.len() as f32 / (SPS as f32 * sum.max(1e-30));
+    Parts { re: cut.iter().map(|c| c.re).collect(), im: cut.iter().map(|c| c.im).collect(), before, part }
 }
 
 /// How much stronger the sync tones are than the other tones at the same moments, if a message with this lowest

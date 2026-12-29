@@ -25,6 +25,9 @@ their code tables are only published inside WSJT-X, under the GPL.
 `cargo run --release --example decode -- *.wav` shows what is in recordings, with `--mode=FT4` for FT4, and with
 `--ft8lib` what ft8_lib finds. Contests and expeditions: the bits are in
 `src/packing.rs`, the rules in `src/contest.rs` and `src/fox.rs`.
+The exact place of an FT8 message is where the known tones are strongest, each divided by how loud it is at that moment plus 0.1 of the
+average (`find.rs`). From the second round on, the place of every station that was just taken out is tried once more (`mod.rs`). The
+expensive repair needs 8 right known tones: with 7 it takes a fifth longer, and that cost a slow PC more than it won.
 
 **The deep decode** (`later.rs`, `deep.rs` and `repeat.rs` there) gets what the ordinary look left of a period. It follows the phase of a signal
 through the whole message, and adds up periods of a station that repeats itself. It has a memory and threads of its own, at a low priority, so
@@ -51,7 +54,7 @@ was not measured.
 |---|---|
 | Start of the program to its first screen | 0.04 s |
 | Decoding one busy period | 0.3 s, on eight threads |
-| The deep decode of such a period, light / full | 0.2 s / 0.5 s more, on six threads |
+| The deep decode of such a period, light / full | 0.3 s / 0.6 s more, on six threads |
 | Messages on the screen | 0.5 s *before* the period ends |
 | Processor, waiting / listening and decoding | 0.2 % / 5 % of one core |
 | Making one screen, normally / while decoding | 0.6 ms / 0.9 ms, at most 8 ms |

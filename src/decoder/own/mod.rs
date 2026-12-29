@@ -398,6 +398,8 @@ impl<S: Shape> One<S> {
         // What has changed since the places in there were tried: the call signs and the sound.
         let mut learned: Vec<u32> = vec![];
         let mut changed = Changed(vec![]);
+        // So many of the found stations had their place looked at once more.
+        let mut again = 0;
         let rounds = effort(ask.depth).0;
         for round in 0..rounds {
             let rest;
@@ -411,6 +413,13 @@ impl<S: Shape> One<S> {
             hopeless.retain(|h| changed.at::<S>(h.place.hz) < HAS_CHANGED && !learned.iter().any(|call| h.could_be(*call)));
             learned.clear();
             places.retain(|p| !hopeless.iter().any(|h| h.place.hz == p.hz && h.place.start == p.start));
+            // Where a station was taken out, another one may have been underneath.
+            for p in found[again..].iter().map(|f| Finder::<S>::roughly(&f.place)) {
+                if p.hz >= ask.from_hz && !places.iter().any(|q| q.hz == p.hz && q.start == p.start) {
+                    places.push(p);
+                }
+            }
+            again = found.len();
             let (tools, memory) = (&self.tools, &self.memory);
             let mut new = vec![];
             for r in self.team.all(&places, stop, |p| Some(tools.read(&spectrum, p, memory, ask.special, SURE_ENOUGH))) {

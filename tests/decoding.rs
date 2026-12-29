@@ -164,6 +164,41 @@ fn our_decoder_reads_a_message_that_was_changed_on_the_way() {
     }
 }
 
+/// How many of 24 periods give this message, after something was done to the sound.
+fn times(text: &str, messages: &[(&str, f32, f32, f32)], change: impl Fn(&mut [f32])) -> usize {
+    let one = |seed: u64| {
+        let mut sound = period(Mode::Ft8, messages, seed * 7331);
+        change(&mut sound);
+        let found = Own::patient().decode(&sound, &ask(Mode::Ft8, Depth::Deep));
+        assert!(found.iter().all(|d| messages.iter().any(|m| m.0 == d.text)), "{found:?}");
+        found.iter().any(|d| d.text == text)
+    };
+    (1..=24).filter(|seed| one(*seed)).count()
+}
+
+/// A loud crack during a few tones must not decide where the message is. Without weighing that: 2 of 24.
+#[test]
+fn a_crack_does_not_spoil_the_place() {
+    let crack = |sound: &mut [f32]| {
+        let mut noise = Noise(4711);
+        let from = (0.5 + 36.0 * 0.16 + 0.4) * RATE as f32;
+        sound[from as usize..][..RATE as usize / 5].iter_mut().for_each(|s| *s += noise.next());
+    };
+    let n = times("K1ABC PA0BWL -12", &[("K1ABC PA0BWL -12", 0.13, 1234.0, -18.5)], crack);
+    println!("{n} of 24");
+    assert!(n >= 18);
+}
+
+/// Two stations at the same moment and nearly the same frequency: the second one is there when the first is gone.
+/// Without looking there again: 0 of 24.
+#[test]
+fn looks_again_where_a_station_was() {
+    let sent = [("CQ G4ABC IO91", 0.1, 1500.0, 5.0), ("K1ABC PA0BWL -12", 0.12, 1501.0, -6.0)];
+    let n = times(sent[1].0, &sent, |_| ());
+    println!("{n} of 24");
+    assert!(n >= 20);
+}
+
 /// It knows the call signs of the contact of now.
 #[test]
 fn our_decoder_uses_what_it_knows() {

@@ -67,7 +67,7 @@ pub trait Shape: Copy + Send + Sync + 'static {
     /// Of the sync tones, at least this many have to be the strongest at their moment.
     const LEAST_RIGHT: usize;
     /// The thorough way of repairing costs most of the time, so it is only for places that look like a message:
-    /// this many right sync tones, and this many bits of information. Trying it everywhere finds nothing more.
+    /// this many right sync tones, and this many bits of information. Trying it everywhere finds hardly anything more.
     const THOROUGH_RIGHT: usize;
     const THOROUGH_INFORMATION: f32;
     /// The same for supposing who the message is for.
@@ -123,7 +123,7 @@ impl Shape for Ft8 {
     const STARTS: usize = 144;
     const LEAST_SYMBOLS: usize = 45;
     const LEAST_RIGHT: usize = 6;
-    const THOROUGH_RIGHT: usize = 7;
+    const THOROUGH_RIGHT: usize = 8;
     const THOROUGH_INFORMATION: f32 = 35.0;
     const EXACT: usize = 4;
     const SUPPOSE_RIGHT: usize = 8;
