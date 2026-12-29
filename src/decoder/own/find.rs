@@ -9,6 +9,7 @@ use rustfft::{Fft, FftPlanner};
 
 use super::shape::{SPS, Shape};
 use super::signal::{Place, turn};
+use super::Team;
 
 /// Nothing is looked for above this.
 const HIGHEST_HZ: f32 = 5900.0;
@@ -79,30 +80,39 @@ impl<S: Shape> Finder<S> {
     }
 
     /// The best places in the band, the best one first.
-    pub fn places(&self, sound: &[f32], from_hz: f32, to_hz: f32, most: usize) -> Vec<Place> {
-        self.places_in(&self.picture(sound), from_hz, to_hz, most)
+    pub fn places(&self, sound: &[f32], from_hz: f32, to_hz: f32, most: usize, team: Team) -> Vec<Place> {
+        self.places_in(&self.picture(sound), from_hz, to_hz, most, team)
     }
 
-    /// The same in a picture that is there already.
-    pub fn places_in(&self, picture: &[f32], from_hz: f32, to_hz: f32, most: usize) -> Vec<Place> {
+    /// The same in a picture that is there already. The frequencies are shared out over the threads, and come back in order.
+    pub fn places_in(&self, picture: &[f32], from_hz: f32, to_hz: f32, most: usize, team: Team) -> Vec<Place> {
         let first = (from_hz.max(Self::BIN_HZ) / Self::BIN_HZ) as usize;
         let last = ((to_hz.min(HIGHEST_HZ) - S::TONES as f32 * S::TONE_HZ) / Self::BIN_HZ) as usize;
         let rows: Vec<&[f32]> = picture.chunks(Self::BINS).collect();
-        let mut found: Vec<(f32, usize, i32)> = vec![];
-        let mut bests = vec![];
-        let mut scores = vec![0f32; S::STARTS];
-        for k in first..last.max(first + 1) {
-            for (l, score) in scores.iter_mut().enumerate() {
-                *score = score_at::<S>(&rows, k, S::FIRST_START + l as i32);
+        let bins: Vec<usize> = (first..last.max(first + 1)).collect();
+        // The best score at each frequency, and the best starts.
+        let look = |bins: &&[usize]| {
+            let mut found: Vec<(f32, usize, i32)> = Vec::with_capacity(4 * bins.len());
+            let mut bests = Vec::with_capacity(bins.len());
+            let mut scores = vec![0f32; S::STARTS];
+            for k in bins.iter().copied() {
+                for (l, score) in scores.iter_mut().enumerate() {
+                    *score = score_at::<S>(&rows, k, S::FIRST_START + l as i32);
+                }
+                let top = |l: &usize| scores[*l] >= scores[l.saturating_sub(1)] && scores[*l] >= scores[(l + 1).min(S::STARTS - 1)];
+                let mut tops: Vec<usize> = (0..S::STARTS).filter(top).collect();
+                tops.sort_by(|a, b| scores[*b].total_cmp(&scores[*a]));
+                bests.push(scores[tops[0]]);
+                found.extend(tops.iter().take(4).map(|l| (scores[*l], k, S::FIRST_START + *l as i32)));
             }
-            let top = |l: &usize| scores[*l] >= scores[l.saturating_sub(1)] && scores[*l] >= scores[(l + 1).min(S::STARTS - 1)];
-            let mut tops: Vec<usize> = (0..S::STARTS).filter(top).collect();
-            tops.sort_by(|a, b| scores[*b].total_cmp(&scores[*a]));
-            bests.push(scores[tops[0]]);
-            found.extend(tops.iter().take(4).map(|l| (scores[*l], k, S::FIRST_START + *l as i32)));
-        }
-        bests.sort_by(f32::total_cmp);
-        let usual = bests[bests.len() * 2 / 5];
+            Some((bests, found))
+        };
+        let shares: Vec<&[usize]> = bins.chunks(bins.len().div_ceil(team.threads.max(1))).collect();
+        let (bests, found): (Vec<Vec<f32>>, Vec<Vec<_>>) = team.all(&shares, || false, look).into_iter().unzip();
+        let (mut bests, mut found) = (bests.concat(), found.concat());
+        // Only the one at two fifths is needed, so they need not all be in order.
+        let at = bests.len() * 2 / 5;
+        let usual = *bests.select_nth_unstable_by(at, f32::total_cmp).1;
         found.retain(|f| f.0 > S::BETTER * usual);
         found.sort_by(|a, b| b.0.total_cmp(&a.0));
         let mut kept: Vec<(usize, i32)> = vec![];

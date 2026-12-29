@@ -179,7 +179,7 @@ impl LookAgain for Deeper {
                     spots.retain(|s| !is_new(s.rough.hz));
                     together = !self.left.is_empty();
                     picture = tools.level_picture(&spectrum);
-                    let mut places = tools.finder.places_in(&picture, band.0, band.1, PLACES);
+                    let mut places = tools.finder.places_in(&picture, band.0, band.1, PLACES, team);
                     // Where a station was taken out, another one may have been underneath.
                     for p in found.iter().filter(|f| is_new(f.place.hz)).map(|f| Finder::<Ft8>::roughly(&f.place)) {
                         if !places.iter().any(|q| key(q) == key(&p)) {

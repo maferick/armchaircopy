@@ -411,7 +411,7 @@ impl<S: Shape> One<S> {
                 rest = self.tools.transforms.sound(&spectrum);
                 &rest
             };
-            let mut places = self.tools.finder.places(sound, ask.from_hz, ask.to_hz, PLACES);
+            let mut places = self.tools.finder.places(sound, ask.from_hz, ask.to_hz, PLACES, self.team);
             hopeless.retain(|h| changed.at::<S>(h.place.hz) < HAS_CHANGED && !learned.iter().any(|call| h.could_be(*call)));
             learned.clear();
             places.retain(|p| !hopeless.iter().any(|h| h.place.hz == p.hz && h.place.start == p.start));

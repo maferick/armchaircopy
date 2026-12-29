@@ -52,7 +52,7 @@ impl Tools<Ft8> {
             for l in set {
                 sum.iter_mut().zip(&l.picture).for_each(|(s, p)| *s += p);
             }
-            let places = self.finder.places_in(&sum, band.0, band.1, most);
+            let places = self.finder.places_in(&sum, band.0, band.1, most, Team { threads: 1, ..team });
             Some(places.into_iter().map(|p| (set.clone(), p)).collect::<Vec<_>>())
         };
         team.all(&sets, || false, places).into_iter().flatten().collect()
