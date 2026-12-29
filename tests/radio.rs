@@ -1,8 +1,9 @@
-//! Hamlib with its own pretend radio. No serial port is opened. Without Hamlib in this folder there is
-//! nothing to test with, and the tests say so.
+//! Hamlib with its own pretend radio. No serial port is opened. Without Hamlib in this folder
+//! these tests fail, unless ARMCHAIR_NO_HAMLIB=1 says that they are left out on purpose.
+
+mod hamlib_here;
 
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -12,19 +13,12 @@ use armchaircopy::mode::Mode;
 use armchaircopy::radio::guard::{LONGEST, LONGEST_OF_ALL, Work};
 use armchaircopy::time::now;
 use armchaircopy::radio::{KeyBy, PRETEND, RadioMode, RadioSettings, Split, hamlib};
+use hamlib_here::rigctld;
 
 const EXE: &str = env!("CARGO_BIN_EXE_armchaircopy");
 
 /// The guard tells the radio to receive at once, and says so when it has asked twice.
 const SURE: Duration = Duration::from_millis(1000);
-
-fn rigctld() -> Option<PathBuf> {
-    let found = hamlib::find(Path::new(env!("CARGO_MANIFEST_DIR")));
-    if found.is_none() {
-        println!("NOT TESTED: Hamlib is not in this folder.");
-    }
-    found
-}
 
 fn pretend() -> RadioSettings {
     RadioSettings { model: PRETEND, key_by: KeyBy::Command, ..RadioSettings::default() }

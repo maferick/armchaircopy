@@ -19,7 +19,7 @@ use crate::contest::Activity;
 use crate::country::{self, Countries};
 use crate::decoder::{Ask, Decoder, Depth, RATE, best};
 use crate::log::Log;
-use crate::message::{Message, is_call, is_locator};
+use crate::message::{Message, is_call, is_locator, is_whole_call};
 use crate::mode::Mode;
 use crate::network::{self, HEARTBEAT, Line, Link, Out, Request, Status};
 use crate::radio::{Keyed, Radio, RadioSettings, hamlib};
@@ -1133,7 +1133,7 @@ impl Engine {
             } else {
                 wspr.clear();
             }
-            let Some(server) = self.spot_server.as_ref().filter(|_| c.spots && is_call(&c.call)) else {
+            let Some(server) = self.spot_server.as_ref().filter(|_| c.spots && is_whole_call(&c.call)) else {
                 spots.clear();
                 continue;
             };

@@ -1,5 +1,7 @@
 # For who builds it
 
+**The tests with radios need Hamlib, unzipped in this folder.** Without it they fail, unless `ARMCHAIR_NO_HAMLIB=1` is set to leave them out.
+
 `cargo build --release --locked`, `cargo test`, and `cargo test -p with-shackpatch both_ways` for
 the test with ShackPatch (two minutes). `python tools/build.py` makes the program to hand out. `--pictures <folder>`
 draws the screens and `--measure <WAV file>` measures the speed, both without a window.
@@ -28,7 +30,7 @@ their code tables are only published inside WSJT-X, under the GPL.
 
 Put the number in `Cargo.toml`, let `cargo build` put it in `Cargo.lock`, and commit. Then push a tag with that number, such as
 `v0.1.0`. GitHub tests and builds the program and makes a **draft** on the Releases page. Look at it and publish it yourself: until then
-nobody sees it. Hamlib is not on GitHub's PC, so the tests with radios do not run there. Run them here first.
+nobody sees it. Hamlib is not on GitHub's PC, so the tests with radios are left out there on purpose (`ARMCHAIR_NO_HAMLIB=1`). Run them here first.
 
 ## Speed
 

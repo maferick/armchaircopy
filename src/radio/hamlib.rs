@@ -257,7 +257,7 @@ impl Rig {
         }
     }
 
-    /// None: this radio cannot tell.
+    /// None: the answer is a refusal. This radio cannot tell, or not now.
     pub fn transmits(&mut self) -> Result<Option<bool>> {
         Ok(self.says("t")?.map(|t| t != "0"))
     }

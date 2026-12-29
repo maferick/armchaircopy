@@ -9,7 +9,7 @@ use std::path::Path;
 use anyhow::{Result, ensure};
 
 use crate::contact::Heard;
-use crate::message::{Message, base, is_call};
+use crate::message::{Message, base, is_call, is_whole_call};
 use crate::mode::Mode;
 use crate::time::{Ms, clock, date};
 
@@ -51,7 +51,7 @@ fn report(period: Ms, dial: u64, h: &Heard, me: &str, my_grid: &str) -> Option<S
 impl Reports {
     /// Takes the stations of a period.
     pub fn heard(&mut self, period: Ms, mode: Mode, dial: u64, heard: &[Heard], me: &str, my_grid: &str) {
-        if mode != Mode::Wspr || !is_call(me) || my_grid.is_empty() {
+        if mode != Mode::Wspr || !is_whole_call(me) || my_grid.is_empty() {
             return;
         }
         self.waiting.extend(heard.iter().filter_map(|h| report(period, dial, h, me, my_grid)));

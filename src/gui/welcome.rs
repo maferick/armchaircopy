@@ -4,7 +4,7 @@ use eframe::egui::{self, Button, Label, ScrollArea, Stroke, Ui, vec2};
 use egui_phosphor::regular as icon;
 
 use armchaircopy::config::{Config, SourceKind};
-use armchaircopy::message::{is_call, is_locator};
+use armchaircopy::message::{is_locator, is_whole_call};
 use armchaircopy::station::Station;
 
 use super::theme::*;
@@ -43,7 +43,7 @@ impl Window {
                     ui.add_space(6.0);
                     egui::Frame::new().fill(c.row).stroke(Stroke::new(1.0, c.edge)).corner_radius(8.0).inner_margin(20.0).show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
-                        let who = is_call(&config.call) && is_locator(&config.locator);
+                        let who = is_whole_call(&config.call) && is_locator(&config.locator);
                         let sound = s.level_db.is_some();
                         question(ui, 1, who, "Who and where are you?");
                         self.edit(ui, s, config, Window::your_station);

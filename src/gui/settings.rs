@@ -13,7 +13,7 @@ use armchaircopy::network::{is_group, networks};
 use armchaircopy::decoder::{Depth, tones_of};
 use armchaircopy::engine::{Fetch, is_copy_name};
 use armchaircopy::log::PROPAGATION;
-use armchaircopy::message::{is_call, is_locator};
+use armchaircopy::message::{is_call, is_locator, is_whole_call};
 use armchaircopy::mode::Mode;
 use armchaircopy::places::{self, Place, Region, bands, read_frequency};
 use armchaircopy::radio::hamlib::{self, Model};
@@ -342,7 +342,7 @@ impl Window {
 
     pub fn your_station(&mut self, ui: &mut Ui, _: &Station, config: &mut Config) {
         let c = pal(ui.ctx());
-        let right = |t: &str| is_call(&t.to_uppercase());
+        let right = |t: &str| is_whole_call(&t.to_uppercase());
         if !named(ui, "Call sign", |ui| typed(ui, "call", &mut config.call, 130.0, "PA0BWL", right)) && !config.call.is_empty() {
             small(ui, "This is not a call sign yet.", c.warn_text);
         }

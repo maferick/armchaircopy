@@ -12,7 +12,7 @@ use crate::decoder::tones_of;
 use crate::contest::{self, Activity, Score};
 use crate::fox::{self, APART_HZ, Fox, Plan};
 use crate::log::{Entry, Log};
-use crate::message::{Message, Says, base, is_call, is_grid, report, text_is_for};
+use crate::message::{Message, Says, base, is_grid, is_whole_call, report, text_is_for};
 use crate::mode::Mode;
 use crate::sending::{Output, Switch, What, send};
 use crate::time::Ms;
@@ -789,7 +789,7 @@ impl Station {
 
     /// Why nothing may go out now.
     fn why_not(&self, now: Ms) -> Option<String> {
-        if !is_call(&self.set.call) {
+        if !is_whole_call(&self.set.call) {
             return Some("your call sign is not filled in yet".into());
         }
         match self.clock.verdict(now) {

@@ -34,7 +34,7 @@ use armchaircopy::config::{Config, SourceKind};
 use armchaircopy::contact::Heard;
 use armchaircopy::contest::Activity;
 use armchaircopy::engine::{Engine, Options, SILENT_DB};
-use armchaircopy::message::is_call;
+use armchaircopy::message::is_whole_call;
 use armchaircopy::mode::Mode;
 use armchaircopy::places::{self, is_unusual, read_short};
 use armchaircopy::station::Station;
@@ -449,7 +449,7 @@ impl Window {
             _ if config.source == SourceKind::None || config.source == SourceKind::Device && config.device.is_empty() => {
                 Some("Choose where the sound of the radio comes from.".to_string())
             }
-            _ if !is_call(&config.call) || config.here().is_empty() => Some("Fill in your call sign and locator.".to_string()),
+            _ if !is_whole_call(&config.call) || config.here().is_empty() => Some("Fill in your call sign and locator.".to_string()),
             _ => s.trouble.clone(),
         };
         if let Some(text) = missing {
@@ -822,7 +822,15 @@ mod tests {
         h.key(CTRL, Key::A);
         h.write("k1");
         assert_eq!(h.config().call, "PA0BWL");
-        h.write("abc");
+        h.write("a");
+        assert_eq!(h.config().call, "PA0BWL", "it counts when the field is left");
+        h.key(CTRL, Key::A);
+        h.write("pa0");
+        h.click(1000.0, 600.0);
+        assert_eq!(h.config().call, "PA0BWL", "half a call sign");
+        h.click(420.0, 154.0);
+        h.key(CTRL, Key::A);
+        h.write("k1abc");
         h.key(Modifiers::NONE, Key::Enter);
         assert_eq!(h.config().call, "K1ABC");
         h.click(420.0, 190.0);

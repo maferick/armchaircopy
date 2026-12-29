@@ -14,7 +14,7 @@ use std::process::Child;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use super::hamlib::Rig;
@@ -83,8 +83,14 @@ struct Guard<'a> {
     longest: Duration,
     /// Until the radio said that it receives, it may be transmitting: an earlier guard may have been killed.
     on: bool,
+    /// Whether it was told to transmit, and not to receive after that.
+    keyed: bool,
     /// Whether it ever transmitted for us.
     ever: bool,
+    /// Whether it ever said itself if it transmits. After that, no answer is not a reason to believe that it receives.
+    tells: bool,
+    /// How much higher it is now than it receives.
+    shift: i64,
     /// Since when it is told to receive, how often, and when to tell it again.
     stopping: Option<(Instant, u32, Instant)>,
     /// It said once that it receives. That may be old news.
@@ -145,8 +151,13 @@ impl Guard<'_> {
         if self.due.is_some_and(|(_, to, _)| now >= to) {
             self.due = None;
         }
+        // A new message while the last stop is still being checked begins at once: what that stop was for is over. But
+        // not when the radio does not stop, or has to go somewhere else first.
+        let at_once = self.wish.is_none()
+            && self.careful.is_none_or(|(w, _)| w != Why::Stuck)
+            && self.due.is_some_and(|(.., shift)| self.set.split == Split::None || shift == self.shift);
         // Before everything else. Some radios do nothing else as long as they transmit.
-        if self.on && !wanted && !self.receive()? {
+        if self.on && (!wanted || !self.keyed && !at_once) && !self.receive()? {
             return Ok(());
         }
         let Some(r) = &mut self.rig else { return Ok(()) };
@@ -169,7 +180,7 @@ impl Guard<'_> {
             }
             self.looked = None;
             self.wishes_are_done();
-        } else if wanted && !self.on {
+        } else if wanted && !self.keyed {
             self.transmit()?;
         } else if self.on {
             self.watch(now)?;
@@ -179,9 +190,17 @@ impl Guard<'_> {
         Ok(())
     }
 
+    /// Whether the radio says that it transmits. None: it refuses to say.
+    fn asks(&mut self) -> Result<Option<bool>> {
+        let says = self.rig.as_mut().context("the link is closed")?.transmits()?;
+        self.tells |= says.is_some();
+        Ok(says)
+    }
+
     /// Tells the radio to receive, and believes only what the radio says itself. It is told again and again.
     fn receive(&mut self) -> Result<bool> {
         let keys = self.set.keys();
+        self.keyed = false;
         let Some(r) = &mut self.rig else { return Ok(false) };
         if self.stopping.is_some_and(|(.., next)| Instant::now() < next) {
             return Ok(false);
@@ -191,8 +210,8 @@ impl Guard<'_> {
             if !self.said_so {
                 r.transmit(false, self.set.sound)?;
             }
-            let says = r.transmits()?;
-            if says == Some(true) {
+            let says = self.asks()?;
+            if says == Some(true) || says.is_none() && self.tells {
                 self.said_so = false;
                 self.stopping = Some((since, times + 1, Instant::now() + Duration::from_millis(100)));
                 if times >= 2 && since.elapsed() > Duration::from_secs(2) {
@@ -208,6 +227,7 @@ impl Guard<'_> {
             }
         }
         self.said_so = false;
+        let Some(r) = &mut self.rig else { return Ok(false) };
         if self.set.split == Split::Radio && self.ever {
             r.split(None)?;
         }
@@ -217,7 +237,7 @@ impl Guard<'_> {
         {
             self.missed(here);
         }
-        (self.on, self.home, self.stopping, self.stopped) = (false, None, None, Some(Instant::now()));
+        (self.on, self.home, self.shift, self.stopping, self.stopped) = (false, None, 0, None, Some(Instant::now()));
         (self.say)("receiving");
         self.calm(Why::Stuck);
         Ok(true)
@@ -226,8 +246,10 @@ impl Guard<'_> {
     fn transmit(&mut self) -> Result<()> {
         let Some(r) = &mut self.rig else { return Ok(()) };
         // Before the command: if it fails, nobody knows whether the radio heard it.
-        (self.on, self.ever, self.heard, self.silent) = (true, true, false, 0);
-        if let Some((.., shift)) = self.due.filter(|(.., shift)| *shift != 0) {
+        (self.on, self.keyed, self.ever, self.heard, self.silent) = (true, true, true, false, 0);
+        (self.stopping, self.said_so) = (None, false);
+        if let Some((.., shift)) = self.due.filter(|(.., shift)| *shift != self.shift) {
+            self.shift = shift;
             let here = r.frequency()?;
             let there = here.saturating_add_signed(shift);
             match self.set.split {
@@ -265,7 +287,7 @@ impl Guard<'_> {
         if self.set.key_by != KeyBy::Command {
             return r.frequency().map(drop);
         }
-        match r.transmits()? {
+        match self.asks()? {
             Some(true) => (self.heard, self.silent) = (true, 0),
             Some(false) if self.heard => self.silent += 1,
             _ => {}
@@ -287,11 +309,12 @@ impl Guard<'_> {
         let by_hand = self.careful.is_some_and(|(w, _)| w == Why::ByHand);
         if self.set.key_by == KeyBy::Command && self.asked.is_none_or(|t| t.elapsed() > Duration::from_secs(if by_hand { 1 } else { 5 })) {
             self.asked = Some(Instant::now());
-            match r.transmits()? {
+            match self.asks()? {
                 // Ours after all. Later than this it is somebody with a microphone or a key, who may go on.
                 Some(true) if self.stopped.is_some_and(|t| t.elapsed() < OURS) => self.on = true,
                 Some(true) => self.careful(Why::ByHand, "The radio is transmitting, and not for this program."),
-                _ => self.calm(Why::ByHand),
+                Some(false) => self.calm(Why::ByHand),
+                None => {}
             }
         }
         if self.careful.is_some_and(|(w, t)| w == Why::Missed && t.elapsed() > Duration::from_secs(10)) {
@@ -312,7 +335,10 @@ fn serve(work: &Work, lines: &Receiver<String>, say: impl Fn(&str)) {
         due: None,
         longest: LONGEST,
         on: work.settings.keys(),
+        keyed: false,
         ever: false,
+        tells: false,
+        shift: 0,
         stopping: None,
         said_so: false,
         stopped: None,
@@ -330,7 +356,7 @@ fn serve(work: &Work, lines: &Receiver<String>, say: impl Fn(&str)) {
     loop {
         if let Err(e) = g.step() {
             // A new line to the radio, and the first thing it hears there is to receive.
-            (g.rig, g.ready, g.due, g.stopping, g.said_so, g.careful) = (None, false, None, None, false, None);
+            (g.rig, g.ready, g.due, g.keyed, g.stopping, g.said_so, g.careful) = (None, false, None, false, None, false, None);
             let more = if g.on && g.ever { " It may still be transmitting: look at it." } else { "" };
             say(&format!("trouble No link to the radio: {e}. Is it on, and is its cable in?{more}"));
             g.wishes_are_done();

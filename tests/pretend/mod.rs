@@ -39,6 +39,8 @@ pub struct State {
     pub sends: bool,
     /// Hears nothing and says nothing. It keeps on doing what it did.
     pub silent: bool,
+    /// Refuses to say whether it sends.
+    pub refuses: bool,
     /// So many commands to receive get lost.
     pub misses_stops: u32,
     /// So many frequencies get lost.
@@ -187,6 +189,7 @@ fn icom(st: &mut State, ask: &[u8]) -> Vec<u8> {
             st.filter = f.first().copied().filter(|f| *f > 0).map_or(st.filter, u32::from);
             yes
         }
+        [0x1C, 0x00] if st.refuses => no,
         [0x1C, 0x00] => say(&[0x1C, 0x00, st.sends as u8]),
         [0x1C, 0x00, on @ (0 | 1)] => {
             st.send(*on == 1);
@@ -239,6 +242,7 @@ fn yaesu(st: &mut State, word: &str, rest: &str) -> String {
             st.mode_while_sending += st.sends as u32;
             silently!(st.mode = rest.as_bytes()[1])
         }
+        ("TX", "", _) if st.refuses => "?;".into(),
         ("TX", "", _) => format!("TX{};", st.sends as u8),
         ("TX", "0" | "1", _) => silently!(st.send(rest == "1")),
         ("FT", "", _) => format!("FT{};", st.split as u8),
@@ -277,6 +281,7 @@ fn kenwood(st: &mut State, word: &str, rest: &str) -> String {
         ("FR", "0" | "1", _) => silently!(st.split = false),
         ("FT", "", _) => format!("FT{};", bit(st.split)),
         ("FT", "0" | "1", _) => silently!(st.split = rest == "1"),
+        ("IF", "", _) if st.refuses => "?;".into(),
         ("IF", "", _) => format!("IF{:011}     +0000000{:02}{}{}00{}0000;", st.a, 0, bit(st.sends), st.mode as char, bit(st.split)),
         ("AI", "", _) => "AI0;".into(),
         ("AI", _, _) => String::new(),
@@ -317,6 +322,7 @@ fn k3(st: &mut State, word: &str, rest: &str) -> String {
             st.filter = rest.parse().unwrap_or(0);
             silently!(st.filter_commands.push(format!("BW{rest}")))
         }
+        ("TQ" | "IF", "", _) if st.refuses => "?;".into(),
         ("TQ", "", _) => format!("TQ{};", bit(st.sends)),
         ("TX", "", _) => silently!(st.send(true)),
         ("RX", "", _) => silently!(st.send(false)),

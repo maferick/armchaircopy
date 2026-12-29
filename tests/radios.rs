@@ -1,17 +1,19 @@
 //! The guard of the radio and the real rigctld, against pretend radios of four makers that can go wrong. Each
-//! test runs with the extra checks on and off. No serial port is opened. Without Hamlib in this folder there is
-//! nothing to test with, and the tests say so.
+//! test runs with the extra checks on and off. No serial port is opened. Without Hamlib in this folder
+//! these tests fail, unless ARMCHAIR_NO_HAMLIB=1 says that they are left out on purpose.
 
+mod hamlib_here;
 mod pretend;
 
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use armchaircopy::radio::guard::Work;
-use armchaircopy::radio::{KeyBy, RadioMode, RadioSettings, Split, hamlib};
+use armchaircopy::radio::{KeyBy, RadioMode, RadioSettings, Split};
+use hamlib_here::rigctld;
 use pretend::{Kind, Pretend};
 
 const S: Duration = Duration::from_secs(1);
@@ -83,9 +85,7 @@ fn until(what: &str, within: Duration, done: impl Fn() -> bool) -> Duration {
 
 /// Every radio, with and without the extra checks, at the same time.
 fn with_all(change: impl Fn(&mut RadioSettings), test: impl Fn(&str, &Pretend, Guard, bool) + Sync) {
-    let Some(rigctld) = hamlib::find(Path::new(env!("CARGO_MANIFEST_DIR"))) else {
-        return println!("NOT TESTED: Hamlib is not in this folder.");
-    };
+    let Some(rigctld) = rigctld() else { return };
     std::thread::scope(|s| {
         for kind in Kind::ALL {
             for plain in [false, true] {
@@ -148,6 +148,106 @@ fn a_stop_that_the_radio_missed() {
         guard.leave();
         let after = until(name, 8 * S, || !radio.state().sends);
         println!("{name}: receives {after:.1?} after the program was gone, with a stop that got lost");
+        guard.ends();
+    });
+}
+
+/// Another message while the stop of the last one is still being checked, as when the user changes a message that has
+/// just begun: the radio transmits it, and the stop after that is proven like any other.
+#[test]
+fn a_message_right_after_a_stop() {
+    with_all(|_| {}, |name, radio, mut guard, _| {
+        for (n, wait) in [0, 30, 300, 700].into_iter().enumerate() {
+            guard.tell("transmit 0 9000 0");
+            guard.hears("transmitting", 3 * S);
+            std::thread::sleep(S * 7 / 10);
+            let before = radio.state().began;
+            guard.tell("receive");
+            std::thread::sleep(Duration::from_millis(wait));
+            guard.tell("transmit 0 9000 0");
+            let after = until(name, S, || radio.state().began > before);
+            println!("{name}: transmits again {after:.1?} after it was asked, {wait} ms after the stop");
+            guard.hears("transmitting", S);
+            // It goes on, with the old stop out of the way.
+            let start = Instant::now();
+            while start.elapsed() < S * 3 / 2 {
+                assert!(radio.state().sends, "{name}: it stopped after {:?}, round {n}", start.elapsed());
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert!(guard.lines.try_iter().all(|l| !l.starts_with("careful")), "{name}");
+            // Now the stop gets lost.
+            radio.state().misses_stops = 1;
+            guard.tell("receive");
+            guard.hears("receiving", 8 * S);
+            assert!(!radio.state().sends, "{name} says that it receives, and it sends");
+        }
+        guard.ends();
+    });
+}
+
+/// The same when the radio moves for each message. For the same place it goes on, and for another one it receives first.
+#[test]
+fn a_moved_message_right_after_a_stop() {
+    with_all(|r| r.split = Split::Fake, |name, radio, mut guard, _| {
+        for shift in [500, -1000] {
+            guard.tell("transmit 0 9000 500");
+            guard.hears("transmitting", 5 * S);
+            std::thread::sleep(S * 7 / 10);
+            guard.tell("receive");
+            guard.tell(&format!("transmit 0 9000 {shift}"));
+            guard.hears("transmitting", 8 * S);
+            let there = 14_074_000u64.saturating_add_signed(shift);
+            until(name, S, || radio.now() == (there, true));
+            guard.tell("receive");
+            guard.hears("receiving", 8 * S);
+            assert_eq!(radio.now(), (14_074_000, false), "{name}");
+        }
+        guard.ends();
+    });
+}
+
+/// The radio misses the stop, and then refuses to say whether it transmits. Before that it did say so.
+#[test]
+fn a_radio_that_refuses_to_say() {
+    with_all(|_| {}, |name, radio, mut guard, _| {
+        let miss = || {
+            let mut st = radio.state();
+            (st.misses_stops, st.refuses) = (1, true);
+        };
+        guard.tell("transmit 0 9000 0");
+        guard.hears("transmitting", 3 * S);
+        std::thread::sleep(S / 2);
+        miss();
+        guard.tell("receive");
+        until(name, 8 * S, || !radio.state().sends);
+        std::thread::sleep(S);
+        assert!(guard.lines.try_iter().all(|l| l != "receiving"), "{name}: nobody said that it receives");
+        radio.state().refuses = false;
+        guard.hears("receiving", 8 * S);
+        // The same with the program gone.
+        guard.tell("transmit 0 9000 0");
+        guard.hears("transmitting", 3 * S);
+        std::thread::sleep(S / 2);
+        miss();
+        guard.leave();
+        let after = until(name, 8 * S, || !radio.state().sends);
+        println!("{name}: receives {after:.1?} after the program was gone, with a stop that got lost and no answer");
+        radio.state().refuses = false;
+        guard.ends();
+    });
+}
+
+/// The program is gone in the middle of a message, and nothing else goes wrong.
+#[test]
+fn a_crash_during_a_message() {
+    with_all(|_| {}, |name, radio, mut guard, _| {
+        guard.tell("transmit 0 9000 0");
+        guard.hears("transmitting", 3 * S);
+        std::thread::sleep(S);
+        guard.leave();
+        let after = until(name, 3 * S, || !radio.state().sends);
+        let (more, _) = guard.hears("receiving", 3 * S);
+        println!("{name}: receives {after:.1?} after a crash, and the guard is sure after {:.1?}", after + more);
         guard.ends();
     });
 }

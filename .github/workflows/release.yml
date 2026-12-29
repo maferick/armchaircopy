@@ -33,7 +33,10 @@ jobs:
             python "tools/$tool.py" --check
             if ($LASTEXITCODE) { throw "tools/$tool.py found something." }
           }
+      # Hamlib is not here, so the tests with radios are left out. Run them on your own PC before you make the tag.
       - name: Test
+        env:
+          ARMCHAIR_NO_HAMLIB: '1'
         run: cargo test --release --locked
       - name: Build
         shell: pwsh

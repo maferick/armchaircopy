@@ -38,6 +38,10 @@ comes back after each message, also when the program stops halfway. With VOX thi
   really went to a new frequency, and tell it up to three times. During a message they ask the radio something twice a second.
   In the tests, a radio that went silent was noticed in 2 to 3 seconds; without the checks only after the message.
   Turn them off if your radio does odd things while it transmits.
+- A new message right after a stop, for example when you change it, begins at once. If the radio has to move first, or does not
+  stop, the guard finishes the stop before it.
+- If a radio said before whether it transmits, and now refuses to say, that counts as "not sure", and it is told to stop again.
+- If you make the radio transmit by hand, with its microphone or a key, sending goes off here, also without the extra checks.
 - If the whole PC stops, or the cable falls out, nothing can tell the radio. **Set the radio's own time limit for
   transmitting.**
 

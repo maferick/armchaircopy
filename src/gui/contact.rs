@@ -7,7 +7,7 @@ use armchaircopy::config::Config;
 use armchaircopy::contact::{Respond, Step, Turn};
 use armchaircopy::decoder::tones_of;
 use armchaircopy::log::{Entry, PROPAGATION};
-use armchaircopy::message::{is_call, report};
+use armchaircopy::message::{is_call, is_whole_call, report};
 use armchaircopy::place;
 use armchaircopy::station::Station;
 use armchaircopy::time::{Ms, hms, moment, read_moment};
@@ -302,7 +302,7 @@ impl Window {
 
     fn progress(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
         let c = pal(ui.ctx());
-        let ready = !s.recording && is_call(&config.call);
+        let ready = !s.recording && is_whole_call(&config.call);
         let on = s.switch.is_on();
         let Some(now) = s.sequence.step() else {
             // What was just finished, for two minutes.

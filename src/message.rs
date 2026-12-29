@@ -68,6 +68,16 @@ pub fn is_call(s: &str) -> bool {
     fine && (3..=11).contains(&s.len()) && s.bytes().any(|b| b.is_ascii_digit()) && s.bytes().any(|b| b.is_ascii_uppercase())
 }
 
+/// Whether this is a whole call sign, and not one that is half typed, such as PA0: one of its parts has a letter, a
+/// digit, and a letter at the end. Nothing is sent or reported under anything else.
+pub fn is_whole_call(s: &str) -> bool {
+    let whole = |p: &str| {
+        let last = p.bytes().rposition(|b| b.is_ascii_digit());
+        p.ends_with(|c: char| c.is_ascii_uppercase()) && last.is_some_and(|i| i > 0 && p[..=i].bytes().any(|b| b.is_ascii_uppercase()))
+    };
+    is_call(s) && s.split('/').any(whole)
+}
+
 /// Whether every message can carry this call sign whole: one or two characters, a digit, and up to three
 /// letters, perhaps with /P or /R. Others need messages of their own, as PJ4/K1ABC does.
 pub fn is_standard(call: &str) -> bool {
@@ -269,6 +279,9 @@ mod tests {
         }
         assert_eq!((report(-5), report(0), as_report(-44.0), as_report(-12.4)), ("-05".into(), "+00".into(), -30, -12));
         assert!(is_locator("AA00") && is_locator("aa00xx") && !is_locator("AA00zz") && !is_locator("AA0") && !is_locator("ZZ00"));
+        for (call, whole) in [("PA0BWL", true), ("PA0BWL/P", true), ("PJ4/K1ABC", true), ("K1ABC/7", true), ("9A9G", true), ("3DA0XYZ", true), ("PA0", false), ("PA", false), ("PA0/P", false), ("PJ4/", false), ("", false)] {
+            assert_eq!(is_whole_call(call), whole, "{call}");
+        }
         assert!(is_call("PA0BWL") && is_call("PJ4/K1ABC") && !is_call("HELLO") && !is_call("73") && !is_call("pa0bwl"));
     }
 }
