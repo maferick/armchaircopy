@@ -14,7 +14,7 @@ Geen radio bij de hand? Kies **Luister naar een voorbeeld** in het menu. Dan zie
 
 ## Het scherm
 
-- **Bovenaan:** de mode, de band, de tijd in UTC en een balk die in elke periode volloopt. Een periode van FT8 duurt 15 seconden, een van FT4 duurt 7,5.
+- **Bovenaan:** de mode, de band, de tijd in UTC en een balk die in elke periode volloopt. Een periode van FT8 duurt 15 seconden, een van FT4 duurt 7,5. De andere modes zitten achter **Langzaam**.
 - **De waterval** laat de band zien. Elk signaal is een streep. Het rode teken is de plek waar jij zendt.
 - **Roept nu** toont de stations die je kunt antwoorden. **Alle berichten** toont alles. **Bij jou** toont wat er gezegd wordt op de plek waar je luistert.
 - **Rechts:** de schakelaar voor het zenden, en je verbinding. De grote knop is altijd het volgende wat je kunt doen.
@@ -66,7 +66,7 @@ Kies in Instellingen, Zenden waar je geluid heen gaat:
 - **ShackPatch:** het geluid gaat naar de pc met de radio. De zender heeft daar een eigen schakelaar.
 - **Een afspeelapparaat op deze pc:** de interface van je radio. In Instellingen, Radio kies je wat de radio laat zenden.
 
-Stel het vermogen zo in dat de ALC van de radio niet werkt. **Toon** geeft een vaste toon om mee af te stemmen. Stel ook in de radio zelf een tijdslimiet voor het zenden in, voor als de pc vastloopt.
+Stel het vermogen zo in dat de ALC van de radio niet werkt. **Toon** geeft een vaste toon om mee af te stemmen. **Zit de frequentie van de radio ernaast**, dan kun je dat meten in Instellingen, Frequenties, met een station dat precies goed zit. Stel ook in de radio zelf een tijdslimiet voor het zenden in, voor als de pc vastloopt.
 
 ## Contesten en expedities
 
@@ -84,6 +84,22 @@ Na vijf keer roepen stopt het programma, en dan klik je opnieuw. **Zie je helema
 
 **Fox** is om zelf die expeditie te zijn. Kies een andere frequentie dan de gewone, klik op **Begin met CQ**, en kies wie antwoord krijgt. Met meer antwoorden tegelijk is elk antwoord zwakker.
 
+## De langzame modes
+
+Klik bovenaan op **Langzaam** voor JT65, JT9, JT4 en WSPR. Die lezen zwakkere signalen dan FT8, maar hebben een of twee minuten nodig voor elk bericht. Weinig mensen gebruiken ze, dus kijk op de goede frequentie en heb geduld.
+
+**Zet het vermogen lager dan voor FT8.** Een bericht in JT65, JT9 of JT4 duurt 47 tot 49 seconden, en in WSPR bijna twee minuten, de hele tijd op volle sterkte. Niet elke radio kan daartegen. Ook een tijdslimiet in de radio moet langer zijn dan dat.
+
+**JT65, JT9 en JT4** werken zoals FT8: klik op een station, of roep CQ. Een verbinding eindigt met RRR en 73. In het menu onder **Langzaam** kies je hoe ver de tonen uit elkaar liggen: **A** op de korte golf, een bredere op VHF en via de maan. Beide stations moeten dezelfde hebben. Een bericht dat te zwak is om te lezen, wordt opgeteld bij de volgende, tot het te lezen is.
+
+**WSPR** heeft geen verbindingen. Je station zendt af en toe zijn roepnaam, locator en vermogen, en toont wie het hoort:
+
+1. Vul je vermogen in. Iedereen ziet dat, dus het moet kloppen.
+2. Zet zenden aan. Het programma zendt in een van de vijf perioden, of in zoveel als jij kiest. Het toeval bepaalt welke.
+3. Kijk op wsprnet.org wie jou hoorde. In Instellingen, Andere programma's kun je daar melden wie jij hoort.
+
+Zenden in WSPR gaat uit als een uur lang niemand het programma heeft aangeraakt. Is de radio gekoppeld, dan kan het programma elke periode een andere band nemen. Kies alleen banden waar je antenne voor gemaakt is.
+
 ## Twee radio's
 
 In Instellingen, Dit programma maak je een **kopie voor een tweede radio**. Die opent in een eigen venster, met een eigen radio, geluid en instellingen. Beide kopieën gebruiken hetzelfde log.
@@ -97,6 +113,6 @@ GridTracker, JTAlert en Log4OM kunnen meeluisteren. Zet dat aan in Instellingen,
 - **Geen geluid:** kies het apparaat opnieuw in Instellingen, Luisteren. Draait ShackPatch op de andere pc?
 - **Het geluid is stil:** zet de radio harder, of het niveau van het apparaat in Windows.
 - **Geluid is goed, maar geen berichten:** staat de radio op USB en op de goede frequentie? Kijk daarna naar de klok.
-- **De klok loopt niet gelijk:** FT8 heeft een klok nodig die op een seconde na gelijk loopt. Laat Windows dat doen: Instellingen, Tijd en taal, Datum en tijd, Nu synchroniseren.
+- **De klok loopt niet gelijk:** deze modes hebben een klok nodig die op een seconde na gelijk loopt. Laat Windows dat doen: Instellingen, Tijd en taal, Datum en tijd, Nu synchroniseren.
 - **Niemand antwoordt:** zoek een lege plek in de waterval en probeer het daar. Op PSK Reporter op internet zie je wie jou hoort.
 - **Je kunt iets niet vinden:** gebruik het zoekveld boven de instellingen. Dat kent ook de woorden van WSJT-X.

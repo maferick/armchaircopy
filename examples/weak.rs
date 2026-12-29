@@ -1,6 +1,6 @@
 //! How weak a message may be: makes messages in noise, and counts how many are read.
 //! cargo run --release --example weak -- MODE from_db to_db [messages] [--fast | --normal] [--patient]
-//! With 0 messages it counts what is read in noise alone.
+//! With 0 messages it counts what is read in noise alone, in as many periods as a number after that says.
 
 use armchaircopy::decoder::{Ask, Decoder, Depth, Own, RATE, Slow, tones_of};
 use armchaircopy::mode::Mode;
@@ -32,12 +32,13 @@ fn main() {
     let mode = Mode::from_name(&words[0]).expect("a mode");
     let db: Vec<i32> = words[1..].iter().map(|w| w.parse().expect("a number")).collect();
     let messages = db.get(2).copied().unwrap_or(40);
+    let periods = db.get(3).copied().unwrap_or(messages.max(20));
     let depth = if is("--fast") { Depth::Fast } else if is("--normal") { Depth::Normal } else { Depth::Deep };
     let mut dice = Dice(0x1234_5678_9abc_def1);
     let sigma = 0.05f32;
     for snr in db[0]..=db[1] {
         let (mut read, mut wrong, mut off, mut time) = (0, 0, 0.0, 0.0);
-        for _ in 0..messages.max(20) {
+        for _ in 0..periods {
             let mut decoder: Box<dyn Decoder> = match () {
                 _ if !mode.is_slow() => Box::new(Own::new()),
                 _ if is("--patient") => Box::new(Slow::patient()),
@@ -71,7 +72,6 @@ fn main() {
             }
             time += start.elapsed().as_secs_f32();
         }
-        let n = messages.max(20);
-        println!("{:6} {snr:4} dB: {:3} %, {wrong} wrong, strength off by {:4.1}, {:.2} s", mode.name(), 100 * read / n, off / (read as f32).max(1.0), time / n as f32);
+        println!("{:6} {snr:4} dB: {:3} %, {wrong} wrong, strength off by {:4.1}, {:.2} s", mode.name(), 100 * read / periods, off / (read as f32).max(1.0), time / periods as f32);
     }
 }

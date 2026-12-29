@@ -764,6 +764,40 @@ mod tests {
     }
 
     #[test]
+    fn a_slow_mode_and_its_width() {
+        let mut h = Hands::new();
+        // The first button in the header that opens something.
+        let x = (100..500).step_by(5).map(|x| x as f32).find(|x| {
+            h.click(*x, 29.0);
+            let open = egui::Popup::is_any_open(&h.ctx);
+            h.click(700.0, 700.0);
+            open
+        });
+        let x = x.expect("a button that opens a menu") + 5.0;
+        // Whatever is under the pointer in the menu, going down from the button.
+        let mut seen = vec![];
+        for y in (60..420).step_by(12) {
+            h.window.engine.choose_mode(Mode::Ft8);
+            h.click(x, 29.0);
+            h.click(x + 40.0, y as f32);
+            if h.config().mode != Mode::Ft8 && !seen.contains(&h.config().mode) {
+                seen.push(h.config().mode);
+            }
+            // Closes it if it is still open.
+            h.click(700.0, 700.0);
+        }
+        let wanted = Mode::ALL.into_iter().filter(|m| m.is_slow()).collect::<Vec<_>>();
+        assert_eq!(seen, wanted);
+        // Then WSPR has its own panel, and its button for the next period works only with sending on.
+        h.window.engine.choose_mode(Mode::Wspr);
+        h.frame(vec![]);
+        assert!((1405.0..=1589.0).contains(&h.config().send_hz));
+        h.key(Modifiers::NONE, Key::C);
+        assert!(h.window.engine.lock().sequence.step().is_none());
+        assert_eq!(h.window.engine.lock().note.as_ref().unwrap().1, "There are no contacts in WSPR. It only shows how far a signal goes.");
+    }
+
+    #[test]
     fn a_setting_is_found_and_changed() {
         let mut h = Hands::new();
         h.window.draft.pretend = Some(Default::default());

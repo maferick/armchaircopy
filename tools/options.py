@@ -17,10 +17,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "OPTIONS.md"
 
-B, P, N, L = "built", "planned", "not applicable", "left out"
+B, P, N, L = "built", "not yet", "not applicable", "left out"
 
 # The steps after this version.
-S3 = "the step after this one: other modes"
+S3 = "not yet: it belongs to FST4, Q65 or MSK144, and their tables are only published inside WSJT-X"
+MOON = "for the moon, and this program does not know where the moon is"
 
 # One line each: the names in the source | the name on the screen | what it does | state | where it is, when, or why.
 # A window begins with "#". A name after "+" is not a control in a .ui file, so it is not checked.
@@ -41,10 +42,10 @@ ppfx_check_box | Show principal prefix instead of country name | PA instead of N
 decodes_from_top_check_box | Start new period decodes at top | The newest messages at the top | {B} | Settings, Look
 TX_messages_check_box | Tx messages to Rx frequency window | Your own messages between those you hear | {B} | Always so
 DXCC_check_box | Show DXCC, grid and worked-before status | Shows the country, and what is new for you | {B} | Settings, Look and What is new
-decode_at_52s_check_box | Decode after EME delay | Waits longer, for a signal that came by the moon | {P} | {S3}
+decode_at_52s_check_box | Decode after EME delay | Waits longer, for a signal that came by the moon | {B} | Always so in JT65 and JT4
 tx_watchdog_spin_box | Tx watchdog | Sending goes off when nobody touched the program for some minutes | {B} | Settings, Sending
-enable_VHF_features_check_box | Enable VHF and submode features | Shows what JT4, JT65 and Q65 need on VHF | {P} | {S3}
-single_decode_check_box | Single decode | Looks for one signal instead of all | {P} | {S3}
+enable_VHF_features_check_box | Enable VHF and submode features | Shows what JT4, JT65 and Q65 need on VHF | {B} | Main screen, the button for the slow modes: always there
+single_decode_check_box | Single decode | Looks for one signal instead of all | {B} | Settings, Listening, Slow modes: only look near the place where you listen
 tx_QSY_check_box | Allow Tx frequency changes while transmitting | The dial may change while a message goes out | {L} | On purpose: a change of band stops the message first, so that nothing goes out on the wrong band
 monitor_off_check_box | Monitor off at startup | Does not listen until you say so | {B} | Settings, Listening
 monitor_last_used_check_box | Monitor returns to last used frequency | Sets the radio to the frequency of last time | {B} | Settings, Radio
@@ -82,7 +83,7 @@ sound_input_channel_combo_box | Input channel | Left, right, or both | {B} | Set
 sound_output_combo_box | Output | The device that your sound goes to | {B} | Settings, Sending. Or ShackPatch
 sound_output_channel_combo_box | Output channel | Left, right, or both | {B} | Settings, Sending
 save_path_select_push_button | Save Directory | The folder for recordings | {B} | Settings, Listening
-azel_path_select_push_button | AzEl Directory | The folder for the direction of the moon | {P} | {S3}
+azel_path_select_push_button | AzEl Directory | The folder for the direction of the moon | {L} | It is {MOON}
 checkBoxPwrBandTxMemory | Remember power settings by band, Transmit | Another loudness for each band | {B} | Settings, Sending
 checkBoxPwrBandTuneMemory | Remember power settings by band, Tune | The same for the tone for tuning | {B} | Settings, Sending
 
@@ -146,9 +147,9 @@ sbBandwidth | Receiver bandwidth | Goes with the one above | {L} | Only for make
 cbx2ToneSpacing | Tone spacing x 2 | For special transmitters on long wave | {L} | FT8 sent like this can only be read by a special receiver
 cbx4ToneSpacing | Tone spacing x 4 | The same, four times | {L} | The same
 rbLowSidelobes rbMaxSensitivity | Waterfall spectra | Fewer false lines, or weaker signals, in the waterfall | {L} | One good choice is built in
-sbNtrials | Random erasure patterns | How hard the JT65 decoder tries | {P} | {S3}
-sbAggressive | Aggressive decoding level | How far the JT65 decoder may guess | {P} | {S3}
-cbTwoPass | Two-pass decoding | Looks for JT65 signals below others | {P} | {S3}. For FT8 the program does this already
+sbNtrials | Random erasure patterns | How hard the JT65 decoder tries | {B} | Settings, Listening: how hard to look
+sbAggressive | Aggressive decoding level | How far the JT65 decoder may guess | {L} | Fixed: a message has to be far more likely than chance
+cbTwoPass | Two-pass decoding | Looks for JT65 signals below others | {B} | Always so, in all modes
 rbNA_VHF_Contest | NA VHF Contest | Contest with locators instead of reports | {B} | Settings, Contest, expedition
 rbWW_DIGI | WW Digi Contest | The same | {B} | Settings, Contest, expedition
 rbARRL_Digi | ARRL Digi Contest | The same | {B} | Settings, Contest, expedition
@@ -213,7 +214,7 @@ ft4Button | FT4 | Goes to FT4 | {B} | Main screen
 houndButton | H | Goes to Hound | {B} | The menu, under Contest or expedition
 msk144Button | MSK | Goes to MSK144 | {P} | {S3}
 q65Button | Q65 | Goes to Q65 | {P} | {S3}
-jt65Button | JT65 | Goes to JT65 | {P} | {S3}
+jt65Button | JT65 | Goes to JT65 | {B} | Main screen, the button for the slow modes
 
 # Main window, your messages | mainwindow.ui
 genStdMsgsPushButton | Generate Std Msgs | Makes the usual messages for a contact | {B} | By itself
@@ -235,24 +236,24 @@ pbFoxReset | Reset | Empties those lists | {B} | The button "Stop, and forget wh
 cbRxAll | Rx All Freqs | A Hound hears the other Hounds too | {B} | Settings, Contest, expedition
 
 # Main window, for other modes | mainwindow.ui
-sbSubmode | Submode | A wider or narrower kind of the same mode | {P} | {S3}
-sbTR | T/R | How long a period is | {P} | {S3}. FT8 and FT4 have one length
-sbFtol | F Tol | How far around your place to look | {P} | {S3}. In FT8 the program looks everywhere
-syncSpinBox | Sync | How sure the decoder has to be | {P} | {S3}
+sbSubmode | Submode | A wider or narrower kind of the same mode | {B} | Main screen, the button for the slow modes
+sbTR | T/R | How long a period is | {P} | {S3}. The other modes have one length
+sbFtol | F Tol | How far around your place to look | {B} | Settings, Listening, Slow modes
+syncSpinBox | Sync | How sure the decoder has to be | {L} | Fixed: a message has to be far more likely than chance
 sbMaxDrift | Max Drift | For signals that move | {P} | {S3}
 sbNB | NB | Takes out clicks from the noise | {P} | {S3}
 sbF_Low sbF_High | F Low, F High | Which part to look in | {P} | {S3}
-cbShMsgs cbTx6 | Sh, Tx6 | Very short messages | {P} | {S3}
-cbFast9 | Fast | The fast kinds of JT9 | {P} | {S3}
+cbShMsgs cbTx6 | Sh, Tx6 | Very short messages | {L} | Two-tone messages, only used {MOON}. The report OOO is read, and can be sent as a text of your own
+cbFast9 | Fast | The fast kinds of JT9 | {L} | The slow kinds of JT9 are here. The fast ones need another decoder, and few people use them
 cbSWL | SWL | Shows the short messages of others | {P} | {S3}
-ClrAvgButton | Clear Avg | Begins again with adding up periods | {P} | {S3}
-sbEchoAvg | Echo Avg | How many echoes to add up | {P} | {S3}
-measure_check_box | Measure | Keeps numbers for calibration | {P} | {S3}
-WSPRfreqSpinBox sbFST4W_RxFreq sbFST4W_FTol sbTR_FST4W | WSPR and FST4W frequencies | Where WSPR sends and listens | {P} | {S3}
-sbTxPercent RoundRobin pbTxNext | Tx Pct, Round Robin, Tx Next | How often WSPR sends | {P} | {S3}
-band_hopping_schedule_push_button | Band Hopping Schedule | WSPR on another band at each time of day | {P} | {S3}
-cbUploadWSPR_Spots | Upload spots | Tells WSPRnet what you hear | {P} | {S3}
-WSPR_prefer_type_1_check_box cbNoOwnCall TxPowerComboBox | WSPR messages | What is in a WSPR message | {P} | {S3}
+ClrAvgButton | Clear Avg | Begins again with adding up periods | {B} | The menu, Clean up, and Settings, Listening, Slow modes
+sbEchoAvg | Echo Avg | How many echoes to add up | {L} | It is {MOON}
+measure_check_box | Measure | Keeps numbers for calibration | {B} | Settings, Frequencies
+WSPRfreqSpinBox sbFST4W_RxFreq sbFST4W_FTol sbTR_FST4W | WSPR and FST4W frequencies | Where WSPR sends and listens | {B} | Main screen: your place in the waterfall. For FST4W it is not here
+sbTxPercent RoundRobin pbTxNext | Tx Pct, Round Robin, Tx Next | How often WSPR sends | {B} | Main screen, in WSPR. Taking turns with others (Round Robin) is only for FST4W, and not here
+band_hopping_schedule_push_button | Band Hopping Schedule | WSPR on another band at each time of day | {B} | Settings, Sending, WSPR: another band in every period. One list for the whole day, and not one for each part of it
+cbUploadWSPR_Spots | Upload spots | Tells WSPRnet what you hear | {B} | Settings, Other programs, WSPRnet. Off until you turn it on
+WSPR_prefer_type_1_check_box cbNoOwnCall TxPowerComboBox | WSPR messages | What is in a WSPR message | {B} | Main screen, in WSPR, and Settings, Sending
 
 # Menu File | mainwindow.ui
 actionOpen | Open | Decodes a recording | {B} | In the menu, or drop the file on the window
@@ -261,7 +262,7 @@ actionDecode_remaining_files_in_directory | Decode remaining files in directory 
 actionDelete_all_wav_files_in_SaveDir | Delete all *.wav files in SaveDir | Deletes your recordings | {B} | In the menu, Clean up. Only recordings that the program made
 actionErase_ALL_TXT | Erase ALL.TXT | Deletes the text file with all messages | {B} | In the menu, Clean up
 actionErase_wsjtx_log_adi | Erase wsjtx_log.adi | Begins a new log | {B} | In the menu, Clean up. The old one is kept
-actionErase_WSPR_hashtable | Erase WSPR hashtable | Forgets call signs in WSPR | {P} | {S3}
+actionErase_WSPR_hashtable | Erase WSPR hashtable | Forgets call signs in WSPR | {B} | The menu, Clean up: forget what was heard before
 actionErase_list_of_Q65_callers | Erase list of Q65 callers | Forgets callers in Q65 | {P} | {S3}
 reset_cabrillo_log_action | Reset Cabrillo log | Begins a new contest log | {B} | Settings, Contest, expedition: "Begin a new contest". Nothing goes out of the log
 actionExport_Cabrillo_log | Export Cabrillo log | Makes the file to send in after a contest | {B} | Log, during a contest
@@ -284,9 +285,9 @@ actionColors | Color highlighting scheme | Shows what the colours mean | {B} | S
 actionSWL_Mode | SWL Mode | Hides everything but the messages | {L} | The buttons take little room here
 contest_log_action | Contest log | The log of a contest | {B} | Log: the count of the contest is above it
 fox_log_action | Fox log | The log of a Fox | {B} | Log. Contacts as Fox are marked in the file
-actionAstronomical_data | Astronomical data | Where the moon and the sun are | {P} | {S3}
-actionMessage_averaging | Message averaging | Which periods were added up | {P} | {S3}
-actionEcho_Graph | Echo Graph | A picture of your echoes from the moon | {P} | {S3}
+actionAstronomical_data | Astronomical data | Where the moon and the sun are | {L} | It is {MOON}
+actionMessage_averaging | Message averaging | Which periods were added up | {L} | Periods are added up by themselves. There is nothing to choose, so there is no window for it
+actionEcho_Graph | Echo Graph | A picture of your echoes from the moon | {L} | It is {MOON}
 actionFast_Graph | Fast Graph | A picture of very short signals | {P} | {S3}
 actionQSYMessage_Creator | Message Creator | Makes short codes, such as "call me on 40 m" | {L} | Only some programs understand those codes. "Send a text" works for everybody
 actionQSY_Monitor | QSY Monitor | Shows such codes | {L} | The same
@@ -297,22 +298,22 @@ actionFT8 | FT8 | The mode that nearly everybody uses | {B} | Main screen
 actionFT4 | FT4 | Twice as fast, for contests | {B} | Main screen
 actionFST4 | FST4 | For long wave | {P} | {S3}
 actionFST4W | FST4W | For long wave, without contacts | {P} | {S3}
-actionJT4 | JT4 | For very high bands | {P} | {S3}
-actionJT9 | JT9 | Slow and narrow | {P} | {S3}
-actionJT65 | JT65 | For contacts by the moon | {P} | {S3}
+actionJT4 | JT4 | For very high bands | {B} | Main screen, the button for the slow modes
+actionJT9 | JT9 | Slow and narrow | {B} | Main screen, the button for the slow modes
+actionJT65 | JT65 | For contacts by the moon | {B} | Main screen, the button for the slow modes
 actionQ65 | Q65 | For difficult paths on VHF | {P} | {S3}
 actionMSK144 | MSK144 | For contacts by falling stars | {P} | {S3}
-actionWSPR | WSPR | Shows how far a very weak signal goes | {P} | {S3}
-actionEcho | Echo | Hears your own echo from the moon | {P} | {S3}
-actionFreqCal | FreqCal | Measures how far the dial of the radio is off | {P} | {S3}
+actionWSPR | WSPR | Shows how far a very weak signal goes | {B} | Main screen, the button for the slow modes
+actionEcho | Echo | Hears your own echo from the moon | {L} | It is {MOON}
+actionFreqCal | FreqCal | Measures how far the dial of the radio is off | {B} | Settings, Frequencies: one station at a time
 
 # Menu Decode | mainwindow.ui
 actionQuickDecode actionMediumDecode actionDeepestDecode | Fast, Normal, Deep | How hard to look for messages | {B} | Settings, Listening
 actionEnable_AP_FT8 | Enable AP | Uses what is known of your contact to read weaker answers | {B} | Always so in FT8, without a switch. Not in FT4
 actionEnable_AP_DXcall | Enable AP for DX Call | The same, with the call sign of the other station | {B} | Always so in FT8. Not in FT4
-actionEnable_AP_JT65 | Enable AP (JT65) | The same for JT65 | {P} | {S3}
-actionInclude_averaging actionAuto_Clear_Avg | Averaging | Adds up periods for a very weak signal | {P} | {S3}
-actionInclude_correlation | Enable deep search | Compares with call signs that are known | {P} | {S3}
+actionEnable_AP_JT65 | Enable AP (JT65) | The same for JT65 | {B} | Always so in JT65, JT9 and JT4
+actionInclude_averaging actionAuto_Clear_Avg | Averaging | Adds up periods for a very weak signal | {B} | Always so in JT65, JT9 and JT4
+actionInclude_correlation | Enable deep search | Compares with call signs that are known | {B} | Always so in JT65, JT9 and JT4, with the call signs that were heard before
 
 # Menu Save | mainwindow.ui
 actionNone actionSave_decoded actionSave_all | None, Save decoded, Save all | Which periods to keep as a recording | {B} | Settings, Listening
@@ -321,7 +322,7 @@ actionDon_t_split_ALL_TXT actionSplit_ALL_TXT_yearly actionSplit_ALL_TXT_monthly
 # Menu Tools | mainwindow.ui
 actionMeasure_reference_spectrum actionErase_reference_spectrum | Reference spectrum | Measures your receiver, for an even waterfall | {L} | "Make the noise even" does that without measuring
 actionMeasure_phase_response view_phase_response_action | Phase response, Equalization tools | Makes up for the filter of a radio, for MSK144 | {P} | {S3}
-actionFrequency_calibration actionSolve_FreqCal | Frequency calibration | Finds the numbers for calibration | {P} | {S3}. You can type the numbers already
+actionFrequency_calibration actionSolve_FreqCal | Frequency calibration | Finds the numbers for calibration | {B} | Settings, Frequencies
 
 # Menu Help | mainwindow.ui
 actionKeyboard_shortcuts | Keyboard shortcuts | A list of the keys | {B} | Settings, This program, or F1. The keys are those of WSJT-X
@@ -330,7 +331,7 @@ actionAbout actionCopyright_Notice okButton | About, Copyright notice | The vers
 actionOnline_User_Guide actionLocal_User_Guide | User Guide | How everything works | {B} | The menu, Guide. It is in the program itself, in two languages
 actionRelease_Notes | Release Notes | What is new | {N} | There is only one version yet
 download_samples_action | Download Samples | Gets recordings to try the program with | {B} | The menu, Listen to an example: one of FT8 and one of FT4
-actionShort_list_of_add_on_prefixes_and_suffixes | Type 1 prefixes and suffixes | For call signs in JT65 and older | {P} | {S3}
+actionShort_list_of_add_on_prefixes_and_suffixes | Type 1 prefixes and suffixes | For call signs in JT65 and older | {B} | Not a list to look at: type the call sign as it is, and the program sends it in the right way
 actionFT8_DXpedition_Mode_User_Guide actionSuperFox_User_Guide actionQSG_FST4 actionQSG_Q65 actionQSG_X250_M3 actionQuick_Start_Guide_to_WSJT_X_2_7_and_QMAP | Other guides | Papers about WSJT-X itself | {N} | They are about another program
 
 # Waterfall window | widegraph.ui
@@ -347,8 +348,8 @@ zeroSlider | Waterfall zero | Brightness | {B} | Settings, Look
 spec2dComboBox | Current, Cumulative | A line with the strength, of now or of a while | {B} | Settings, Look
 gain2dSlider zero2dSlider | Spectrum gain and zero | The size of that line | {L} | It fits by itself
 sbPercent2dPlot | Spec | How much room that line gets | {L} | It is drawn over the waterfall, and takes no room
-smoSpinBox | Smooth | Makes that line smoother | {P} | {S3}. It is for JT4
-fSplitSpinBox | Split | Where JT65 ends and JT9 begins | {P} | {S3}
+smoSpinBox | Smooth | Makes that line smoother | {L} | For one graph of JT4, that is not here
+fSplitSpinBox | Split | Where JT65 ends and JT9 begins | {L} | JT65 and JT9 are looked for one at a time
 cbControls | Controls | Hides the buttons of the waterfall | {N} | There are none in the way
 
 # Log QSO window | logqso.ui
@@ -378,11 +379,11 @@ nQSO_lineEdit | Number of contacts | How many contacts in the contest | {B} | Lo
 location_line_edit contest_line_edit call_line_edit category_op_line_edit category_xmtr_line_edit category_pwr_line_edit category_assisted_line_edit category_band_line_edit claimed_line_edit operators_line_edit club_line_edit name_line_edit addr_1_line_edit addr_2_line_edit | Export Cabrillo, 14 fields | What the makers of a contest want to know of you | {B} | Settings, Contest, expedition
 
 # Windows for other modes | astro.ui, messageaveraging.ui, fastgraph.ui, echograph.ui
-rbFullTrack rbOwnEcho rbConstFreqOnMoon rbOnDxEcho rbCallDx rbNoDoppler cbDopplerTracking | Doppler tracking | Follows a signal that came by the moon | {P} | {S3}
-sbRIT cbDither | RIT, Dither | Details of the same | {P} | {S3}
-msgAvgPlainTextEdit | Message averaging | Which periods were added up | {P} | {S3}
+rbFullTrack rbOwnEcho rbConstFreqOnMoon rbOnDxEcho rbCallDx rbNoDoppler cbDopplerTracking | Doppler tracking | Follows a signal that came by the moon | {L} | It is {MOON}
+sbRIT cbDither | RIT, Dither | Details of the same | {L} | It is {MOON}
+msgAvgPlainTextEdit | Message averaging | Which periods were added up | {L} | Periods are added up by themselves
 fastPlot greenZeroSlider pbAutoLevel | Fast Graph | A picture of very short signals, with its sliders | {P} | {S3}
-echoPlot binsPerPixelSpinBox cbBaseline smoothSpinBox pbColors | Echo Graph | A picture of echoes, with its sliders | {P} | {S3}
+echoPlot binsPerPixelSpinBox cbBaseline smoothSpinBox pbColors | Echo Graph | A picture of echoes, with its sliders | {L} | It is {MOON}
 
 # Message windows | QSYMessage.ui, QSYMessageCreator.ui, qsymonitor.ui
 yesButton noButton | Reply Yes or No | Answers a short code | {L} | Only some programs understand those codes
@@ -398,7 +399,7 @@ QSYMonitorTextBrowser clearButton | QSY Monitor | Shows those codes | {L} | The 
 
 STATES = {
     B: "it is in the program",
-    P: "it comes later. The step is named",
+    P: "it is not there yet",
     N: "it has no meaning in this program",
     L: "we chose not to have it. The reason is named",
 }
@@ -419,23 +420,17 @@ def table():
     return windows
 
 
-def for_other_modes(option):
-    return option[3] == P and option[4].startswith(S3)
-
-
 def counts():
     options = [o for _, _, all in table() for o in all]
-    return Counter(o[3] for o in options), sum(map(for_other_modes, options)), len(options)
+    return Counter(o[3] for o in options), len(options)
 
 
 def text():
-    n, other, total = counts()
-    ft = total - n[N] - other
+    n, total = counts()
     out = [
         "# Every option of WSJT-X, and what Armchair Copy does with it",
         "",
-        f"**{n[B]} of the {ft} options that matter for FT8 and FT4 are in.** WSJT-X has {total} options in all. "
-        f"{other} of them are only for other modes, and {n[N]} have no meaning here.",
+        f"**{n[B]} of the {total - n[N]} options are in.** Another {n[N]} have no meaning here.",
         "",
         "| State | Options | Meaning |",
         "|---|---|---|",
@@ -446,8 +441,8 @@ def text():
         "Built means that it is in the program. The tests use recordings, a pretend radio, and pretend programs and websites on the same PC. "
         "Nothing was tried yet with a real radio, with GridTracker, JTAlert or Log4OM, or with PSK Reporter itself.",
         "",
-        "The step that comes next: **other modes**, FST4, FST4W, JT4, JT9, JT65, Q65, MSK144, WSPR and Echo. Each needs its own decoder. "
-        "The program has one place where a mode is added, but no part of these is there yet.",
+        "The modes FT8, FT4, JT65, JT9, JT4 and WSPR are here. FST4, FST4W, Q65 and MSK144 are not. To speak with others in them, a program needs long "
+        "tables of numbers that are only published inside WSJT-X, and its licence does not fit ours.",
         "",
         "One line is one option. Buttons that together choose one thing are one line. The list was made from the source of WSJT-X and its user guide, "
         "and `tools/options.py` checks that no button, field or menu item is forgotten.",
@@ -491,20 +486,19 @@ def check_with(source):
 
 def main():
     args = sys.argv[1:]
-    n, other, total = counts()
+    n, total = counts()
     if "--check" in args:
         if OUT.read_text(encoding="utf-8") != text():
             sys.exit("OPTIONS.md is old. Run: python tools/options.py")
-        ft = total - n[N] - other
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        if f"{n[B]} of the {ft} options" not in readme:
-            sys.exit(f"README.md does not say {n[B]} of the {ft} options")
+        if f"{n[B]} of the {total - n[N]} options" not in readme:
+            sys.exit(f"README.md does not say {n[B]} of the {total - n[N]} options")
         for a in args:
             if a != "--check":
                 check_with(Path(a))
     else:
         OUT.write_text(text(), encoding="utf-8", newline="\n")
-    print({**n}, "total", total, "of which only for other modes", other, "- for FT8 and FT4", total - n[N] - other)
+    print({**n}, "total", total)
 
 
 if __name__ == "__main__":

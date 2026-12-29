@@ -65,11 +65,7 @@ fn real_recordings() {
     let found = read("150426_0918.wav", Mode::Wspr);
     assert_eq!(texts(&found), ["DJ6OL JO52 37", "KI7CI DM09 37", "ND6P DM04 30", "W3HH EL89 30", "W5BIT EL09 17", "WD4LHT EL89 30"]);
     let found = read("130418_1742.wav", Mode::Jt9(Wide::A));
-    let all = texts(&found);
-    for text in ["CQ M0WAY IO82", "G7CNF N4HFA EL89", "JA1KAU PD0JAC -23", "K1JT KF4RWA 73"] {
-        assert!(all.contains(&text), "{text}");
-    }
-    assert!(all.len() <= 5);
+    assert_eq!(texts(&found), ["CQ GM7GAX IO75", "CQ M0WAY IO82", "G7CNF N4HFA EL89", "JA1KAU PD0JAC -23", "K1JT KF4RWA 73"]);
     let found = read("130610_2343.wav", Mode::Jt65(Wide::A));
     let all = ["BG THX JOE 73", "CQ DL7ACA JO40", "K2OI AJ4UU R-20", "KK4DSD W7VP -16", "N2SU W0JMW R-14", "RA3Y VE3NLS 73", "VA3UG F1HMR 73", "YV6BFE F6GUU R-08"];
     assert_eq!(texts(&found), all);

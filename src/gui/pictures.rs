@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use anyhow::{Context as _, Result};
-use eframe::egui::{Context, Pos2, RawInput, Rect, vec2};
+use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
 
 use armchaircopy::config::{Beacon, Colors, Config, Curve, Fall, Language, Look, SendTo, SourceKind};
 use armchaircopy::contact::Heard;
@@ -85,6 +85,8 @@ struct Studio {
     folder: std::path::PathBuf,
     language: Language,
     start: Ms,
+    /// A click before the picture is taken, for a menu that has to be open.
+    click: Option<Pos2>,
 }
 
 impl Studio {
@@ -99,7 +101,7 @@ impl Studio {
         window.engine.lock().follow(&c);
         window.engine.pretend(c);
         window.engine.lock().clock.server_says(start, 0.02);
-        Studio { window, decoder: best(), noise: Noise(99), folder: folder.into(), language, start }
+        Studio { window, decoder: best(), noise: Noise(99), folder: folder.into(), language, start, click: None }
     }
 
     /// Puts one period of the band through the program. All stations are `off` seconds later than they should be.
@@ -150,7 +152,16 @@ impl Studio {
             let mut out = ctx.run_ui(input(i as f64), |ui| self.window.draw(ui));
             painter.update(&mut out);
         }
+        if let Some(pos) = self.click.take() {
+            let button = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+            for (i, event) in [Event::PointerMoved(pos), button(true), button(false), Event::PointerGone].into_iter().enumerate() {
+                let mut out = ctx.run_ui(RawInput { events: vec![event], ..input(4.0 + 0.1 * i as f64) }, |ui| self.window.draw(ui));
+                painter.update(&mut out);
+            }
+        }
         let mut out = ctx.run_ui(input(5.0), |ui| self.window.draw(ui));
+        painter.update(&mut out);
+        let mut out = ctx.run_ui(input(5.5), |ui| self.window.draw(ui));
         painter.update(&mut out);
         let image = painter.draw(&ctx, out, SIZE, 1.0);
         let path = self.folder.join(format!("{name}{}.png", if self.language == Language::Dutch { "-dutch" } else { "" }));
@@ -387,6 +398,8 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     s.window.stopped_at = Some(t + 3 * period + 21_000);
     s.window.list = List::All;
     s.picture("jt65")?;
+    s.click = Some(pos2(294.0, 29.0));
+    s.picture("slow-modes")?;
     let (mut s, period) = (slow(Mode::Wspr), Mode::Wspr.period_ms());
     let c = s.window.engine.config();
     s.set(Config { beacon: Beacon { report: true, ..Beacon::default() }, ..c });
@@ -475,6 +488,7 @@ mod tests {
             "expedition-be",
             "contest",
             "jt65",
+            "slow-modes",
             "wspr",
             "settings-wspr",
             "settings-contest",

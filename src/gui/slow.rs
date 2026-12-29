@@ -1,7 +1,7 @@
 //! What the slow modes have of their own: the choice of one, the panel of WSPR, and their settings.
 
 use eframe::egui::containers::menu::MenuButton;
-use eframe::egui::{Button, ComboBox, DragValue, Slider, Ui, vec2};
+use eframe::egui::{Align, Button, ComboBox, DragValue, Layout, Slider, Ui, vec2};
 
 use armchaircopy::config::{Beacon, Config};
 use armchaircopy::mode::Mode;
@@ -58,31 +58,34 @@ impl Window {
         let button = MenuButton::from_button(Button::new(text).selected(slow));
         let (r, _) = button.ui(ui, |ui| {
             ui.set_width(330.0);
-            for m in Mode::ALL.into_iter().filter(|m| m.is_slow()) {
-                let on = config.mode.family() == m.family();
-                if ui.add(Button::new(rich(m.family()).font(strong(16.0))).selected(on).min_size(vec2(330.0, 26.0))).clicked() {
-                    if !on {
-                        self.work(move |e, _| e.choose_mode(m));
-                    }
-                    ui.close();
-                }
-                small(ui, about(m), pal(ui.ctx()).muted);
-            }
-            let widths = config.mode.widths();
-            if widths.len() > 1 {
-                ui.separator();
-                small(ui, "How far the tones are apart. Both stations need the same one. A is usual on short wave.", pal(ui.ctx()).muted);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    for m in widths {
-                        let letter = m.name().chars().last().map(String::from).unwrap_or_default();
-                        if ui.add(Button::new(tr(letter)).selected(m == config.mode)).clicked() {
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                ui.spacing_mut().button_padding = vec2(8.0, 4.0);
+                for m in Mode::ALL.into_iter().filter(|m| m.is_slow()) {
+                    let on = config.mode.family() == m.family();
+                    if ui.add(Button::new(rich(m.family()).font(strong(16.0))).selected(on).min_size(vec2(330.0, 26.0))).clicked() {
+                        if !on {
                             self.work(move |e, _| e.choose_mode(m));
-                            ui.close();
                         }
+                        ui.close();
                     }
-                });
-            }
+                    ui.indent(m.family(), |ui| small(ui, about(m), pal(ui.ctx()).muted));
+                }
+                let widths = config.mode.widths();
+                if widths.len() > 1 {
+                    ui.separator();
+                    small(ui, "How far the tones are apart. Both stations need the same one. A is usual on short wave.", pal(ui.ctx()).muted);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        for m in widths {
+                            let letter = m.name().chars().last().map(String::from).unwrap_or_default();
+                            if ui.add(Button::new(tr(letter)).selected(m == config.mode).min_size(vec2(32.0, 28.0))).clicked() {
+                                self.work(move |e, _| e.choose_mode(m));
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+            });
         });
         r.on_hover_text(tr("The modes with periods of a minute or more: JT65, JT9, JT4 and WSPR"));
     }

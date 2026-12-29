@@ -1,6 +1,6 @@
 # Armchair Copy
 
-A program for FT8 and FT4 on Windows, made for PA0BWL. It shows who is calling, keeps a contact going by itself, and
+A program for FT8, FT4, JT65, JT9, JT4 and WSPR on Windows, made for PA0BWL. It shows who is calling, keeps a contact going by itself, and
 writes it in the log. The sound of the radio comes straight from [ShackPatch](https://github.com/maferick/shackpatch), so no
 virtual cable is needed. *(Hams call a signal "armchair copy" when it is so clear that you can lean back and listen.)*
 
@@ -11,6 +11,7 @@ virtual cable is needed. *(Hams call a signal "armchair copy" when it is so clea
 All pictures are made with pretend stations and a made-up locator, so the distances are odd. More:
 [first start](screenshots/first-start.png), [in contact](screenshots/contact-sending-on.png),
 [all messages](screenshots/all-messages.png), [clock warning](screenshots/clock-warning.png), [the log](screenshots/log.png),
+[JT65](screenshots/jt65.png), [WSPR](screenshots/wspr.png),
 [searching the settings](screenshots/settings-search.png), [the radio](screenshots/settings-radio.png), and
 [everything else](screenshots).
 
@@ -30,7 +31,7 @@ unzip [Hamlib](https://github.com/Hamlib/Hamlib/releases) next to the program. [
 
 ## Coming from WSJT-X?
 
-**219 of the 248 options that matter for FT8 and FT4 are in.** [The whole list](OPTIONS.md) says where each one is. The
+**245 of the 307 options are in.** [The whole list](OPTIONS.md) says where each one is. The
 daily ones are on the main screen; the others are in Settings, with a field that also knows the words of WSJT-X, such as
 "watchdog". Nearly all its keys work here too.
 
@@ -43,8 +44,11 @@ daily ones are on the main screen; the others are in Settings, with a field that
 [calling an expedition](screenshots/expedition-call.png) (Hound) and [being one](screenshots/expedition-be.png) (Fox).
 **But not SuperFox**, which many expeditions use now: you would see nothing of them. Keep WSJT-X for those.
 
-**No other modes:** JT65, JT9, JT4, Q65, MSK144, FST4, WSPR and Echo each need a decoder of their own.
-For those you still need WSJT-X too.
+**The slow modes** are behind [one button](screenshots/slow-modes.png): [JT65](screenshots/jt65.png), JT9 and JT4, in all their widths, and
+[WSPR](screenshots/wspr.png) with its reports, power and band hopping.
+
+**Not here:** FST4, FST4W, Q65, MSK144, the fast kinds of JT9, and everything that follows the moon (Echo, Doppler). For those you
+still need WSJT-X too.
 
 ## What we do differently, and why
 
@@ -52,6 +56,7 @@ For those you still need WSJT-X too.
 |---|---|---|
 | The main window has parts for all its modes: 97 buttons, boxes and displays in its file | Only what a contact needs, and one large button for what to do now | [picture](screenshots/main.png) |
 | The main window lists all messages. *Active Stations* is a window of its own | It starts with a list of only those you can answer: country, distance, strength, and what is new | [picture](screenshots/main.png) |
+| Eleven modes, each with its own fields on the main window | FT8 and FT4 have a button. The slow modes share one, and WSPR has [a screen of its own](screenshots/wspr.png) | [picture](screenshots/jt65.png) |
 | *Enable Tx* goes off after each contact | Sending stays on until you turn it off, or are away for ten minutes. A red block shows it on every screen | [picture](screenshots/contact-sending-on.png) |
 | You confirm each contact for the log in a window | It is in the log by itself, and the screen says so. A form first is a setting | [picture](screenshots/log.png) |
 | Setting the clock right is on your checklist | It checks the clock, warns, and does not send when it is wrong | [picture](screenshots/clock-warning.png) |
@@ -66,17 +71,17 @@ Only ideas so far: a sound when somebody calls you, larger steps for the waterfa
 | | |
 |---|---|
 | **Proven inside one PC**, with ShackPatch's own code (0.6.2) on the other side | Joining with a code, encryption, and a recording that comes in as a line: every message that the decoder finds in the file. Our own message comes out at ShackPatch's transmitter: silent while that is safe, readable when armed, silent at once when stopped. In that test the recording and the output are pretend sound devices. |
-| **Proven with Hamlib's pretend radio** | Setting and following the frequency, transmitting only during a message, and moving the radio for a clean signal (split). If the program crashes, a guard makes the radio receive again (within 0.05 s in the test). Nothing transmits longer than 13.5 s. |
-| **Proven with pretend programs** on the same PC | The network messages of WSJT-X, written from its description. A click in another program picks a station and leaves sending off. Reports for PSK Reporter: none from a recording, none of sound from before a change of band, and none before you turn it on. |
+| **Proven with Hamlib's pretend radio** | Setting and following the frequency, transmitting only during a message, and moving the radio for a clean signal (split). If the program crashes, a guard makes the radio receive again (within 0.05 s in the test). Nothing transmits longer than a message in that mode takes, and one second. In WSPR the radio changed band in every period. |
+| **Proven with pretend programs** on the same PC | The network messages of WSJT-X, written from its description. A click in another program picks a station and leaves sending off. Reports for PSK Reporter: none from a recording, none of sound from before a change of band, and none before you turn it on. The same for WSPRnet, with a pretend website. |
 | **Measured with recordings** | FT8 has a decoder of its own. In 38 periods of a busy band, one after the other, it finds 1215 messages. ft8_lib, which this program used before and still uses for FT4, finds 731. In our own trial WSJT-X 3.0.2 found 1093, and 1181 in its newer way of decoding. Never with a radio, or on a slow PC. |
-| **Proven between copies of this program** | Whole contacts in each kind of contest, and an expedition with three callers until everybody is in every log. The messages come back from sound as they went in, also five at once. Never against WSJT-X itself. |
-| **Not tried** | The real GridTracker, JTAlert, Log4OM and PSK Reporter. The window on a real screen; keys, clicks and typing were only tried without one. The windows of Windows for opening and saving files. Starting a second copy with its button. Two PCs with a network between them. Any real sound device, radio, serial port or interface. |
+| **Proven between copies of this program** | Whole contacts in each kind of contest, and an expedition with three callers until everybody is in every log. Whole contacts in JT65, JT9 and JT4 too, also when a message is lost. The messages come back from sound as they went in, also five at once, and in all widths of the slow modes. Never against WSJT-X itself. |
+| **Not tried** | The real GridTracker, JTAlert, Log4OM, PSK Reporter and WSPRnet. Contacts by the moon. The window on a real screen; keys, clicks and typing were only tried without one. The windows of Windows for opening and saving files. Starting a second copy with its button. Two PCs with a network between them. Any real sound device, radio, serial port or interface. |
 
 ShackPatch itself was **not changed**: its network code can be used as a library as it is. This program counts there
 as one PC, and a station has room for six.
 
 ## Licence
 
-The program is under the [MIT licence](LICENSE). It is written from the published description of FT8, and has no code
-of WSJT-X. [Whose work is in it](THIRD-PARTY-NOTICES.md),
+The program is under the [MIT licence](LICENSE). It is written from the published descriptions of these modes, and has no
+code of WSJT-X. [Whose work is in it](THIRD-PARTY-NOTICES.md),
 and [speed, building and licences](docs/for-builders.md).

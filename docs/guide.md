@@ -14,7 +14,7 @@ No radio at hand? Choose **Listen to an example** in the menu. You then see a bu
 
 ## The screen
 
-- **At the top:** the mode, the band, the time in UTC, and a bar that fills up during each period. A period of FT8 takes 15 seconds, and one of FT4 takes 7.5.
+- **At the top:** the mode, the band, the time in UTC, and a bar that fills up during each period. A period of FT8 takes 15 seconds, and one of FT4 takes 7.5. The other modes are behind **Slow**.
 - **The waterfall** shows the band. Each signal is a stripe. The red mark is the place where you send.
 - **Calling now** lists the stations that you can answer. **All messages** shows everything. **Near you** shows what is said at the place that you listen to.
 - **On the right:** the switch for sending, and your contact. The large button is always the next thing to do.
@@ -66,7 +66,7 @@ Choose in Settings, Sending where your sound goes:
 - **ShackPatch:** the sound goes to the PC with the radio. The transmitter there has a switch of its own.
 - **A playback device on this PC:** the interface of your radio. In Settings, Radio you choose what makes the radio transmit.
 
-Set the power so that the ALC of the radio does not work. **Tone** gives a steady tone for tuning. Also set the time limit for transmitting in the radio itself, for the case that the PC stops.
+Set the power so that the ALC of the radio does not work. **Tone** gives a steady tone for tuning. **When the dial of the radio is off**, you can measure it in Settings, Frequencies, with a station that is exactly right. Also set the time limit for transmitting in the radio itself, for the case that the PC stops.
 
 ## Contests and expeditions
 
@@ -84,6 +84,22 @@ After five calls the program stops, and you click again. **Do you see nothing at
 
 **Fox** is for being that expedition. Choose another frequency than the normal one, click **Begin with CQ**, and pick who is answered. With more answers at once each one is weaker.
 
+## The slow modes
+
+Click **Slow** at the top for JT65, JT9, JT4 and WSPR. They read weaker signals than FT8, but need a minute or two for each message. Few people use them, so look at the right frequency and be patient.
+
+**Set less power than for FT8.** One message in JT65, JT9 or JT4 takes 47 to 49 seconds, and in WSPR nearly two minutes, at full strength all the time. Not every radio can take that. A time limit in the radio has to be longer than that too.
+
+**JT65, JT9 and JT4** work as FT8 does: click a station, or call CQ. A contact ends with RRR and 73. In the menu under **Slow** you choose how far the tones are apart: **A** on short wave, a wider one on VHF and by the moon. Both stations need the same one. A message that is too weak to read is added to its next ones, until it can be read.
+
+**WSPR** has no contacts. Your station now and then sends its call sign, locator and power, and lists whom it hears:
+
+1. Fill in your power. Everybody sees it, so it has to be right.
+2. Turn sending on. The program sends in one of five periods, or in as many as you choose. Chance decides which.
+3. Look at wsprnet.org to see who heard you. In Settings, Other programs you can report there whom you hear.
+
+Sending in WSPR goes off when nobody touched the program for an hour. With a radio that is linked, the program can take another band in every period. Only choose bands that your antenna is made for.
+
 ## Two radios
 
 In Settings, This program you can make a **copy for a second radio**. It opens in a window of its own, with its own radio, sound and settings. Both copies use the same log.
@@ -97,6 +113,6 @@ GridTracker, JTAlert and Log4OM can listen along. Switch that on in Settings, Ot
 - **No sound:** choose the device again in Settings, Listening. Is ShackPatch running on the other PC?
 - **The sound is silent:** turn up the radio, or the level of the device in Windows.
 - **Sound is good, but no messages:** is the radio on USB and on the right frequency? Then look at the clock.
-- **The clock is wrong:** FT8 needs a clock that is right within a second. Let Windows set it: Settings, Time and language, Date and time, Sync now.
+- **The clock is wrong:** these modes need a clock that is right within a second. Let Windows set it: Settings, Time and language, Date and time, Sync now.
 - **Nobody answers you:** look for an empty place in the waterfall, and try again there. Look at PSK Reporter on the internet to see who hears you.
 - **You cannot find something:** use the search at the top of the settings. It also knows the words of WSJT-X.

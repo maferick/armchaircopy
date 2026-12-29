@@ -14,6 +14,11 @@ for picking a file, stay English. A language is one more such file, and a guide.
 **Another mode** comes in at one place, `src/mode.rs` for its times and `src/decoder/mod.rs` for its decoder. A decoder gets
 the sound of one period and gives lines of text.
 
+**The slow modes** have their own decoders in `src/decoder/slow`, and their bits are in `src/packing72.rs`. They look for the
+known tones, listen in more than one way, and only believe a message that is far more likely than chance. `cargo run
+--release --example weak -- JT65A -26 -24` measures how weak a signal may be. **FST4, Q65 and MSK144** are missing for a reason:
+their code tables are only published inside WSJT-X, under the GPL.
+
 **The decoder of FT8** is in `src/decoder/own`, and ft8_lib does FT4. `cargo run --release --example decode -- *.wav` shows
 what is in recordings, and with `--ft8lib` what the other one finds. Contests and expeditions: the bits are in
 `src/packing.rs`, the rules in `src/contest.rs` and `src/fox.rs`.
@@ -33,7 +38,8 @@ was not measured.
 
 ## Licences
 
-The decoder of FT8 is our own. It was written after reading how WSJT-X does it, without taking over its code. Its two
+The slow modes were written from the articles about JT65 (Taylor, QEX 2005; Franke and Taylor, QEX 2016) and the
+descriptions of WSPR and JT4 by Andy Talbot, G4JNT. The decoder of FT8 is our own. It was written after reading how WSJT-X does it, without taking over its code. Its two
 code tables come from the files that the makers of FT8 published with their article.
 
 Used directly: ft8_lib for FT4 and for making messages (MIT), shackpatch (MIT), eframe/egui (MIT or Apache 2.0), cpal
