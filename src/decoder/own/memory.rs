@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use super::listen::Score;
 use super::repair::{Word, bit, with_check, word_of};
 use super::shape::Shape;
 use super::signal::Place;
@@ -64,17 +65,20 @@ pub struct Guesses {
 }
 
 impl Guesses {
-    /// Calls `each` with every message: its number, its groups, and how unlikely it is.
+    /// Calls `each` with every message: its number, and how much speaks for it.
     #[inline(always)]
-    pub fn each(&self, mut each: impl FnMut(usize, &Groups, f32)) {
-        for (i, to) in self.to.iter().enumerate() {
-            for (j, says) in self.says.iter().enumerate() {
+    pub fn each(&self, scores: &[Score], mut each: impl FnMut(usize, f32)) {
+        // Adding messages bit by bit also adds their checks and repair bits. So both halves are turned into patterns
+        // once, and those are added.
+        let patterns = |parts: &[Part]| -> Vec<u16> { parts.iter().flat_map(|p| scores.iter().map(|s| s.pattern(&p.groups))).collect() };
+        let (to_all, says_all) = (patterns(&self.to), patterns(&self.says));
+        for (i, (to, a)) in self.to.iter().zip(to_all.chunks(scores.len())).enumerate() {
+            for (j, (says, b)) in self.says.iter().zip(says_all.chunks(scores.len())).enumerate() {
                 if says.to_one && i == 0 {
                     continue;
                 }
-                // Adding messages bit by bit also adds their checks and repair bits.
-                let groups = std::array::from_fn(|k| to.groups[k] ^ says.groups[k]);
-                each(i * self.says.len() + j, &groups, to.cost + says.cost);
+                let sum: f32 = scores.iter().zip(a.iter().zip(b)).map(|(s, (a, b))| s.of(a ^ b)).sum();
+                each(i * self.says.len() + j, sum - (to.cost + says.cost));
             }
         }
     }
@@ -232,9 +236,15 @@ mod tests {
         let e = Earlier { period: 0, place: Place { start: 100, hz: 1000.0 }, to: b, from: a };
         let guesses = m.guesses::<Ft8>(&e);
         let mut all = vec![];
-        guesses.each(|i, groups, _| {
+        // Blocks of three symbols in which every pattern has a value of its own, against the whole message.
+        let value = |block: usize, pattern: usize| ((block * 512 + pattern) as f32 * 0.7).sin();
+        let blocks: Vec<Score> = (0..19).map(|b| Score::new(b * 3, 3, 3, (0..512).map(|p| value(b, p)).collect())).collect();
+        guesses.each(&blocks, |i, score| {
             let word = guesses.word(i);
-            assert_eq!(*groups, groups_of::<Ft8>(&word));
+            let groups = groups_of::<Ft8>(&word);
+            let sum: f32 = (0..19).map(|b| value(b, groups[b * 3..][..3].iter().fold(0, |h, g| h << 3 | *g as usize))).sum();
+            let cost = guesses.to[i / guesses.says.len()].cost + guesses.says[i % guesses.says.len()].cost;
+            assert!((score - (sum - cost)).abs() < 1e-4);
             all.push(word);
         });
         // CQ with or without locator, and two others with 100 texts each.

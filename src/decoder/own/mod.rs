@@ -315,8 +315,7 @@ impl<S: Shape> Tools<S> {
                 let heard = Heard::<S>::new(&symbols, &noise, *fading);
                 for n in S::TOGETHERS {
                     let scores = heard.scores(n, &self.bessel);
-                    guesses.each(|i, groups, cost| {
-                        let score = scores.iter().map(|s| s.of(groups)).sum::<f32>() - cost;
+                    guesses.each(&scores, |i, score| {
                         best[i] = best[i].max(score);
                         if top.as_ref().is_none_or(|t| score > t.0) {
                             top = Some((score, i, Place { start, hz: e.place.hz + off }));

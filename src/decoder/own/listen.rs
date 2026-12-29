@@ -277,10 +277,19 @@ pub struct Score {
 }
 
 impl Score {
-    /// What this block says about a message, given as its groups of bits.
+    #[cfg(test)]
+    pub fn new(first: usize, n: usize, bits: usize, values: Vec<f32>) -> Score {
+        Score { first, n, bits, values }
+    }
+
+    /// The pattern of a message in this block, given as its groups of bits.
+    pub fn pattern(&self, groups: &Groups) -> u16 {
+        groups[self.first..self.first + self.n].iter().fold(0, |h, g| h << self.bits | u16::from(*g))
+    }
+
+    /// What this block says about a message with this pattern.
     #[inline(always)]
-    pub fn of(&self, groups: &Groups) -> f32 {
-        let pattern = groups[self.first..self.first + self.n].iter().fold(0, |h, g| h << self.bits | *g as usize);
-        self.values[pattern]
+    pub fn of(&self, pattern: u16) -> f32 {
+        self.values[pattern as usize]
     }
 }
