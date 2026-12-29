@@ -2,7 +2,7 @@
 //! receiving when the program crashes, hangs or is ended by the user.
 //!
 //! It hears lines on its standard input: `tune <Hz>`, `transmit <from> <to> <shift>` in milliseconds
-//! from now and Hz, and `receive`. It says how things are on its standard output. When its input ends, the program is gone.
+//! from now and Hz, `longest <ms>` for the messages of the mode, and `receive`. It says how things are on its standard output. When its input ends, the program is gone.
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -16,8 +16,11 @@ use serde::{Deserialize, Serialize};
 use super::hamlib::Rig;
 use super::{RadioSettings, Split};
 
-/// A message takes 12.64 s at most. Nothing that anybody asks for makes it transmit longer than this.
+/// A message in FT8 takes 12.64 s. Nothing makes the radio transmit longer than this, unless the program said that
+/// the mode has longer messages.
 pub const LONGEST: Duration = Duration::from_millis(13_500);
+/// And whatever the program says, never longer than for a message in WSPR, which takes 110.6 s.
+pub const LONGEST_OF_ALL: Duration = Duration::from_millis(112_000);
 const AGAIN: Duration = Duration::from_secs(3);
 /// How long it goes on trying to make the radio receive when the program is gone.
 const GIVE_UP: Duration = Duration::from_secs(60);
@@ -55,6 +58,7 @@ fn serve(work: &Work, lines: &Receiver<String>, say: impl Fn(&str)) {
     let mut looked: Option<Instant> = None;
     // When to transmit, until when, and how much higher.
     let mut due: Option<(Instant, Instant, i64)> = None;
+    let mut longest = LONGEST;
     // Where the radio has to go back to after the message.
     let mut home: Option<u64> = None;
     // Until the radio said yes to receiving, it may be transmitting: an earlier guard may have been killed.
@@ -166,8 +170,9 @@ fn serve(work: &Work, lines: &Receiver<String>, say: impl Fn(&str)) {
                 let now = Instant::now();
                 let from = now + Duration::from_millis(from.min(60_000));
                 let shift = number().unwrap_or(0).clamp(-3000, 3000);
-                due = Some((from, (now + Duration::from_millis(to.min(120_000))).min(from + LONGEST), shift));
+                due = Some((from, (now + Duration::from_millis(to.min(120_000))).min(from + longest), shift));
             }
+            (Some("longest"), Some(ms), _) => longest = Duration::from_millis(ms).clamp(LONGEST, LONGEST_OF_ALL),
             (Some("receive"), ..) => due = None,
             _ => {}
         }

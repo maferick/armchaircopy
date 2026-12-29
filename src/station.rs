@@ -870,6 +870,7 @@ pub fn four(grid: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::decoder::Decode;
+    use crate::config::{HIGHEST_BEACON_HZ as HIGHEST, LOWEST_BEACON_HZ as LOWEST};
     use crate::sending::ALONE_MS;
     use std::sync::{Arc, Mutex};
 
@@ -1100,6 +1101,86 @@ mod tests {
         for (s, _) in &two {
             assert_eq!((s.log.entries.len(), s.log.entries[0].mode.as_str()), (1, "FT4"));
         }
+    }
+
+    #[test]
+    fn a_contact_in_every_slow_mode() {
+        for mode in Mode::ALL.into_iter().filter(|m| m.is_slow() && m.has_contacts()) {
+            let c = |call: &str| Config { call: call.into(), locator: "AA00".into(), mode, ..Config::default() };
+            for lost in [99, 1, 2, 3, 4] {
+                let mut two = ["K1ABC", "W9XYZ"].map(|call| {
+                    let ear = Ear::default();
+                    (Station::new(&c(call), Log::in_memory(vec![]), Box::new(ear.clone())), ear)
+                });
+                two.iter_mut().for_each(|s| s.0.set_sending(true, T));
+                two[0].0.call_cq(T - 1);
+                two[1].0.answer(T - 2 * mode.period_ms(), &heard("CQ K1ABC FN42"), T);
+                let mut n = 0;
+                for p in (0..14).map(|p| T + p * mode.period_ms()) {
+                    two.iter_mut().for_each(|s| (p..p + mode.period_ms()).step_by(500).for_each(|t| s.0.tick(t)));
+                    let [a, b] = two.each_ref().map(|s| s.1.0.lock().unwrap().iter().filter(|(at, _)| *at == p).map(|(_, t)| heard(t)).collect::<Vec<_>>());
+                    n += a.len() + b.len();
+                    let gone = n == lost && !(a.is_empty() && b.is_empty());
+                    let [a, b] = [a, b].map(|x| if gone { vec![] } else { x });
+                    two[0].0.heard(p, b, p + mode.decode_at());
+                    two[1].0.heard(p, a, p + mode.decode_at());
+                }
+                for (s, ear) in &two {
+                    let all = ear.0.lock().unwrap();
+                    assert_eq!(s.log.entries.len(), 1, "{mode:?} without {lost}: {all:?}");
+                    assert_eq!(s.log.entries[0].sent, "-09");
+                }
+            }
+        }
+    }
+
+    /// WSPR sends now and then, never without the switch, and never twice in a row.
+    #[test]
+    fn a_beacon() {
+        let ear = Ear::default();
+        let mut c = Config { call: "K1ABC".into(), locator: "FN42ab".into(), ..Config::default() };
+        c.set_mode(Mode::Wspr);
+        c.beacon.alone_min = 0;
+        let mut s = Station::new(&c, Log::in_memory(vec![]), Box::new(ear.clone()));
+        let period = Mode::Wspr.period_ms();
+        let run = |s: &mut Station, from: i64, to: i64| (from * period..to * period).step_by(1000).for_each(|t| s.tick(T + t));
+        run(&mut s, 0, 100);
+        assert!(ear.0.lock().unwrap().is_empty(), "the switch is off");
+        s.set_sending(true, T + 100 * period);
+        // What the screen says is what happens.
+        let next = s.sends_next_at(T + 100 * period).unwrap();
+        run(&mut s, 100, 1100);
+        let all = ear.0.lock().unwrap().clone();
+        assert_eq!((all[0].0, all[0].1.as_str()), (next, "K1ABC FN42 37"));
+        assert!((150..250).contains(&all.len()), "20 % of 1000 periods: {}", all.len());
+        assert!(all.windows(2).all(|w| w[1].0 - w[0].0 >= 2 * period));
+        assert!((LOWEST..=HIGHEST).contains(&s.send_hz()));
+        // Now, because the user wants it.
+        c.beacon.percent = 0;
+        s.follow(&c);
+        assert!(s.sends_next_at(T + 1100 * period).is_none());
+        s.beacon_next = true;
+        run(&mut s, 1100, 1110);
+        assert_eq!(ear.0.lock().unwrap().len(), all.len() + 1);
+        // Every second time with the whole locator.
+        (c.beacon.percent, c.beacon.exact) = (50, true);
+        s.follow(&c);
+        run(&mut s, 1110, 1200);
+        let texts: Vec<String> = ear.0.lock().unwrap()[all.len() + 1..].iter().map(|(_, t)| t.clone()).collect();
+        assert!(texts.len() > 20 && texts.windows(2).all(|w| w[0] != w[1]) && texts.contains(&"<K1ABC> FN42AB 37".to_string()), "{texts:?}");
+        // Nobody can be called, whatever is clicked.
+        s.call_cq(T);
+        s.call("W9XYZ", None, T);
+        s.answer(T, &heard("CQ W9XYZ EN37"), T);
+        assert!(s.sequence.step().is_none() && !s.say_once("TNX", T));
+        // Alone for long enough.
+        c.beacon.alone_min = 60;
+        s.follow(&c);
+        s.set_sending(true, T + 1200 * period);
+        run(&mut s, 1200, 1229);
+        assert!(s.switch.is_on());
+        run(&mut s, 1229, 1235);
+        assert!(!s.switch.is_on());
     }
 
     #[test]

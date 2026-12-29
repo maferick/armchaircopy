@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 
 use armchaircopy::config::Config;
 use armchaircopy::engine::{Engine, Options};
-use armchaircopy::radio::guard::{LONGEST, Work};
+use armchaircopy::mode::Mode;
+use armchaircopy::radio::guard::{LONGEST, LONGEST_OF_ALL, Work};
+use armchaircopy::time::now;
 use armchaircopy::radio::{KeyBy, PRETEND, RadioMode, RadioSettings, Split, hamlib};
 
 const EXE: &str = env!("CARGO_BIN_EXE_armchaircopy");
@@ -60,6 +62,15 @@ fn the_guard_ends_every_transmission() {
     let on = wait_for(&mut lines, "transmitting");
     let lasted = wait_for(&mut lines, "receiving") - on;
     assert!(lasted < LONGEST + Duration::from_millis(300), "{lasted:?}");
+    // The slow modes have longer messages, and then the limit is another one.
+    writeln!(to, "longest 14800").unwrap();
+    writeln!(to, "transmit 0 100000 0").unwrap();
+    let on = wait_for(&mut lines, "transmitting");
+    let lasted = wait_for(&mut lines, "receiving") - on;
+    assert!(lasted > Duration::from_millis(14_600) && lasted < Duration::from_millis(15_100), "{lasted:?}");
+    for mode in Mode::ALL {
+        assert!(Duration::from_secs_f64(mode.lasts_s() + 0.9) < LONGEST_OF_ALL);
+    }
     // The program is gone, in the middle of a message.
     writeln!(to, "transmit 0 9000 0").unwrap();
     wait_for(&mut lines, "transmitting");
@@ -132,6 +143,21 @@ fn the_band_goes_both_ways() {
     engine.radio().unwrap().tune(21_074_000).unwrap();
     until("the program to follow the knob", &|| engine.config().band == "15m");
     assert!(engine.radio().unwrap().view().trouble.is_none() && !engine.lock().switch.is_on());
+    // WSPR on another band in every period, but not before the period is over.
+    engine.choose_mode(Mode::Wspr);
+    engine.change(|c| (c.beacon.hop, c.beacon.bands) = (true, vec!["40m".into(), "30m".into()]));
+    let begin = Mode::Wspr.period_of(now());
+    for i in 0..3 {
+        let period = begin + i * Mode::Wspr.period_ms();
+        let was = engine.config().dial;
+        engine.hop(period + 60_000);
+        assert_eq!(engine.config().dial, was);
+        engine.hop(period + 118_000);
+        let wanted = if Mode::Wspr.is_even(period) { ("30m", 10_138_700) } else { ("40m", 7_038_600) };
+        let c = engine.config();
+        assert_eq!((c.band.as_str(), c.dial), wanted);
+        until("the band of the next period", &|| engine.radio().unwrap().view().frequency == Some(wanted.1));
+    }
     engine.shut_down();
     std::fs::remove_dir_all(&folder).unwrap();
 }

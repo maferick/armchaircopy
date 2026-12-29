@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 
+use crate::calibrate::{self, Calibration};
 use crate::clock::{TIME_SERVER, ask_server, search};
 use crate::config::{Config, Keep, SendTo, SourceKind, Telling, Texts};
 use crate::contact::Heard;
@@ -123,6 +124,7 @@ pub struct Engine {
     decoding: AtomicBool,
     /// The frequency, and since when, with a few from before. What was heard belongs to the one of its period.
     dials: Mutex<Vec<(Ms, u64)>>,
+    pub calibration: Mutex<Calibration>,
     /// The period that WSPR last looked for another band.
     hopped: AtomicI64,
     /// The radio was not heard of yet.
@@ -227,6 +229,7 @@ impl Engine {
             listening: AtomicBool::new(true),
             decoding: AtomicBool::new(false),
             dials: Mutex::default(),
+            calibration: Mutex::default(),
             hopped: AtomicI64::new(0),
             first_word: AtomicBool::new(true),
             dirty: Mutex::default(),
@@ -340,7 +343,10 @@ impl Engine {
             Radio::start(&settings, exe, self.hamlib().context("Hamlib is not next to this program")?, changed)
         };
         match start() {
-            Ok(r) => *self.radio.lock().unwrap() = Some((Arc::new(r), settings)),
+            Ok(r) => {
+                r.longest(self.config().mode);
+                *self.radio.lock().unwrap() = Some((Arc::new(r), settings));
+            }
             Err(e) => self.lock().say(now(), format!("No link to the radio: {e:#}.")),
         }
         true
@@ -439,6 +445,9 @@ impl Engine {
             dials.drain(..most);
         }
         self.lock().follow(&new);
+        if let Some(r) = self.radio().filter(|_| old.mode != new.mode) {
+            r.longest(new.mode);
+        }
         let way_out = |c: &Config| (c.send_to, c.send_pc.clone(), c.play_device.clone(), c.play_side, (c.send_to == SendTo::Files).then_some(c.mode));
         self.keep_links(way_out(&old) != way_out(&new));
         if new.source == SourceKind::ShackPatch && old.source == new.source {
@@ -529,13 +538,31 @@ impl Engine {
         }
     }
 
-    /// The text file with every message, for this moment.
+    /// The slow modes begin without what they heard before.
     pub fn forget(&self) {
         if let Some(jobs) = self.jobs.get() {
             let _ = jobs.try_send(Job::Forget);
         }
     }
 
+    /// Measures how far the dial is off, with a station that is exactly on this frequency.
+    pub fn measure_dial(self: &Arc<Self>, station: u64) {
+        {
+            let mut s = self.lock();
+            if s.recording || !self.is_listening() {
+                s.say(now(), "Measuring needs the live sound of the radio.");
+                return;
+            }
+            s.set_sending(false, now());
+        }
+        let dial = station.saturating_sub(calibrate::TONE_HZ);
+        self.choose_frequency(dial);
+        let c = self.config();
+        let (set, offset) = (c.for_radio(dial), c.bands.get(&c.band).map_or(0, |b| b.offset));
+        self.calibration.lock().unwrap().begin(station, dial, set, offset);
+    }
+
+    /// The text file with every message, for this moment.
     pub fn texts_path(&self, at: Ms) -> Option<PathBuf> {
         let (y, m, _) = date(at);
         let name = match self.config().texts {
@@ -639,6 +666,7 @@ impl Engine {
         *self.running.lock().unwrap() = None;
         let turn = self.turn.fetch_add(1, Relaxed) + 1;
         self.empty.store(0, Relaxed);
+        self.calibration.lock().unwrap().stop();
         self.lock().new_source(recording);
         if let Some(source) = source {
             let (tx, rx) = sync_channel(64);
@@ -684,8 +712,13 @@ impl Engine {
                     };
                     let samples = to_rate.convert(samples);
                     recorder.push(&samples, end as f64);
+                    let dial = self.config.lock().unwrap().dial;
+                    let measured = self.calibration.lock().unwrap().hear(&samples, end, dial);
                     let mut s = self.lock();
                     s.trouble = None;
+                    if let Some(there) = measured {
+                        s.say(now(), if there { "The station was measured." } else { "There is no steady signal on that frequency." });
+                    }
                     s.waterfall.push(&samples, end);
                     if heard_ms >= 500 {
                         s.level_db = Some(20.0 * loudest.max(1e-6).log10());
@@ -1142,7 +1175,7 @@ impl Engine {
     }
 
     /// Goes to the next band of WSPR, when a period has been decoded and before the next one begins.
-    fn hop(self: &Arc<Self>, now: Ms) {
+    pub fn hop(self: &Arc<Self>, now: Ms) {
         let mode = Mode::Wspr;
         let (period, next) = (mode.period_of(now), mode.period_of(now) + mode.period_ms());
         if now - period < mode.decode_at() + 500 || self.hopped.load(Relaxed) == period {

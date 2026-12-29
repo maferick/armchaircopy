@@ -15,6 +15,7 @@ use armchaircopy::sound::{Outlet, Said, Source, wav};
 use armchaircopy::time::{Ms, now};
 
 const SAMPLE: &str = "test-material/wsjtx-samples/210703_133430.wav";
+const WSPR: &str = "test-material/wsjtx-samples/150426_0918.wav";
 
 struct Run {
     folder: PathBuf,
@@ -32,6 +33,10 @@ fn listener() -> UdpSocket {
 
 impl Run {
     fn new(name: &str, change: impl FnOnce(&mut Config)) -> Run {
+        Run::with(name, None, change)
+    }
+
+    fn with(name: &str, wspr_server: Option<String>, change: impl FnOnce(&mut Config)) -> Run {
         let folder = std::env::temp_dir().join(format!("armchaircopy-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let (others, map) = (listener(), listener());
@@ -41,7 +46,7 @@ impl Run {
         let config = folder.join("armchaircopy.json");
         c.save(&config).unwrap();
         let spot_server = Some(map.local_addr().unwrap().to_string());
-        let engine = Engine::new(Options { config, test: true, test_port: 47_000, exe: None, spot_server, wspr_server: None });
+        let engine = Engine::new(Options { config, test: true, test_port: 47_000, exe: None, spot_server, wspr_server });
         engine.run();
         Run { folder, engine, others, map }
     }
@@ -56,7 +61,7 @@ impl Run {
 
     /// Hears the recording as if the radio gave it, in this period.
     fn live(&self, period: Ms) {
-        self.engine.listen_live(Box::new(Radio(period)));
+        self.engine.listen_live(Box::new(Radio(period, SAMPLE)));
         self.until("the messages", || self.engine.lock().periods.iter().any(|p| p.at == period && !p.heard.is_empty()));
     }
 
@@ -66,11 +71,11 @@ impl Run {
     }
 }
 
-struct Radio(Ms);
+struct Radio(Ms, &'static str);
 
 impl Source for Radio {
     fn run(self: Box<Self>, out: Outlet) {
-        let (sound, rate) = wav::read(Path::new(SAMPLE)).unwrap();
+        let (sound, rate) = wav::read(Path::new(self.1)).unwrap();
         let piece = rate as usize / 10;
         for (i, s) in sound.chunks(piece).enumerate() {
             if !out.say(Said::Sound { samples: s.to_vec(), rate, end: self.0 + (i as Ms + 1) * 100 }) {
@@ -140,6 +145,49 @@ fn only_what_is_live_and_wanted_goes_on_the_map() {
     r.live(first + 15_000);
     assert!(all_from(&r.map, 2500).is_empty());
     r.end();
+}
+
+/// The same for WSPR and its own website. Here that is a pretend one on this PC.
+#[test]
+fn wspr_reports_only_when_the_user_wants_it() {
+    use std::io::{Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let site = format!("http://{}/post", l.local_addr().unwrap());
+    let (to, asked) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for mut c in l.incoming().flatten() {
+            let mut b = [0; 4000];
+            let n = c.read(&mut b).unwrap_or(0);
+            let line = String::from_utf8_lossy(&b[..n]).lines().next().unwrap_or_default().to_string();
+            let _ = c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 24\r\nConnection: close\r\n\r\n1 out of 1 spot(s) added");
+            let _ = to.send(line);
+        }
+    });
+    let site = &site;
+    assert!(!Config::default().beacon.report);
+    for wanted in [false, true] {
+        let r = Run::with(&format!("wspr-{wanted}"), Some(site.clone()), |c| {
+            c.set_mode(Mode::Wspr);
+            // PSK Reporter is for another kind of message.
+            (c.spots, c.beacon.report) = (true, wanted);
+        });
+        let period = Mode::Wspr.period_of(now()) - Mode::Wspr.period_ms();
+        r.engine.listen_live(Box::new(Radio(period, WSPR)));
+        r.until("the messages", || r.engine.lock().periods.iter().any(|p| p.at == period && !p.heard.is_empty()));
+        let mut got = vec![];
+        while let Ok(line) = asked.recv_timeout(Duration::from_secs(if wanted && got.len() < 6 { 15 } else { 3 })) {
+            got.push(line);
+        }
+        assert_eq!(got.len(), if wanted { 6 } else { 0 }, "{got:?}");
+        if wanted {
+            let dj6ol = got.iter().find(|l| l.contains("tcall=DJ6OL")).unwrap();
+            for word in ["GET /post?function=wspr&", "tgrid=JO52&dbm=37&", "rcall=PA0BWL&rgrid=AA00"] {
+                assert!(dj6ol.contains(word), "{dj6ol}");
+            }
+        }
+        assert!(r.engine.lock().periods.iter().all(|p| p.sent.is_empty()));
+        r.end();
+    }
 }
 
 /// The bytes of a message to WSJT-X, as its source describes them.

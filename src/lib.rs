@@ -1,5 +1,6 @@
 //! Everything of the program except its window.
 
+pub mod calibrate;
 pub mod callers;
 pub mod clock;
 pub mod config;

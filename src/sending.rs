@@ -75,8 +75,8 @@ pub trait Output: Send {
         false
     }
     /// The tone that the sound has to have, for a signal at this place in the waterfall. A radio that moves its
-    /// own frequency while it transmits wants another one.
-    fn tone_for(&mut self, hz: f32) -> f32 {
+    /// own frequency while it transmits wants another one. `wide` is what the signal takes above it.
+    fn tone_for(&mut self, hz: f32, _wide: f32) -> f32 {
         hz
     }
     /// Lets the radio transmit for a moment without sound, to see whether it does.
@@ -151,7 +151,8 @@ pub fn send(switch: &Switch, output: &mut dyn Output, now: Ms, begins: Ms, what:
     if !switch.is_on() {
         return Ok(false);
     }
-    let hz = output.tone_for(hz) as f64;
+    let wide = if let What::Message(mode, _) = what { mode.wide_hz() } else { 0.0 };
+    let hz = output.tone_for(hz, wide) as f64;
     let message = |mode: Mode, text: &str, hz: f64| sound_of(mode, text, hz, SEND_RATE).with_context(|| format!("\"{text}\" does not fit in an {} message", mode.name()));
     let (label, mut sound) = match what {
         What::Message(mode, text) => (text.clone(), message(*mode, text, hz)?),

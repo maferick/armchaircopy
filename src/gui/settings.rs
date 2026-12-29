@@ -111,7 +111,7 @@ const GROUPS: [Group; 52] = [
     g(Page::Radio, "Small things", "poll interval monitor returns to last used frequency tx delay sequencer amplifier", radio_small),
     g(Page::Frequencies, "Where the modes are", "working frequencies table band khz mhz reset start end date load merge save as file expedition", Window::places),
     g(Page::Frequencies, "Your bands", "station information antenna offset transverter description", Window::your_bands),
-    g(Page::Frequencies, "When the dial of the radio is off", "frequency calibration slope intercept ppm", calibration),
+    g(Page::Frequencies, "When the dial of the radio is off", "frequency calibration slope intercept ppm freqcal measure solve wwv", calibration),
     g(Page::Log, "When a contact is complete", "prompt me to log qso automatically power comments", logging),
     g(Page::Log, "Your old log", "import adif wsjtx_log.adi rescan log4om", old_log),
     g(Page::Log, "Always in the log", "tx power comments propagation mode retain op call", always),
@@ -156,6 +156,8 @@ pub struct Draft {
     search: String,
     /// What somebody looks for in the settings.
     pub find: String,
+    /// The station to measure the dial with, in kHz.
+    steady: String,
     new_place: String,
     new_macro: String,
     /// For pictures: what ShackPatch would say.
@@ -1042,13 +1044,45 @@ fn radio_small(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     tick(ui, &mut c.radio_goes_back, "At the start, set the radio to the frequency of last time");
 }
 
-fn calibration(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+fn calibration(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     named(ui, "Off by", |ui| {
         ui.add(DragValue::new(&mut c.off_ppm).range(-100.0..=100.0).speed(0.01).max_decimals(3).suffix(tr(" ppm")));
         ui.label(tr("and"));
         ui.add(DragValue::new(&mut c.off_hz).range(-1000.0..=1000.0).speed(0.1).max_decimals(1).suffix(tr(" Hz")));
     });
     muted(ui, "Only for a radio that the program is linked with. Most modern radios need nothing here.");
+    let (points, result, busy) = {
+        let m = w.engine.calibration.lock().unwrap();
+        (m.points.clone(), m.result(), m.is_busy())
+    };
+    named(ui, "Measure it", |ui| {
+        ui.add(TextEdit::singleline(&mut w.draft.steady).id(Id::unique("steady")).hint_text(tr("10000")).desired_width(80.0));
+        ui.label(tr("kHz"));
+        let hz = w.draft.steady.trim().replace(',', ".").parse::<f64>().ok().map(|k| (k * 1000.0).round() as u64).filter(|hz| (100_000..500_000_000).contains(hz));
+        let text = if busy { "Measuring..." } else { "Measure" };
+        if ui.add_enabled(hz.is_some() && !busy, egui::Button::new(tr(text))).clicked()
+            && let Some(hz) = hz
+        {
+            w.work(move |e, _| e.measure_dial(hz));
+        }
+    });
+    muted(ui, "Type the frequency of a station that is exactly right, such as a time station on 5000, 10000 or 15000 kHz. The radio goes there in upper sideband, and sending goes off. It takes ten seconds. Two or three far apart give the best result.");
+    for p in &points {
+        let off = p.set - p.really;
+        let khz = p.station as f64 / 1000.0;
+        ui.label(tr(if off < 0.0 { format!("{khz} kHz: the radio is {:.1} Hz higher than it says", -off) } else { format!("{khz} kHz: the radio is {off:.1} Hz lower than it says") }));
+    }
+    if let Some((ppm, hz)) = result {
+        ui.horizontal(|ui| {
+            if ui.button(tr("Use this")).clicked() {
+                (c.off_ppm, c.off_hz) = (ppm as f32, hz as f32);
+                w.engine.calibration.lock().unwrap().points.clear();
+            }
+            if ui.button(tr("Forget it")).clicked() {
+                w.engine.calibration.lock().unwrap().points.clear();
+            }
+        });
+    }
 }
 
 fn logging(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {

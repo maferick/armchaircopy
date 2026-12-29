@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
+use crate::mode::Mode;
 use crate::sending::{Output, SEND_RATE};
 use crate::time::{Ms, now};
 
@@ -28,6 +29,8 @@ const AFTER_MS: Ms = 100;
 const MOVE_MS: Ms = 300;
 /// The tones that a radio lets through best start here. Others are brought between this and 500 Hz more.
 const BEST_HZ: f32 = 1500.0;
+/// Above this the filter of the radio takes too much away.
+const HIGHEST_HZ: f32 = 2900.0;
 const STEP_HZ: f32 = 500.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -206,6 +209,11 @@ impl Radio {
         self.tell(format!("tune {hz}"))
     }
 
+    /// The guard lets the radio transmit as long as a message in this mode takes, and not much longer.
+    pub fn longest(&self, mode: Mode) {
+        let _ = self.tell(format!("longest {:.0}", mode.lasts_s() * 1000.0 + 1000.0));
+    }
+
     /// Transmits from one moment to the other, `shift` Hz higher than it receives. The guard ends it, whatever
     /// happens here.
     fn transmit(&self, from: Ms, to: Ms, shift: i64) -> Result<()> {
@@ -257,9 +265,11 @@ impl Keyed {
     }
 }
 
-/// How far the radio has to move, so that this tone becomes one that it lets through well.
-fn shift_for(hz: f32) -> i64 {
-    (((hz - BEST_HZ) / STEP_HZ).floor() * STEP_HZ) as i64
+/// How far the radio has to move, so that this tone becomes one that it lets through well. A signal that takes
+/// `wide` above it has to begin lower, or its end does not fit.
+fn shift_for(hz: f32, wide: f32) -> i64 {
+    let best = (HIGHEST_HZ - STEP_HZ - wide).clamp(300.0, BEST_HZ);
+    (((hz - best) / STEP_HZ).floor() * STEP_HZ) as i64
 }
 
 impl Output for Keyed {
@@ -275,8 +285,8 @@ impl Output for Keyed {
         self.radio.view().trouble.map(|_| "the radio does not answer".into()).or_else(|| self.inner.trouble())
     }
 
-    fn tone_for(&mut self, hz: f32) -> f32 {
-        self.shift = if self.radio.split { shift_for(hz) } else { 0 };
+    fn tone_for(&mut self, hz: f32, wide: f32) -> f32 {
+        self.shift = if self.radio.split { shift_for(hz, wide) } else { 0 };
         hz - self.shift as f32
     }
 
@@ -323,8 +333,15 @@ mod tests {
     #[test]
     fn every_tone_ends_up_where_the_radio_is_best() {
         for (hz, shift) in [(1500.0, 0), (1999.0, 0), (2000.0, 500), (2899.0, 1000), (1499.0, -500), (200.0, -1500)] {
-            assert_eq!(shift_for(hz), shift);
+            assert_eq!(shift_for(hz, 0.0), shift);
+            assert_eq!(shift_for(hz, Mode::Ft8.wide_hz()), shift);
             assert!((1500.0..2000.0).contains(&(hz - shift as f32)));
+        }
+        for mode in Mode::ALL.into_iter().flat_map(Mode::widths) {
+            for hz in [200.0f32, 700.0, 1000.0] {
+                let begins = hz - shift_for(hz, mode.wide_hz()) as f32;
+                assert!(begins >= 300.0 && begins + mode.wide_hz() <= HIGHEST_HZ, "{mode:?} {hz}");
+            }
         }
     }
 

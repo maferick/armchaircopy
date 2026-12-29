@@ -1921,3 +1921,27 @@ WSPRnet does not answer. The program tries again later
 WSPRnet geeft geen antwoord. Het programma probeert het later nog eens
 WSPRnet did not take the reports
 WSPRnet nam de meldingen niet aan
+
+# Measuring the dial
+Measure it
+Meet het
+kHz
+kHz
+Measure
+Meet
+Measuring...
+Meet nu...
+Type the frequency of a station that is exactly right, such as a time station on 5000, 10000 or 15000 kHz. The radio goes there in upper sideband, and sending goes off. It takes ten seconds. Two or three far apart give the best result.
+Typ de frequentie van een station dat precies goed zit, zoals een tijdzender op 5000, 10000 of 15000 kHz. De radio gaat daarheen in de bovenzijband, en zenden gaat uit. Het duurt tien seconden. Twee of drie die ver uit elkaar liggen, geven het beste resultaat.
+{} kHz: the radio is {} Hz higher than it says
+{} kHz: de radio zit {} Hz hoger dan hij zegt
+{} kHz: the radio is {} Hz lower than it says
+{} kHz: de radio zit {} Hz lager dan hij zegt
+Forget it
+Vergeet het
+Measuring needs the live sound of the radio.
+Meten kan alleen met het echte geluid van de radio.
+The station was measured.
+Het station is gemeten.
+There is no steady signal on that frequency.
+Er is geen vast signaal op die frequentie.
