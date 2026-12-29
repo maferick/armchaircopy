@@ -1,7 +1,7 @@
 # Armchair Copy
 
-A program for FT8, FT4, JT65, JT9, JT4 and WSPR on Windows, made for PA0BWL. It shows who is calling, keeps a contact going by itself, and
-writes it in the log. The sound of the radio comes straight from [ShackPatch](https://github.com/maferick/shackpatch), so no
+A program for FT8, FT4, JT65, JT9, JT4 and WSPR on Windows, made for PA0BWL. It shows who is calling, keeps a contact going
+by itself, and writes it in the log. The sound of the radio comes straight from [ShackPatch](https://github.com/maferick/shackpatch), so no
 virtual cable is needed. *(Hams call a signal "armchair copy" when it is so clear that you can lean back and listen.)*
 
 **It has never been used on the air.** Everything that transmits was only tried with a pretend radio.
@@ -17,13 +17,23 @@ All pictures are made with pretend stations and a made-up locator, so the distan
 
 It speaks English and [Dutch](screenshots/main-dutch.png). The [guide](docs/guide.md) ([in het Nederlands](docs/gids.md)) is also in its menu.
 
+## Install
+
+1. Go to the [Releases page](https://github.com/maferick/armchaircopy/releases) and download `armchaircopy.exe`. That one file is the
+   whole program. *(Nothing there yet? Then the first version is not out.)*
+2. Make a folder for it, for example `Armchair Copy` in your Documents, and put the file in there.
+3. Double-click it. The first time, Windows may say **"Windows protected your PC"**. That is because we did not buy a signature.
+   Click **More info**, and then **Run anyway**.
+
+You need Windows 11, or 10 (not tried). The settings and the log come in the same folder. **To remove the program**, delete that folder. Save
+`armchaircopy-log.adi` first: that is your log.
+
 ## Start
 
-1. Put `armchaircopy.exe` in a folder of its own and open it. The settings and the log come next to it.
-2. Fill in your locator, and choose where the sound comes from. For ShackPatch: click **Add a PC** there, type its
+1. Fill in your call sign and your locator, and choose where the sound comes from. For ShackPatch: click **Add a PC** there, type its
    code here, and draw a cord there from the radio to this program.
-3. No radio at hand? The menu has an example of a busy band; it comes from the internet when you click it.
-4. Click a station in the list, then **Answer**. Nothing goes out before you turn sending on.
+2. No radio at hand? The menu has an example of a busy band; it comes from the internet when you click it.
+3. Click a station in the list, then **Answer**. Nothing goes out before you turn sending on.
 
 **To transmit through ShackPatch**, choose that in Settings. Then draw a cord in ShackPatch from "FT8 to send" to the
 transmitter, and arm it there. This program cannot arm it. **To let it set the frequency** of a radio on this PC,
@@ -66,22 +76,17 @@ still need WSJT-X too.
 Keys: up and down choose, **Enter** answers, **C** calls CQ, **Esc** stops at once, **S** is the switch for sending.
 Only ideas so far: a sound when somebody calls you, larger steps for the waterfall.
 
-## What is proven, and what is not
+## What was tried, and what was not
 
-| | |
-|---|---|
-| **Proven inside one PC**, with ShackPatch's own code (0.6.2) on the other side | Joining with a code, encryption, and a recording that comes in as a line: every message that the decoder finds in the file. Our own message comes out at ShackPatch's transmitter: silent while that is safe, readable when armed, silent at once when stopped. In that test the recording and the output are pretend sound devices. |
-| **Proven with Hamlib's pretend radio** | Setting and following the frequency, transmitting only during a message, and moving the radio for a clean signal (split). If the program crashes, a guard makes the radio receive again (within 0.05 s in the test). Nothing transmits longer than a message in that mode takes, and one second. In WSPR the radio changed band in every period. |
-| **Proven with pretend programs** on the same PC | The network messages of WSJT-X, written from its description. A click in another program picks a station and leaves sending off. Reports for PSK Reporter: none from a recording, none of sound from before a change of band, and none before you turn it on. The same for WSPRnet, with a pretend website. |
-| **Measured with recordings** | Every mode has a decoder of its own. FT8, in 38 periods of a busy band, one after the other: 1234 messages. WSJT-X 3.0.2 found 1093 in our trial, and 1181 in its newer way of decoding. FT4, in 240 periods of a contest night: 2118, and WSJT-X 1529. WSJT-X is still a little better at one very weak, steady signal in FT4. The slow modes, with steady made-up signals in noise: JT65A reads 95 of 100 messages at -25 dB, JT4A 95 at -26, JT9A 97 at -26 and WSPR 85 at -31. That is as weak as the guide of WSJT-X says for its own, or weaker. A real signal fades, and then it is less. Never with a radio, or on a slow PC. |
-| **Proven between copies of this program** | Whole contacts in each kind of contest, and an expedition with three callers until everybody is in every log. Whole contacts in JT65, JT9 and JT4 too, also when a message is lost. The messages come back from sound as they went in, also five at once, and in all widths of the slow modes. Never against WSJT-X itself. |
-| **Not tried** | The real GridTracker, JTAlert, Log4OM, PSK Reporter and WSPRnet. Contacts by the moon. The window on a real screen; keys, clicks and typing were only tried without one. The windows of Windows for opening and saving files. Starting a second copy with its button. Two PCs with a network between them. Any real sound device, radio, serial port or interface. |
+- **Tried:** the window, on a test PC with Windows 11 over a remote desktop: opening, clicking, typing and the example. Reading messages, with
+  recordings. Whole contacts between copies of this program. The radio, with pretend radios.
+- **Not tried:** anything on the air. A real radio, sound device or graphics card. ShackPatch on another PC. The real GridTracker,
+  JTAlert, Log4OM, PSK Reporter and WSPRnet.
 
-ShackPatch itself was **not changed**: its network code can be used as a library as it is. This program counts there
-as one PC, and a station has room for six.
+In our recordings it reads more FT8 and FT4 messages than WSJT-X does. [All tests, with the numbers](docs/tested.md).
 
 ## Licence
 
-The program is under the [MIT licence](LICENSE). It is written from the published descriptions of these modes, and has no
-code of WSJT-X. [Whose work is in it](THIRD-PARTY-NOTICES.md),
-and [speed, building and licences](docs/for-builders.md).
+The program is under the [MIT licence](LICENSE). It is written from the published descriptions of these modes and after
+reading WSJT-X, without its code. A few lists that every such program needs are the same.
+[Whose work is in it](THIRD-PARTY-NOTICES.md), and [where things come from, speed and building](docs/for-builders.md).

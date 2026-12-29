@@ -6,7 +6,7 @@ Zo werk je met Armchair Copy, van de eerste start tot een verbinding in het log.
 
 ## De eerste start
 
-- Vul je **roepnaam** en je **locator** in. Zes tekens is het best voor de afstanden; er worden er vier verzonden.
+- Vul je **roepnaam** en je **locator** in. Zonder roepnaam wordt er niets gezonden of gemeld. Zes tekens is het best voor de afstanden; er worden er vier verzonden.
 - Kies **waar het geluid vandaan komt**. *ShackPatch* haalt het van een andere pc. Een *opnameapparaat* is de interface of de geluidskaart van je radio op deze pc.
 - Klik op **Begin met luisteren**. Er gaat niets de lucht in: zenden staat bij elke start uit.
 
@@ -110,9 +110,11 @@ GridTracker, JTAlert en Log4OM kunnen meeluisteren. Zet dat aan in Instellingen,
 
 ## Als er iets misgaat
 
+- **Geen apparaat in de lijst:** sluit de kabel van de radio of de interface aan, en klik op **Opnieuw kijken**. Nog steeds niets? Kijk bij de geluidsinstellingen van Windows of het uit staat.
 - **Geen geluid:** kies het apparaat opnieuw in Instellingen, Luisteren. Draait ShackPatch op de andere pc?
 - **Het geluid is stil:** zet de radio harder, of het niveau van het apparaat in Windows.
 - **Geluid is goed, maar geen berichten:** staat de radio op USB en op de goede frequentie? Kijk daarna naar de klok.
 - **De klok loopt niet gelijk:** deze modes hebben een klok nodig die op een seconde na gelijk loopt. Laat Windows dat doen: Instellingen, Tijd en taal, Datum en tijd, Nu synchroniseren.
 - **Niemand antwoordt:** zoek een lege plek in de waterval en probeer het daar. Op PSK Reporter op internet zie je wie jou hoort.
+- **"Kijk naar de radio" bovenaan:** de radio zegt niet dat hij ontvangt, of antwoordt niet. Ga nu naar de radio, en zet hem met de hand op ontvangen of schakel hem uit.
 - **Je kunt iets niet vinden:** gebruik het zoekveld boven de instellingen. Dat kent ook de woorden van WSJT-X.

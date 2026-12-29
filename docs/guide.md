@@ -6,7 +6,7 @@ How to work with Armchair Copy, from the first start to a contact in the log. In
 
 ## The first start
 
-- Fill in your **call sign** and your **locator**. Six characters are best for distances; four are sent.
+- Fill in your **call sign** and your **locator**. Without a call sign nothing is sent or reported. Six characters are best for distances; four are sent.
 - Choose **where the sound comes from**. *ShackPatch* brings it from another PC. A *recording device* is the interface or the sound card of your radio on this PC.
 - Click **Start listening**. Nothing goes out: sending is off at every start.
 
@@ -110,9 +110,11 @@ GridTracker, JTAlert and Log4OM can listen along. Switch that on in Settings, Ot
 
 ## When something goes wrong
 
+- **No device in the list:** plug in the cable of the radio or its interface, and click **Look again**. Still nothing? See in the sound settings of Windows whether it is turned off.
 - **No sound:** choose the device again in Settings, Listening. Is ShackPatch running on the other PC?
 - **The sound is silent:** turn up the radio, or the level of the device in Windows.
 - **Sound is good, but no messages:** is the radio on USB and on the right frequency? Then look at the clock.
 - **The clock is wrong:** these modes need a clock that is right within a second. Let Windows set it: Settings, Time and language, Date and time, Sync now.
 - **Nobody answers you:** look for an empty place in the waterfall, and try again there. Look at PSK Reporter on the internet to see who hears you.
+- **"Look at the radio" at the top:** the radio does not say that it receives, or does not answer. Go to the radio now, and make it receive by hand or switch it off.
 - **You cannot find something:** use the search at the top of the settings. It also knows the words of WSJT-X.

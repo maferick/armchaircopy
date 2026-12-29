@@ -334,9 +334,9 @@ mod tests {
             contact("G4ABC", "20m", "IO91", 75, "559 0013"),
         ];
         let all: Vec<&Entry> = all.iter().collect();
-        let count = |a| score(a, &all, "JO22", &Countries::ours(), all[4].ended);
+        let count = |a| score(a, &all, "JO20", &Countries::ours(), all[4].ended);
         let ww = count(Activity::WwDigi);
-        // 5600 km, twice, 6700 km and 400 km. FN and EN are other places on another band.
+        // 5700 km, twice, 6800 km and 400 km. FN and EN are other places on another band.
         assert_eq!((ww.contacts, ww.twice, ww.points, ww.times, ww.total()), (5, 1, Some(2 + 2 + 3 + 1), Some(4), Some(32)));
         assert_eq!((ww.last_hour, ww.band_changes), (2, 1));
         let ru = count(Activity::Roundup);

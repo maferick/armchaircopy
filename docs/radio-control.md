@@ -43,8 +43,8 @@ comes back after each message, also when the program stops halfway. With VOX thi
 
 ## An Elecraft K3 with a microHAM 2
 
-**Not tried with a real one.** The K3 part comes from its manual and a pretend K3. The microHAM part is general: we do not know
-yet which box it is. Do this with a dummy load, at the lowest power.
+**Not tried with a real one.** The K3 part comes from its manual and a pretend K3. The microHAM part is general: its boxes differ,
+and the names in its program can too. Do this with a dummy load, at the lowest power.
 
 **In the microHAM program (Router), which has to stay open:**
 
@@ -72,8 +72,8 @@ yet which box it is. Do this with a dummy load, at the lowest power.
 Then choose the sound device of the box in **Settings, Listening** and **Settings, Sending**. Turn sending on, and click
 **Test transmitting**: the K3 transmits for one second.
 
-**Why RTS and not "A command"?** A wire is on or off, so no stop can get lost, and Windows lets go of it when the program
-ends. We found no time limit for transmitting in the manual of the K3. If RTS does not work, "A command" works too, with the
+**Why RTS and not "A command"?** A wire is on or off, so no stop can get lost, and it should drop when the program ends (not tried
+with a real port). We found no time limit for transmitting in the manual of the K3. If RTS does not work, "A command" works too, with the
 guard as above.
 
 **A Kenwood** may take the sound of the microphone with "A command". Then set *Sound comes in at* to **The rear**.

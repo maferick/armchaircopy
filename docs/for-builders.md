@@ -24,6 +24,12 @@ their code tables are only published inside WSJT-X, under the GPL.
 `--ft8lib` what ft8_lib finds. Contests and expeditions: the bits are in
 `src/packing.rs`, the rules in `src/contest.rs` and `src/fox.rs`.
 
+## A new version
+
+Put the number in `Cargo.toml`, let `cargo build` put it in `Cargo.lock`, and commit. Then push a tag with that number, such as
+`v0.1.0`. GitHub tests and builds the program and makes a **draft** on the Releases page. Look at it and publish it yourself: until then
+nobody sees it. Hamlib is not on GitHub's PC, so the tests with radios do not run there. Run them here first.
+
 ## Speed
 
 Measured on a fast PC (Ryzen 7 9800X3D) without opening the window, so without the graphics card. WSJT-X

@@ -1,0 +1,73 @@
+# Makes a draft release from a tag like v0.1.0. A person looks at the draft and publishes it: until then nobody
+# else sees it. docs/for-builders.md has the steps.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      # No build cache here: everything in a release is built from this commit.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Get the newest Rust
+        run: rustup update stable --no-self-update; rustup default stable
+      - name: Check that the tag is the version in Cargo.toml
+        shell: pwsh
+        run: |
+          $package = (cargo metadata --no-deps --locked --format-version 1 | ConvertFrom-Json).packages | Where-Object name -eq 'armchaircopy'
+          if ("v" + $package.version -cne $env:GITHUB_REF_NAME) {
+            throw "The tag is $env:GITHUB_REF_NAME, but Cargo.toml says $($package.version)."
+          }
+      - name: Check the lists that are made by a script
+        shell: pwsh
+        run: |
+          foreach ($tool in 'notices', 'options', 'words') {
+            python "tools/$tool.py" --check
+            if ($LASTEXITCODE) { throw "tools/$tool.py found something." }
+          }
+      - name: Test
+        run: cargo test --release --locked
+      - name: Build
+        shell: pwsh
+        run: |
+          python tools/build.py
+          if ($LASTEXITCODE) { throw 'The build failed.' }
+          Copy-Item THIRD-PARTY-NOTICES.md dist
+          $sum = (Get-FileHash dist/armchaircopy.exe).Hash.ToLower()
+          [IO.File]::WriteAllText("$PWD/dist/SHA256SUMS.txt", "$sum  armchaircopy.exe`n")
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release
+          path: |
+            dist/armchaircopy.exe
+            dist/SHA256SUMS.txt
+            dist/THIRD-PARTY-NOTICES.md
+          if-no-files-found: error
+
+  # The only job that may write, and it runs nothing but this.
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release
+      - name: Check the program and make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "Armchair Copy ${GITHUB_REF_NAME#v}" --generate-notes \
+            armchaircopy.exe SHA256SUMS.txt THIRD-PARTY-NOTICES.md
