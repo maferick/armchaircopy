@@ -294,6 +294,9 @@ impl Window {
             small(ui, s.output.name(), if on { ink } else { c.muted });
             // Every key and click starts this again, so it only shows when it matters.
             let left = s.switch.goes_off().map(|t| (t - self.now()).max(0)).filter(|l| *l < 3 * 60_000);
+            if s.last_one {
+                small(ui, "Goes off after this contact.", ink);
+            }
             if let Some(ms) = left {
                 small(ui, format!("Goes off in {}:{:02}. Any key or click keeps it on.", ms / 60_000, ms / 1000 % 60), ink);
             }
@@ -451,6 +454,16 @@ impl Window {
             let what = if now == Step::Cq { "Stop calling" } else { "Stop this contact" };
             if wide(ui, if on { Kind::Main } else { Kind::Other }, true, what.into(), "Esc") {
                 self.todo.push(Do::Stop);
+            }
+            // Without sending there is nothing to end, and the settings can say it for every contact.
+            if on && !config.off_after_bye {
+                let mut last = s.last_one;
+                let text = if now == Step::Cq { "Stop after the next contact" } else { "Stop after this contact" };
+                let hint = "The contact is finished, and then sending goes off. Only this time. For every contact, it is in Settings, Sending, Safety.";
+                ticks(ui, |ui| ui.checkbox(&mut last, tr(text)).on_hover_text(tr(hint)));
+                if last != s.last_one {
+                    self.work(move |e, _| e.lock().last_one = last);
+                }
             }
         });
     }

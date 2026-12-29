@@ -96,7 +96,7 @@ const GROUPS: [Group; 54] = [
     g(Page::Sound, "Listen to a recording", "open wav play file example download samples", Window::recording),
     g(Page::Sending, "Where your sound goes", "audio output soundcard device pretend practice shackpatch power pwr level loudness", Window::sending),
     g(Page::Sending, "Your place in the waterfall", "tx frequency hold tx freq offset hz", place),
-    g(Page::Sending, "Safety", "watchdog timer disable tx after 73 double-click call sets tx enable", safety),
+    g(Page::Sending, "Safety", "watchdog timer disable tx after 73 stop after this contact one last double-click call sets tx enable", safety),
     g(Page::Sending, "Your call sign in Morse", "cw id after 73 interval", morse),
     g(Page::Sending, "WSPR", "beacon tx pct percent next power dbm prefer type 1 messages band hopping schedule bands", slow::wspr),
     g(Page::Contacts, "How a contact goes", "auto seq sequence call 1st cq max dist none rr73 rrr tx1 even odd tries", contacts),
@@ -1019,6 +1019,7 @@ fn safety(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
         c.alone_min = if goes_off { min } else { 0 };
     });
     tick(ui, &mut c.off_after_bye, "Sending goes off after each contact");
+    muted(ui, "For one time, there is a tick with your contact on the main screen.");
     tick(ui, &mut c.click_sends, "A double-click on a station also turns sending on");
 }
 

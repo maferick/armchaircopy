@@ -28,6 +28,18 @@ Het gaat nooit naar het apparaat dat je voor zenden koos. Zit je radio op een an
 The sound for a caller was not heard: {}.
 Het geluid voor een roepend station was niet te horen: {}.
 # The main screen
+Stop after this contact
+Stop na dit contact
+Stop after the next contact
+Stop na het volgende contact
+The contact is finished, and then sending goes off. Only this time. For every contact, it is in Settings, Sending, Safety.
+Het contact wordt afgemaakt, en dan gaat het zenden uit. Alleen deze keer. Voor elk contact staat het in Instellingen, Zenden, Veiligheid.
+Goes off after this contact.
+Gaat uit na dit contact.
+Sending went off after this contact.
+Het zenden ging uit na dit contact.
+For one time, there is a tick with your contact on the main screen.
+Voor één keer staat er een vinkje bij je contact op het hoofdscherm.
 holds still
 staat stil
 holds still, {} new

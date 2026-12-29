@@ -130,6 +130,8 @@ pub struct Station {
     morse_due: bool,
     /// Sending goes off then.
     off_at: Option<Ms>,
+    /// The user has enough after this contact, or after the next one while a CQ goes out. For one time.
+    pub last_one: bool,
     /// The user wants WSPR to send in the next period.
     pub beacon_next: bool,
 }
@@ -173,6 +175,7 @@ impl Station {
             morse_at: None,
             morse_due: false,
             off_at: None,
+            last_one: false,
             beacon_next: false,
         };
         s.follow(c);
@@ -528,6 +531,11 @@ impl Station {
 
     /// Call this often. Sends what is due, once in every period.
     pub fn tick(&mut self, now: Ms) {
+        // The contact ended in another way than with a last message of ours: they gave up, or it was stopped.
+        if self.last_one && self.sequence.step().is_none() && self.off_at.is_none() && !self.is_fox() {
+            self.set_sending(false, now);
+            self.say(now, "Sending went off after this contact.");
+        }
         if self.switch.left_alone(now) {
             self.set_sending(false, now);
             self.say(now, format!("Sending went off: nobody used the program for {} minutes.", self.alone_min()));
@@ -672,7 +680,7 @@ impl Station {
                 if self.free.take_if(|f| *f == text).is_none() {
                     if self.sequence.step().is_some_and(|s| s >= Step::RogerBye) {
                         self.morse_due = self.set.morse_after_bye;
-                        self.off_at = self.on_air.as_ref().map(|a| a.until).filter(|_| self.set.off_after_bye);
+                        self.off_at = self.on_air.as_ref().map(|a| a.until).filter(|_| self.set.off_after_bye || self.last_one);
                     }
                     self.sequence.sent();
                 }
@@ -911,7 +919,7 @@ impl Station {
             self.looked = None;
         } else {
             self.output.stop();
-            (self.on_air, self.off_at) = (None, None);
+            (self.on_air, self.off_at, self.last_one) = (None, None, false);
         }
     }
 
@@ -1027,6 +1035,63 @@ mod tests {
         s.call_cq(T + 60_000);
         (0..240).for_each(|i| s.tick(T + 60_000 + i * 250));
         assert!(!s.switch.is_on() && ear.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn enough_after_this_contact() {
+        // Whoever calls CQ sends RR73 last, and whoever answers sends 73.
+        for caller in [true, false] {
+            let (mut a, mut b) = (station("K1ABC"), station("W9XYZ"));
+            for s in [&mut a.0, &mut b.0] {
+                s.clock.server_says(T, 0.0);
+                s.set_sending(true, T);
+            }
+            a.0.call_cq(T - 1);
+            minutes(&mut a, &mut b, 1, &[]);
+            b.0.answer(T, &heard("CQ K1ABC FN42"), T + PERIOD_MS - 300);
+            let s = if caller { &mut a.0 } else { &mut b.0 };
+            s.last_one = true;
+            for p in 1..9 {
+                let period = T + p * PERIOD_MS;
+                let said = [&mut a, &mut b].map(|s| {
+                    (0..PERIOD_MS).step_by(500).for_each(|t| s.0.tick(period + t));
+                    s.1.0.lock().unwrap().last().cloned().filter(|(at, _)| *at == period).map(|(_, t)| t)
+                });
+                a.0.heard(period, said[1].iter().map(|t| heard(t)).collect(), period + 14_300);
+                b.0.heard(period, said[0].iter().map(|t| heard(t)).collect(), period + 14_300);
+            }
+            let (s, other) = if caller { (&a, &b) } else { (&b, &a) };
+            assert!(s.0.log.entries.len() == 1 && other.0.log.entries.len() == 1);
+            assert!(!s.0.switch.is_on() && !s.0.last_one && other.0.switch.is_on());
+            let last = s.1.0.lock().unwrap().last().unwrap().1.clone();
+            assert!(last.ends_with(if caller { " RR73" } else { " 73" }), "{last}");
+        }
+        // They do not answer, or the user stops it: then it is over too. And it was for one time.
+        for stops in [true, false] {
+            let (mut s, _) = station("K1ABC");
+            s.clock.server_says(T, 0.0);
+            s.set.rules.tries = 2;
+            s.sequence.rules.tries = 2;
+            s.set_sending(true, T);
+            s.answer(T, &heard("CQ W9XYZ EN37"), T + 14_500);
+            s.last_one = true;
+            for i in 1..12 {
+                let at = T + i * PERIOD_MS;
+                s.tick(at + 100);
+                if stops && i == 2 {
+                    s.stop(at + 200);
+                }
+                s.tick(at + 13_000);
+                s.heard(at, vec![], at + 14_000);
+                assert!(i > 1 || s.switch.is_on());
+            }
+            assert!(!s.switch.is_on() && !s.last_one && s.sequence.step().is_none());
+            assert_eq!(s.note.as_ref().unwrap().1, "Sending went off after this contact.");
+            s.set_sending(true, T + 12 * PERIOD_MS);
+            s.call_cq(T + 12 * PERIOD_MS);
+            s.tick(T + 13 * PERIOD_MS + 100);
+            assert!(s.switch.is_on());
+        }
     }
 
     #[test]
