@@ -117,7 +117,7 @@ and not copied or translated from it. Some lists and numbers do come from it, an
   to other programs. In the decoder a few numbers are the same without FT8 asking for it, such as at most 30 rounds of error repair. We learned them by reading, and they work well.
   [Every list and number, with its source](for-builders.md#where-things-come-from).
 - **What is in the program of somebody else:** a part of [ft8_lib](https://github.com/kgoba/ft8_lib), under its MIT licence and [with its notice](../THIRD-PARTY-NOTICES.md). It makes the tones of
-  our own messages, and puts a few rare kinds of message into words. Its decoder comes with it as a second one, but only our tests and a test tool use that. One small function in our decoder is taken from it as well.
+  our own messages. Its decoder comes with it as a second one, but only our tests and a test tool use that. One small function in our decoder is taken from it as well.
 
 This program is given out under the [MIT licence](../LICENSE), and WSJT-X under the GPL. **This is how we see it ourselves. It is not legal advice.**
 

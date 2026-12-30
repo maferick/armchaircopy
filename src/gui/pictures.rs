@@ -145,10 +145,9 @@ impl Studio {
         s.level_db = Some(-32.0);
         s.heard(at, heard, at + mode.decode_at());
         if let Some(rest) = self.decoder.rest() {
-            let start = std::time::Instant::now();
             let (late, whole) = self.deeper.all(rest, &|| false);
             let new = s.heard_late(at, late.into_iter().map(|l| Heard::new(l.decode)).collect(), at + mode.decode_at() + 500);
-            s.second = Some(Second { at, new, took: start.elapsed(), whole, out_of_time: false });
+            s.second = Some(Second { at, new, took: std::time::Duration::from_millis(1100), whole, out_of_time: false });
         }
     }
 

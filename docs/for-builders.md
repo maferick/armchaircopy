@@ -142,7 +142,8 @@ where they have them from. We learned them by reading [that source](https://gith
 | States and provinces | the numbers of DR, FR, GD, GR, OV, ZH and ZL, and X01 to X99 (`packjt77.f90`) |
 | Prefixes and suffixes of JT65 | HK0 in the place of HK0A, KC4, E5, and the suffix /A (`pfx.f90`) |
 | The messages of JT65, JT9 and JT4 | the numbers that stand for CQ, QRZ, DE, the reports, RRR and 73, and for a long call sign. CQ DX as CQ9DX (`packjt.f90`) |
-| Call signs that begin with 3DA0 or 3X | the shorter way to write them, in all modes (`packjt.f90` and `packjt77.f90`) |
+| Call signs that begin with 3DA0 or 3X | the shorter way to write them in JT65, JT9 and JT4 (`packjt.f90`). In FT8 and FT4 they go out as a whole call sign, and the shorter way is only read |
+| Reports of -31 to -50 in FT8 and FT4 | written as +70 to +51 (`packjt77.f90`) |
 | A long call sign in WSPR | where its bits go, and that its number starts from 146 and keeps 15 bits (`wsprd_utils.c` and `nhash.c`) |
 | The report in a contest | the strength in dB and 36, divided by 6, between 2 and 9 (`mainwindow.cpp`). FT8 does not ask for it |
 | The code of a Fox | how it travels, and where it is checked (`otpgenerator.cpp` and `FoxVerifier.cpp`) |
@@ -167,7 +168,7 @@ where they have them from. We learned them by reading [that source](https://gith
 
 ## Licences
 
-Used directly: ft8_lib for making messages (MIT), shackpatch (MIT), eframe/egui (MIT or Apache 2.0), cpal
+Used directly: ft8_lib for making the tones (MIT), shackpatch (MIT), eframe/egui (MIT or Apache 2.0), cpal
 (Apache 2.0), rustfft (MIT or Apache 2.0), the list of countries by AD1C (MIT), and the letters Barlow (OFL 1.1). [All others](../THIRD-PARTY-NOTICES.md); none
 asks more than to be named, except audio_thread_priority (MPL 2.0), which is unchanged. Hamlib is not part of the
 program: its rigctld (GPL) runs as a program of its own. Some tests use recordings

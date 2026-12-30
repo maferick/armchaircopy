@@ -1,5 +1,16 @@
 # What is new
 
+## Version 0.5.2
+
+**The strength of a signal is right on a busy band.** Stations there were shown much too weak, some at -39 dB, and very loud ones a few
+dB too weak. The report that you send is that number, so it is right now too.
+
+**What you send goes out whole.** A CQ with a long special call sign, such as CQ PA100BWL, has the call sign in it. Call signs that begin
+with 3DA0 or 3X arrive as they are. And a text of two words with a call sign, such as PA0BWL QRP, goes out just as you typed it.
+
+**More is shown.** Stations whose call sign begins with CQ, such as CQ9T, and reports weaker than -30 dB. A line of nonsense with an
+impossible call sign is rarer.
+
 ## Version 0.5.1
 
 **A new list, Contacts**, shows whom you worked and whom you called, with the newest at the top. Each line says how it went: in your
