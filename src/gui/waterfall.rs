@@ -4,7 +4,7 @@ use eframe::egui::{self, Align2, Color32, ColorImage, CornerRadius, Rect, Sense,
 
 use armchaircopy::config::{Config, Curve, Fall};
 use armchaircopy::station::Station;
-use armchaircopy::time::hms;
+use armchaircopy::time::{Ms, hms};
 use armchaircopy::waterfall::{BIN_HZ, BINS, PER_SECOND};
 
 use super::theme::*;
@@ -145,13 +145,23 @@ impl Window {
     fn times(&self, ui: &Ui, s: &Station, fall: Rect, f: &Fall) {
         let mode = s.set.mode;
         let Some(newest) = s.waterfall.rows.back().map(|r| r.at) else { return };
-        let oldest = s.waterfall.rows.front().map_or(newest, |r| r.at);
         let per_ms = fall.height() / (f.seconds as f32 * 1000.0);
+        let step = 1000 / PER_SECOND as Ms;
         // A line for each one, but not on top of each other.
         let mut last = fall.top();
-        let mut at = mode.period_of(newest);
-        while at >= oldest {
-            let y = fall.top() + (newest - at) as f32 * per_ms;
+        // How much time is not in the picture, because it stood still.
+        let mut missing = 0;
+        let rows = &s.waterfall.rows;
+        for (row, before) in rows.iter().rev().zip(rows.iter().rev().skip(1)) {
+            let still = Some(row.at - before.at - step).filter(|m| *m > 2 * step).unwrap_or(0);
+            let began = missing;
+            missing += still;
+            let at = mode.period_of(row.at);
+            if at <= before.at {
+                continue;
+            }
+            let from = if still > 0 { at.max(row.at - step) } else { at };
+            let y = fall.top() + (newest - began - from) as f32 * per_ms;
             if y > fall.bottom() - 1.0 {
                 return;
             }
@@ -164,7 +174,6 @@ impl Window {
                 p.rect_filled(place.expand2(vec2(3.0, 0.0)), 2.0, Color32::from_black_alpha(150));
                 p.galley(place.min, text, Color32::WHITE);
             }
-            at -= mode.period_ms();
         }
     }
 

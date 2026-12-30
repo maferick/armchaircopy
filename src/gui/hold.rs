@@ -23,6 +23,8 @@ pub struct Held {
     pub callers: Vec<Caller>,
     pub periods: VecDeque<Period>,
     pub hounds: Vec<Hound>,
+    /// How many were tried.
+    tried: usize,
     /// How many wait to be shown.
     pub new: usize,
 }
@@ -48,16 +50,18 @@ impl Window {
         let list = self.list;
         let shows_callers = list == List::Callers && s.set.mode.has_contacts();
         // Another source of sound or another mode begins with an empty list.
-        let same = |h: &Held| h.list == list && (shows_callers || h.periods.back().is_some_and(|p| p.mode == s.set.mode && s.periods.iter().any(|x| x.at == p.at)));
+        let past = list == List::Contacts && s.set.mode.has_contacts();
+        let same = |h: &Held| h.list == list && (shows_callers || past || h.periods.back().is_some_and(|p| p.mode == s.set.mode && s.periods.iter().any(|x| x.at == p.at)));
         if !self.held.as_ref().is_some_and(same) {
-            let periods = if shows_callers { VecDeque::new() } else { s.periods.clone() };
+            let periods = if shows_callers || past { VecDeque::new() } else { s.periods.clone() };
             let hounds = if s.is_fox() { s.fox.list().into_iter().cloned().collect() } else { vec![] };
-            self.held = Some(Held { list, callers: callers.to_vec(), periods, hounds, new: 0 });
+            self.held = Some(Held { list, callers: callers.to_vec(), periods, hounds, tried: s.history.all.len(), new: 0 });
         }
         if let Some(h) = &mut self.held {
             h.new = match () {
                 _ if s.is_fox() && shows_callers => s.fox.list().iter().filter(|c| !h.hounds.iter().any(|o| o.call == c.call)).count(),
                 _ if shows_callers => callers.iter().filter(|c| !h.callers.iter().any(|o| o.call == c.call)).count(),
+                _ if past => s.history.all.len().saturating_sub(h.tried),
                 _ => messages(&s.periods).saturating_sub(messages(&h.periods)),
             };
         }

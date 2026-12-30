@@ -126,6 +126,7 @@ What we found nowhere else is [below the table](#only-in-the-source-of-wsjt-x). 
 | The quick tanh in `own/repair.rs` | the longer formula that stands in `fast_tanh` of ft8_lib as a comment. ft8_lib itself uses a shorter one |
 | Which locator squares have land, and how far each country goes, `own/exists.rs` | worked out by `tools/land.py` from the maps of [Natural Earth](https://www.naturalearthdata.com), which are in the public domain, and from the middle of each country in cty.dat |
 | The file with the log | [ADIF](https://adif.org) |
+| The file with the Contacts list, `history.rs` | [SQLite](https://sqlite.org), built into the program |
 
 ### Only in the source of WSJT-X
 

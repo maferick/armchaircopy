@@ -1,5 +1,5 @@
 <!-- Made by tools/notices.py. Do not edit. -->
-<!-- crates: 3c732e69a63acd8ef6d2da0ef77eaf6d7927a4cdfac8fee403b31ff30c96f0d7 -->
+<!-- crates: 9bd6bfbe008530970d5ea3726ac89cca543caa76e61c151b7f84c112de3cffd9 -->
 
 # Other people's work in Armchair Copy
 
@@ -134,6 +134,8 @@ https://crates.io under its name.
 - **epaint_default_fonts 0.38.1**: MIT and OFL-1.1 and Ubuntu-font-1.0 (chosen from: (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0)
 - **equivalent 1.0.3**: MIT (chosen from: Apache-2.0 OR MIT)
 - **euclid 0.22.14**: MIT (chosen from: MIT OR Apache-2.0)
+- **fallible-iterator 0.3.0**: MIT (chosen from: MIT OR Apache-2.0)
+- **fallible-streaming-iterator 0.1.9**: MIT (chosen from: MIT OR Apache-2.0)
 - **fdeflate 0.3.7**: MIT (chosen from: MIT OR Apache-2.0)
 - **fearless_simd 1.4.0**: MIT (chosen from: Apache-2.0 OR MIT)
 - **ff 0.14.0**: MIT (chosen from: MIT OR Apache-2.0)
@@ -174,6 +176,7 @@ https://crates.io under its name.
 - **libc 0.2.192**: MIT (chosen from: MIT OR Apache-2.0)
 - **libloading 0.8.9**: ISC
 - **libm 0.2.16**: MIT
+- **libsqlite3-sys 0.41.0**: MIT
 - **linebender_resource_handle 0.1.1**: MIT (chosen from: Apache-2.0 OR MIT)
 - **lock_api 0.4.14**: MIT (chosen from: MIT OR Apache-2.0)
 - **log 0.4.35**: MIT (chosen from: MIT OR Apache-2.0)
@@ -214,6 +217,7 @@ https://crates.io under its name.
 - **renderdoc-sys 1.1.0**: MIT (chosen from: MIT OR Apache-2.0)
 - **ring 0.17.14**: Apache-2.0 and ISC
 - **rtrb 0.4.1**: MIT (chosen from: MIT OR Apache-2.0)
+- **rusqlite 0.44.0**: MIT
 - **rustc-hash 1.1.0**: MIT (chosen from: Apache-2.0 OR MIT)
 - **rustc-hash 2.1.5**: MIT (chosen from: Apache-2.0 OR MIT)
 - **rustfft 6.4.1**: MIT (chosen from: MIT OR Apache-2.0)
@@ -356,6 +360,8 @@ https://crates.io under its name.
 - epaint_default_fonts 0.38.1: Copyright (c) 2014 John Slegers
 - equivalent 1.0.3: Copyright (c) 2016--2023
 - euclid 0.22.14: Copyright (c) 2012-2013 Mozilla Foundation
+- fallible-iterator 0.3.0: Copyright (c) 2015 The rust-openssl-verify Developers
+- fallible-streaming-iterator 0.1.9: Copyright (c) 2016 The fallible-streaming-iterator Developers
 - fdeflate 0.3.7
 - fearless_simd 1.4.0: Copyright (c) 2018 Raph Levien
 - ff 0.14.0: Copyright (c) 2017 Sean Bowe
@@ -392,6 +398,7 @@ https://crates.io under its name.
 - khronos-egl 6.0.0
 - kurbo 0.13.2: Copyright (c) 2018 Raph Levien
 - libc 0.2.192: Copyright (c) The Rust Project Developers
+- libsqlite3-sys 0.41.0: Copyright (c) 2014 The rusqlite developers
 - linebender_resource_handle 0.1.1
 - lock_api 0.4.14: Copyright (c) 2016 The Rust Project Developers
 - log 0.4.35: Copyright (c) 2014 The Rust Project Developers
@@ -431,6 +438,7 @@ https://crates.io under its name.
 - read-fonts 0.46.0: Copyright (c) 2019 Fontations Developers
 - renderdoc-sys 1.1.0: Copyright (c) 2022 Eyal Kalderon
 - rtrb 0.4.1
+- rusqlite 0.44.0: Copyright (c) 2014 The rusqlite developers
 - rustc-hash 1.1.0
 - rustc-hash 2.1.5
 - rustfft 6.4.1: Copyright (c) 2015 The RustFFT Developers

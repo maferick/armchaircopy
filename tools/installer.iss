@@ -136,6 +136,7 @@ begin
   RemoveSamples(Place + '\samples');
   DelTree(Place + '\armchaircopy*.json', False, True, False);
   DelTree(Place + '\armchaircopy-log*.adi', False, True, False);
+  DelTree(Place + '\armchaircopy-contacts*.db*', False, True, False);
   DelTree(Place + '\armchaircopy*-messages*.txt', False, True, False);
   DeleteFile(Place + '\cty.dat');
   DeleteFile(Place + '\lotw-user-activity.csv');

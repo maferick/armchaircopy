@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use armchaircopy::config::{Config, Telling, Texts};
 use armchaircopy::engine::{Engine, Fetch, Getting, Options, begin_copy, is_copy_name, settings_of};
+use armchaircopy::history::Attempt;
 use armchaircopy::log::Entry;
 use armchaircopy::message::Message;
 use armchaircopy::decoder::{Decode, Late, LookAgain, Rest};
@@ -377,6 +378,45 @@ fn the_deep_decode_goes_on_and_off_while_listening() {
     r.end();
 }
 
+/// While this station sends, the waterfall stands still, unless the user wants otherwise. The messages are read as always.
+#[test]
+fn the_waterfall_stands_still_while_sending() {
+    let r = Run::new("stands-still", |_| ());
+    let first = Mode::Ft8.period_of(now()) - 120_000;
+    let (next, wait) = channel();
+    r.engine.listen_live(Box::new(OneByOne(first, wait)));
+    let heard = |n: i64| r.engine.lock().periods.iter().filter(|p| p.at == first + n * 15_000).map(|p| p.heard.len()).sum::<usize>();
+    let rows = || r.engine.lock().waterfall.made;
+    r.until("the first period", || heard(0) >= 8);
+    let usual = (heard(0), rows());
+    assert!(usual.1 > 80);
+    // Without a radio: what goes out goes nowhere.
+    let send = |on: bool| {
+        let mut s = r.engine.lock();
+        assert!(!s.output.on_air());
+        s.set_sending(on, now());
+        s.tune(on, now());
+        assert_eq!(s.on_air.is_some(), on);
+    };
+    send(true);
+    next.send(()).unwrap();
+    r.until("the second period", || heard(1) >= 8);
+    assert_eq!((heard(1), rows()), usual, "nothing new in the picture, and every message");
+    send(false);
+    next.send(()).unwrap();
+    r.until("the third period", || heard(2) >= 8);
+    let two = rows();
+    assert!((2 * usual.1 - 6..=2 * usual.1 + 6).contains(&two), "{two}");
+    r.engine.change(|c| c.fall_goes_on = true);
+    send(true);
+    next.send(()).unwrap();
+    r.until("the fourth period", || heard(3) >= 8);
+    assert!(rows() > two + 80);
+    send(false);
+    drop(next);
+    r.end();
+}
+
 /// On a slow PC the second look ends by itself, and what it found stays.
 #[test]
 fn the_second_look_ends_after_a_while() {
@@ -603,6 +643,14 @@ fn a_second_copy_has_its_own_settings_and_the_same_log() {
     two.run();
     one.engine.lock().put_in_log(Entry { call: "K1ABC".into(), band: "20m".into(), mode: "FT8".into(), began: now(), ended: now(), ..Entry::default() }).unwrap();
     one.until("the log", || two.lock().log.has("K1ABC", "20m"));
+    // Whom one called, the other knows too. That is in a file of its own, and the log stays as it was.
+    let log = std::fs::read(folder.join("armchaircopy-log.adi")).unwrap();
+    assert!(!folder.join("armchaircopy-contacts.db").exists());
+    one.engine.lock().history.add(Attempt { times: 6, ..Attempt::new("JA1XYZ", "20m", "FT8", now()) }).unwrap();
+    one.until("the list", || two.lock().history.all.iter().any(|a| a.call == "JA1XYZ" && a.times == 6));
+    assert!(folder.join("armchaircopy-contacts.db").exists());
+    assert_eq!(std::fs::read(folder.join("armchaircopy-log.adi")).unwrap(), log);
+    assert_eq!(one.engine.other_copies(), ["Hall"]);
     two.shut_down();
     for name in ["", "../x", "a-b", "x.y", " x"] {
         assert!(!is_copy_name(name), "{name}");

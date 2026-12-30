@@ -135,7 +135,7 @@ const GROUPS: [Group; 57] = [
     g(Page::Programs, "WSPRnet", "upload spots internet reporting wspr", slow::wsprnet),
     g(Page::Look, "Colours and size", "font theme dark light", look),
     g(Page::Look, "Language", "taal nederlands dutch english translation", language),
-    g(Page::Look, "The list the program opens with", "start startup first default begin main screen calling now all messages near you band activity rx frequency active stations", first_list),
+    g(Page::Look, "The main screen", "list opens with start startup first default begin calling now all messages near you band activity rx frequency active stations waterfall while sending transmitting freeze stands still full duplex deep decode tick", main_screen),
     g(Page::Look, "Lists", "decoded text font miles distance blank line period tail newest country principal prefix highlight dx call grid in message", lists_look),
     g(Page::Look, "Waterfall", "palette gain zero flatten start hz bins speed spectrum cumulative current n avg timestamp", waterfall),
     g(Page::Program, "A second radio", "rig name second copy instance two radios", copies),
@@ -1362,9 +1362,12 @@ pub fn language(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     choose(ui, &mut c.language, &[(Language::English, "English"), (Language::Dutch, "Nederlands")]);
 }
 
-fn first_list(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
-    choose(ui, &mut c.first_list, &[(List::All, "All messages"), (List::Callers, "Calling now"), (List::Here, "Near you")]);
+fn main_screen(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    named(ui, "Opens with", |ui| choose(ui, &mut c.first_list, &[(List::All, "All messages"), (List::Callers, "Calling now"), (List::Here, "Near you")]));
     muted(ui, "On the main screen you choose another list whenever you like. An expedition always begins with its callers.");
+    tick(ui, &mut c.fall_goes_on, "The waterfall goes on while you send");
+    muted(ui, "Without this it stands still until you are done, so that you can still see what was there.");
+    tick(ui, &mut c.show_deep, "Show the tick for the deep decode, at the bottom left");
 }
 
 fn lists_look(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {

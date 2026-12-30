@@ -231,6 +231,11 @@ impl Log {
         self.path.as_deref()
     }
 
+    /// Another one after every change: how many contacts, and how long the file is.
+    pub fn size(&self) -> (usize, u64) {
+        (self.entries.len(), self.length)
+    }
+
     /// When the last contact with this station began, and all the bands, if there was one before this time.
     pub fn before(&self, call: &str, until: Ms) -> Option<(Ms, Vec<String>)> {
         let mut last = None;

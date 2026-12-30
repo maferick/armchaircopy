@@ -12,6 +12,7 @@ pub mod directed;
 pub mod engine;
 pub mod fetch;
 pub mod fox;
+pub mod history;
 pub mod log;
 pub mod message;
 pub mod mode;

@@ -14,6 +14,7 @@ use armchaircopy::contest::Activity;
 use armchaircopy::decoder::{Ask, Decode, Decoder, Deeper, Depth, LookAgain, RATE, best};
 use armchaircopy::engine::{Engine, Options};
 use armchaircopy::station::Second;
+use armchaircopy::history::{Attempt, History, Said};
 use armchaircopy::log::{Entry, Log};
 use armchaircopy::sending::Output;
 use armchaircopy::radio::fetched::Hamlib;
@@ -107,6 +108,7 @@ impl Studio {
         // Never run, so it touches no sound and no network. The settings file is never written.
         let engine = Engine::new(Options { config: folder.join("no-such-settings.json"), test: true, test_port: 47_000, exe: None, spot_server: None, wspr_server: None, update_server: None });
         let start = parse("20261228", "140500").expect("a real time");
+        engine.lock().history = History::default();
         let mut window = Window::new(engine);
         window.stopped_at = Some(start);
         window.welcome = false;
@@ -260,6 +262,31 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     s.set(Config { look: Look::Dark, ..s.window.engine.config() });
     s.window.list = List::Callers;
     s.picture("calling-now")?;
+    // Whom this station worked and tried, with one of them open.
+    {
+        let mut station = s.window.engine.lock();
+        let mode = Mode::Ft8.period_ms();
+        let mut tried = |call: &str, ago: Ms, times, received, busy: Option<&str>| {
+            let at = Mode::Ft8.period_of(t - ago * 60_000);
+            let mut a = Attempt { times, received, answered: received.is_some(), busy_with: busy.map(Into::into), ..Attempt::new(call, "20m", "FT8", at) };
+            if received.is_some() {
+                let said = [(false, format!("CQ {call} FN42")), (true, format!("{call} PA0BWL AA00")), (false, format!("PA0BWL {call} -18")), (true, format!("{call} PA0BWL R-09")), (true, format!("{call} PA0BWL R-09"))];
+                let when = [0, 1, 2, 3, 5];
+                a.messages = said.into_iter().zip(when).map(|((ours, text), n)| Said { at: at + n * mode, ours, text }).collect();
+            }
+            station.history.add(a)
+        };
+        tried("JA1XYZ", 190, 6, None, None)?;
+        tried("G4ABC/P", 24, 2, None, Some("KA1ABC"))?;
+        tried("K1ABC", 6, 3, Some(-18), None)?;
+    }
+    s.window.list = List::Contacts;
+    // The first line.
+    s.click = Some(pos2(300.0, 341.0));
+    let was = s.window.selected.clone();
+    s.picture("contacts")?;
+    s.window.selected = was;
+    s.window.list = List::Callers;
     let c = s.window.engine.config();
     s.set(Config { updates: Looking { newest: Some("9.9.9".into()), ..Looking::default() }, ..c.clone() });
     s.picture("new-version")?;
@@ -537,6 +564,7 @@ mod tests {
             "list-holds",
             "cq-for-others",
             "calling-now",
+            "contacts",
             "new-version",
             "settings-new-version",
             "deep-messages",

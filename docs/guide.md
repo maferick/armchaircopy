@@ -16,8 +16,8 @@ No radio at hand? Choose **Listen to an example** in the menu. You then see a bu
 ## The screen
 
 - **At the top:** the mode, the band, the time in UTC, and a bar that fills up during each period. A period of FT8 takes 15 seconds, and one of FT4 takes 7.5. The other modes are behind **Slow**.
-- **The waterfall** shows the band. Each signal is a stripe. The red mark is the place where you send.
-- **The list** opens with **All messages**: everything that was heard, with the newest at the bottom. Green calls CQ, and orange is for you. **Calling now** shows only the stations that you can answer. **Near you** shows what is said at the place that you listen to. In Settings, Look you choose which list the program opens with.
+- **The waterfall** shows the band. Each signal is a stripe. The red mark is the place where you send. While you send it stands still. In Settings, Look you can let it go on.
+- **The list** opens with **All messages**: everything that was heard, with the newest at the bottom. Green calls CQ, and orange is for you. **Calling now** shows only the stations that you can answer. **Near you** shows what is said at the place that you listen to. **Contacts** shows whom you worked and called. In Settings, Look you choose which list the program opens with.
 - **On the right:** the switch for sending, and your contact. The large button is always the next thing to do.
 - **At the bottom right:** whether the sound is good and the clock is right.
 
@@ -58,6 +58,8 @@ Sending goes off when nobody touched the program for ten minutes.
 A complete contact goes in the log by itself. To add a name or change the times first, choose **Show a form first** in Settings, Log.
 
 The log is the file `armchaircopy-log.adi`, next to the program. Other logging programs can read it. **Take over another log** in the menu adds the contacts of WSJT-X, so that the program knows whom you worked before.
+
+**Looking for a station from before?** Click **Contacts** above the list on the main screen. It shows whom you worked and whom you called, also when nobody answered, with the newest at the top. Type a part of the call sign to find a station. A click on a line shows what went back and forth. If you hear that station now, you can answer it right there. This list has a file of its own, `armchaircopy-contacts.db`, so your log has only the contacts that you made.
 
 ## What is new for you
 

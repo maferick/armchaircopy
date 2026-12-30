@@ -95,6 +95,11 @@ impl Waterfall {
         }
     }
 
+    /// It stands still. What comes after it does not belong to the last sound.
+    pub fn pause(&mut self) {
+        self.waiting.clear();
+    }
+
     pub fn clear(&mut self) {
         (self.floor, self.waiting, self.rows) = (None, VecDeque::new(), VecDeque::new());
     }
@@ -103,6 +108,19 @@ impl Waterfall {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn after_a_pause_it_goes_on_with_the_new_sound() {
+        let mut w = Waterfall::default();
+        let second = vec![0.01; RATE as usize];
+        w.push(&second, 1000);
+        let was = w.rows.len();
+        w.pause();
+        w.push(&second, 14_000);
+        assert_eq!(w.rows.len(), 2 * was);
+        // Not one row of both.
+        assert!(w.rows[was - 1].at <= 1000 && w.rows[was].at >= 13_000 + (WINDOW as Ms * 1000 / RATE as Ms));
+    }
 
     #[test]
     fn a_tone_is_bright_at_its_own_place() {

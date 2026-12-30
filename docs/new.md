@@ -2,8 +2,18 @@
 
 ## Version 0.5.1
 
+**A new list, Contacts**, shows whom you worked and whom you called, with the newest at the top. Each line says how it went: in your
+log, not finished, or no answer. Type a part of a call sign to find a station. A click on a line shows what went back and forth, and if
+you hear that station now, you can answer it right there. Your log stays as it was, with only the contacts that you made. The list has
+a file of its own, `armchaircopy-contacts.db`.
+
+**The waterfall stands still while you send**, so you still see what was there.
+
 **The deep decode has a tick on the main screen**, at the bottom left, so you can turn it on and off while you operate. It is the same
 setting as in Settings, Listening.
+
+**Settings, Look has a new part, The main screen.** There you choose whether the waterfall goes on while you send, whether the tick for
+the deep decode is there, and which list the program opens with.
 
 The guide and the screens are shorter: they say what a button or a setting does, and leave it at that. This is in English and in Dutch.
 

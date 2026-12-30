@@ -74,6 +74,8 @@ pub enum List {
     All,
     /// What is near the place that the user listens to, and everything of the contact.
     Here,
+    /// Whom this station worked and whom it tried.
+    Contacts,
 }
 
 /// Which periods are kept as recordings.
@@ -353,6 +355,10 @@ pub struct Config {
     pub newest_on_top: bool,
     /// The list that the program opens with.
     pub first_list: List,
+    /// The waterfall goes on while this station sends. Otherwise it stands still.
+    pub fall_goes_on: bool,
+    /// The tick for the deep decode is on the main screen too.
+    pub show_deep: bool,
     /// Marks the station of now, and its locator, in every message.
     pub mark_call: bool,
     pub mark_grid: bool,
@@ -489,6 +495,8 @@ impl Default for Config {
             period_lines: true,
             newest_on_top: false,
             first_list: List::All,
+            fall_goes_on: false,
+            show_deep: true,
             mark_call: true,
             mark_grid: true,
             language: Language::English,

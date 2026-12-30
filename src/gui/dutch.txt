@@ -63,9 +63,62 @@ This is a trial build, only for testing. It was never published.
 Dit is een proefversie, alleen om te testen. Hij is nooit gepubliceerd.
 Version {} did not start on this PC, so the old one is back.
 Versie {} startte niet op deze pc, dus de oude is terug.
-# The list at the start
-The list the program opens with
-De lijst waarmee het programma begint
+# What is on the main screen
+The main screen
+Het hoofdscherm
+Opens with
+Begint met
+The waterfall goes on while you send
+De waterval loopt door terwijl je zendt
+Without this it stands still until you are done, so that you can still see what was there.
+Zonder dit staat hij stil tot je klaar bent, zodat je nog ziet wat er was.
+Show the tick for the deep decode, at the bottom left
+Toon het vinkje voor diep decoderen, linksonder
+# The list with whom you worked and called
+Whom you worked and whom you called, and how it went
+Wie je gewerkt en geroepen hebt, en hoe het ging
+Country
+Land
+How it went
+Hoe het ging
+In your log
+In je log
+Complete, not in your log
+Compleet, niet in je log
+Not finished
+Niet afgemaakt
+they gave you {}
+ze gaven je {}
+they answered
+ze antwoordden
+No answer
+Geen antwoord
+called once
+één keer geroepen
+called {} times
+{} keer geroepen
+in contact with {}
+in verbinding met {}
+Show all stations again
+Toon weer alle stations
+Find a call sign
+Zoek een roepnaam
+No contacts yet
+Nog geen verbindingen
+Every station that you work or call gets a line here, also when it does not answer.
+Elk station dat je werkt of roept krijgt hier een regel, ook als het niet antwoordt.
+Not found
+Niet gevonden
+You did not work or call a station with this in its call sign.
+Je hebt geen station gewerkt of geroepen met dit in de roepnaam.
+You sent {} and got {}. Locator {}.
+Je gaf {} en kreeg {}. Locator {}.
+You sent {} and got {}.
+Je gaf {} en kreeg {}.
+You do not hear this station now.
+Je hoort dit station nu niet.
+Heard at {}: {}
+Gehoord om {}: {}
 On the main screen you choose another list whenever you like. An expedition always begins with its callers.
 Op het hoofdscherm kies je een andere lijst wanneer je wilt. Een expeditie begint altijd met haar roepers.
 # The sound when somebody calls

@@ -18,6 +18,7 @@ use crate::contact::Heard;
 use crate::contest::Activity;
 use crate::country::{self, Countries};
 use crate::decoder::{Ask, Decoder, Depth, Late, LookAgain, RATE, Rest, best, best_again, calm_down};
+use crate::history::History;
 use crate::log::Log;
 use crate::message::{Message, is_call, is_locator, is_whole_call};
 use crate::mode::Mode;
@@ -193,6 +194,11 @@ pub fn log_path(config: &Path) -> PathBuf {
     config.with_file_name("armchaircopy-log.adi")
 }
 
+/// They share this too: who was called and what came of it.
+pub fn history_path(config: &Path) -> PathBuf {
+    config.with_file_name("armchaircopy-contacts.db")
+}
+
 /// What the name of the settings file adds to armchaircopy: "-Hall" for armchaircopy-Hall.json. Other files that
 /// belong to only one copy get it too, so that two copies do not write over each other.
 fn copy_of(config: &Path) -> String {
@@ -235,7 +241,7 @@ pub fn begin_copy(folder: &Path, copy: &str) -> Result<()> {
     }
     let (c, _) = Config::load(&settings_of(folder, ""));
     let telling = Telling { name: format!("Armchair Copy {copy}"), ..Telling::default() };
-    Config { call: c.call, locator: c.locator, operator: c.operator, region: c.region, look: c.look, size: c.size, language: c.language, first_list: c.first_list, updates: Looking { on: c.updates.on, ..Looking::default() }, bell: c.bell, marks: c.marks, telling, ..Config::default() }.save(&to)
+    Config { call: c.call, locator: c.locator, operator: c.operator, region: c.region, look: c.look, size: c.size, language: c.language, first_list: c.first_list, fall_goes_on: c.fall_goes_on, show_deep: c.show_deep, updates: Looking { on: c.updates.on, ..Looking::default() }, bell: c.bell, marks: c.marks, telling, ..Config::default() }.save(&to)
 }
 
 impl Engine {
@@ -247,7 +253,9 @@ impl Engine {
             Log::in_memory(vec![])
         });
         let mut station = Station::new(&config, log, output(&config, &o.config, None, None));
-        station.note = note.map(|n| (now(), n));
+        let (history, damaged) = History::open_or_begin(&history_path(&o.config));
+        station.history = history;
+        station.note = note.or(damaged).map(|n| (now(), n));
         let folder = o.config.parent().unwrap_or(Path::new("."));
         if let Some(c) = std::fs::read(folder.join(country::FILE)).ok().and_then(|b| Countries::read(&String::from_utf8_lossy(&b)).ok()) {
             station.countries = Arc::new(c);
@@ -343,7 +351,12 @@ impl Engine {
     /// Ends all threads. Sending is off at once.
     pub fn shut_down(&self) {
         self.stop.store(true, Relaxed);
-        self.lock().set_sending(false, now());
+        {
+            let mut s = self.lock();
+            s.set_sending(false, now());
+            s.end_attempt(now());
+            s.history.close();
+        }
         *self.running.lock().unwrap() = None;
         self.save_station();
         self.save(true);
@@ -831,7 +844,12 @@ impl Engine {
                     if let Some(there) = measured {
                         s.say(now(), if there { "The station was measured." } else { "There is no steady signal on that frequency." });
                     }
-                    s.waterfall.push(&samples, end);
+                    // Everything else goes on: the period is decoded and recorded as always.
+                    if s.on_air.is_some() && !s.set.fall_goes_on {
+                        s.waterfall.pause();
+                    } else {
+                        s.waterfall.push(&samples, end);
+                    }
                     if heard_ms >= 500 {
                         s.level_db = Some(20.0 * loudest.max(1e-6).log10());
                         (loudest, heard_ms) = (0.0, 0);
@@ -1051,9 +1069,13 @@ impl Engine {
     /// Another copy of the program may have put a contact in the same log.
     fn look_at_log(&self) {
         let mut s = self.lock();
-        if s.log.changed_outside() && s.log.again().is_ok() {
+        let more = s.history.look_again();
+        let log = s.log.changed_outside() && s.log.again().is_ok();
+        if log {
             s.compare_again();
-            drop(s);
+        }
+        drop(s);
+        if log || more {
             self.changed();
         }
     }

@@ -12,6 +12,7 @@ mod logbook;
 mod menu;
 pub mod measure;
 mod pace;
+mod past;
 mod painter;
 pub mod pictures;
 mod settings;
@@ -109,6 +110,7 @@ pub struct Window {
     welcome: bool,
     draft: settings::Draft,
     fall: waterfall::Texture,
+    past: past::Past,
     todo: Vec<Do>,
     /// Where the right button was used in the waterfall.
     clicked_hz: f32,
@@ -190,6 +192,7 @@ impl Window {
             welcome,
             draft: settings::Draft::default(),
             fall: waterfall::Texture::default(),
+            past: past::Past::default(),
             todo: vec![],
             clicked_hz: 1500.0,
             extra: None,
@@ -535,7 +538,7 @@ impl Window {
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     // The same tick as in the settings. It has its place here, so that a note never moves it.
-                    let tick = self.view == View::Main && config.mode == Mode::Ft8;
+                    let tick = self.view == View::Main && config.mode == Mode::Ft8 && config.show_deep;
                     if tick {
                         let mut on = config.deeper;
                         let hint = "Looks a second time for very weak messages in FT8. Those get a small clock in front.";
@@ -575,10 +578,14 @@ impl Window {
             if !contacts {
                 ui.label(rich("Whom you hear").font(strong(17.0)));
             }
-            for (list, text) in [(List::Callers, "Calling now"), (List::All, "All messages"), (List::Here, "Near you")].into_iter().filter(|_| contacts) {
+            for (list, text) in [(List::Callers, "Calling now"), (List::All, "All messages"), (List::Here, "Near you"), (List::Contacts, "Contacts")].into_iter().filter(|_| contacts) {
                 let text = rich(text).font(strong(17.0));
                 let r = ui.add(egui::Button::new(text).selected(self.list == list));
-                let r = if list == List::Here { r.on_hover_text(tr("Messages at the place that you listen to, and everything of your contact")) } else { r };
+                let r = match list {
+                    List::Here => r.on_hover_text(tr("Messages at the place that you listen to, and everything of your contact")),
+                    List::Contacts => r.on_hover_text(tr("Whom you worked and whom you called, and how it went")),
+                    _ => r,
+                };
                 if r.clicked() {
                     self.list = list;
                 }
@@ -592,6 +599,9 @@ impl Window {
             }
             self.says_it_holds(ui);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if self.list == List::Contacts && contacts {
+                    return self.find_past(ui);
+                }
                 // Nobody is answered in WSPR, so nothing is followed.
                 let lock = if config.hold || !contacts { icon::LOCK_SIMPLE } else { icon::LOCK_SIMPLE_OPEN };
                 let hint = if !contacts { "In WSPR you always send here." } else if config.hold { "You always send here. Click to let it follow the station that you answer." } else { "It follows the station that you answer. Click to keep it here." };
@@ -603,7 +613,10 @@ impl Window {
                 if r.on_hover_text(tr("Drag it, or click and type")).changed() {
                     self.change(move |c| c.send_hz = hz);
                 }
-                ui.label(rich("You send at").font(body(13.0)).color(pal(ui.ctx()).muted));
+                // A small window has no room for it.
+                if ui.available_width() > 84.0 {
+                    ui.label(rich("You send at").font(body(13.0)).color(pal(ui.ctx()).muted));
+                }
             });
         });
         self.list_at = Some(ui.available_rect_before_wrap());
@@ -611,6 +624,7 @@ impl Window {
             _ if !config.mode.has_contacts() => self.heard(ui, s, config),
             List::Callers if s.is_fox() => self.fox_list(ui, s, config),
             List::Callers => self.callers(ui, s, callers),
+            List::Contacts => self.past(ui, s, config),
             _ => self.heard(ui, s, config),
         }
     }
@@ -794,6 +808,7 @@ mod tests {
             theme::apply(&ctx, armchaircopy::config::Look::Dark, 1.0);
             engine.pretend(Config { call: "PA0BWL".into(), locator: "AA00".into(), dial: 14_074_000, first_list: list, ..Config::default() });
             engine.lock().follow(&engine.config());
+            engine.lock().history = Default::default();
             let mut window = Window::new(engine);
             window.welcome = false;
             let mut h = Hands { ctx, window, time: 0.0, height: 800.0 };
@@ -961,6 +976,83 @@ mod tests {
             h.click(60.0, 780.0);
             assert!(h.config().deeper, "{mode:?}");
         }
+    }
+
+    #[test]
+    fn whom_you_worked_and_tried_is_in_one_list() {
+        use armchaircopy::history::Attempt;
+        use armchaircopy::log::Entry;
+        use past::How;
+        let mut h = Hands::new();
+        let t = 1_798_466_700_000;
+        let tried = |call: &str, minutes: i64| Attempt { times: 2, ..Attempt::new(call, "20m", "FT8", t + minutes * 60_000) };
+        let logged = |call: &str, band: &str, minutes: i64| Entry { call: call.into(), band: band.into(), mode: "FT8".into(), sent: "-09".into(), received: "-03".into(), began: t + minutes * 60_000, ended: t + minutes * 60_000 + 75_000, ..Entry::default() };
+        {
+            let mut s = h.window.engine.lock();
+            s.log = armchaircopy::log::Log::in_memory(vec![logged("GM4ABC", "20m", 1), logged("K1ABC", "20m", 30), logged("K1ABC", "40m", 200)]);
+            s.history.add(Attempt { answered: true, complete: true, logged: true, ..tried("K1ABC", 30) }).unwrap();
+            s.history.add(tried("JA1XYZ", 10)).unwrap();
+            s.history.add(Attempt { answered: true, received: Some(-18), ..tried("K1ABC", 20) }).unwrap();
+            s.history.add(Attempt { busy_with: Some("G4ABC".into()), ..tried("W9XYZ", 40) }).unwrap();
+            s.history.add(Attempt { answered: true, complete: true, ..tried("KA1ABC", 50) }).unwrap();
+        }
+        h.window.list = List::Contacts;
+        h.frame(vec![]);
+        let shown = |h: &Hands| h.window.past.lines.iter().map(|l| (l.call.clone(), l.how.clone())).collect::<Vec<_>>();
+        let line = |call: &str, how| (call.to_string(), how);
+        let all = [
+            line("K1ABC", How::Logged),
+            line("KA1ABC", How::Whole),
+            line("W9XYZ", How::Busy("G4ABC".into())),
+            line("K1ABC", How::Logged),
+            line("K1ABC", How::Halfway(Some(-18))),
+            line("JA1XYZ", How::Silent(2)),
+            line("GM4ABC", How::Logged),
+        ];
+        assert_eq!(shown(&h), all);
+        // The search.
+        let top = h.window.list_at.unwrap().min;
+        h.click(860.0, top.y - 18.0);
+        h.write("k1");
+        h.frame(vec![]);
+        assert_eq!((h.window.past.find.as_str(), shown(&h).len()), ("K1", 3));
+        assert_eq!(h.window.list, List::Contacts);
+        h.write("zz");
+        h.frame(vec![]);
+        assert!(shown(&h).is_empty());
+        h.window.past.find.clear();
+        h.frame(vec![Event::PointerMoved(pos2(600.0, 200.0))]);
+        assert_eq!(shown(&h), all);
+        // A station that is there now is chosen with a click, and Enter answers it as always.
+        let at = Mode::Ft8.period_of(time::now());
+        let heard = Heard::new(armchaircopy::decoder::Decode { text: "CQ KA1ABC FN42".into(), dt: 0.1, hz: 900.0, snr: -9.0 });
+        h.window.engine.lock().heard(at, vec![heard], at + 14_000);
+        h.window.selected = None;
+        let first = top.y + 18.0 + 14.0;
+        h.click(300.0, first + 28.0);
+        assert_eq!(h.window.selected.as_ref().map(|(_, h)| h.text.as_str()), Some("CQ KA1ABC FN42"));
+        // One that is not: then there is nobody to answer.
+        h.click(300.0, first);
+        assert!(h.window.selected.is_none());
+        // Whoever is added while the mouse is over the list waits.
+        h.window.engine.lock().history.add(tried("G4ABC", 300)).unwrap();
+        h.frame(vec![Event::PointerMoved(pos2(301.0, first))]);
+        assert_eq!((shown(&h).len(), h.window.held.as_ref().map(|x| x.new)), (7, Some(1)));
+        h.frame(vec![Event::PointerMoved(pos2(600.0, 200.0))]);
+        assert_eq!(shown(&h)[0], line("G4ABC", How::Silent(2)));
+    }
+
+    #[test]
+    fn the_tick_for_the_deep_decode_can_go_from_the_main_screen() {
+        let mut h = Hands::new();
+        h.window.engine.change(|c| c.show_deep = false);
+        h.frame(vec![]);
+        h.click(60.0, 780.0);
+        assert!(!h.config().deeper);
+        h.window.engine.change(|c| c.show_deep = true);
+        h.frame(vec![]);
+        h.click(60.0, 780.0);
+        assert!(h.config().deeper);
     }
 
     #[test]

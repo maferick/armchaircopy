@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
 # Not a call that puts its text on the screen.
-IDS = re.compile(r'(?:from_id_salt|push_id|typed|pick|unique|Grid::new|Panel::\w+|item|with)\((?:ui, )?(?:&?\(?&?format!\()?\(?"[^"]*"')
+IDS = re.compile(r'(?:from_id_salt|id_salt|push_id|typed|pick|unique|Grid::new|Panel::\w+|item|with)\((?:ui, )?(?:&?\(?&?format!\()?\(?"[^"]*"')
 NO_SCREEN = {"pictures.rs", "measure.rs", "painter.rs", "files.rs", "guide.rs", "theme.rs", "words.rs"}
 # Names, keys, and hints that are the same in every language.
 NOT_SHOWN = re.compile(

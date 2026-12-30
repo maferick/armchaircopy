@@ -12,6 +12,7 @@ use crate::country::Countries;
 use crate::decoder::tones_of;
 use crate::contest::{self, Activity, Score};
 use crate::fox::{self, APART_HZ, Fox, Plan};
+use crate::history::{Attempt, History, Said};
 use crate::log::{Entry, Log};
 use crate::message::{Message, Says, base, is_grid, is_whole_call, report, same_station, text_is_for};
 use crate::mode::Mode;
@@ -102,6 +103,9 @@ pub struct Station {
     pub by_hand: bool,
     pub output: Box<dyn Output>,
     pub log: Log,
+    /// Who was called and answered, with what came of it, and the one of now.
+    pub history: History,
+    trying: Option<Attempt>,
     /// A contact that waits until the user looked at it.
     pub to_log: Option<Entry>,
     pub countries: Arc<Countries>,
@@ -161,6 +165,8 @@ impl Station {
             worked: Worked::new(&log.entries, &countries, c.counting),
             countries,
             log,
+            history: History::default(),
+            trying: None,
             to_log: None,
             lotw: HashMap::new(),
             painted: HashMap::new(),
@@ -351,6 +357,7 @@ impl Station {
         if !self.recording {
             (self.decoded, self.open) = (Some(at), Some(at));
             self.who_calls(&heard, at);
+            self.they_said(&heard, at);
             // By the moon a signal takes 2.7 seconds. Then it says nothing about the clock.
             if !matches!(self.set.mode, Mode::Jt65(_) | Mode::Jt4(_)) {
                 self.clock.heard(at, heard.iter().map(|h| (&h.message, h.dt)));
@@ -441,6 +448,7 @@ impl Station {
         }
         if !self.recording && self.open == Some(at) {
             self.who_calls(&heard, at);
+            self.they_said(&heard, at);
             let period = self.set.mode.period_of(now);
             let too_late = now > period + self.set.mode.starts_ms();
             if too_late {
@@ -475,7 +483,58 @@ impl Station {
         self.events.push(Event::Erased);
     }
 
+    /// Whether what is kept about an attempt is about the contact of now.
+    fn is_trying(&self) -> bool {
+        self.trying.as_ref().is_some_and(|t| self.sequence.with().is_some_and(|c| c.call == t.call && c.began == t.began))
+    }
+
+    /// Keeps what they said to this station in the contact of now.
+    fn they_said(&mut self, heard: &[Heard], at: Ms) {
+        let Some(t) = &mut self.trying else { return };
+        for h in heard.iter().filter(|h| h.message.is_for(&self.set.call) && h.message.from().is_some_and(|f| same_station(f, &t.call))) {
+            t.answered = true;
+            t.messages.push(Said { at, ours: false, text: h.text.clone() });
+        }
+    }
+
+    /// Keeps what goes out in the contact of now. What nobody can hear is no attempt.
+    fn we_said(&mut self, text: &str, period: Ms) {
+        if !self.output.on_air() || self.sequence.with().is_none() {
+            return;
+        }
+        if !self.is_trying() {
+            self.end_attempt(period);
+        }
+        let Some(c) = self.sequence.with() else { return };
+        let t = self.trying.get_or_insert_with(|| {
+            let mut t = Attempt::new(&c.call, &self.set.band, self.set.mode.name(), c.began);
+            // The message that it answers.
+            let first = self.periods.iter().filter(|p| p.at == c.began).flat_map(|p| &p.heard).filter(|h| h.message.from().is_some_and(|f| same_station(f, &c.call)));
+            t.messages = first.clone().map(|h| Said { at: c.began, ours: false, text: h.text.clone() }).collect();
+            t.answered = first.clone().any(|h| h.message.is_for(&self.set.call));
+            t
+        });
+        (t.grid, t.sent, t.received) = (c.grid.clone(), c.sent, c.received);
+        (t.ended, t.times) = (period + self.set.mode.period_ms(), t.times + 1);
+        t.messages.push(Said { at: period, ours: true, text: text.into() });
+    }
+
+    /// The contact of now is over, in whatever way. What came of it goes in the list.
+    pub fn end_attempt(&mut self, now: Ms) {
+        let Some(t) = self.trying.take() else { return };
+        if let Err(e) = self.history.add(t) {
+            self.say(now, format!("{e:#}."));
+        }
+    }
+
     fn on_news(&mut self, news: News, now: Ms) {
+        if let Some(t) = &mut self.trying {
+            match &news {
+                News::Complete(c) if c.call == t.call => (t.complete, t.grid, t.sent, t.received) = (true, c.grid.clone(), c.sent, c.received),
+                News::Busy { call, with } if *call == t.call => t.busy_with = Some(with.clone()),
+                _ => {}
+            }
+        }
         let text = match news {
             News::Complete(c) => {
                 let entry = self.fill_in(Entry::of(&c, &self.set.band, self.set.mode, self.set.dial + self.sent_hz.unwrap_or(self.set.send_hz) as u64));
@@ -521,6 +580,11 @@ impl Station {
         self.count();
         kept?;
         self.worked.add(&e, &self.countries);
+        match &mut self.trying {
+            Some(t) if t.is_near(&e) => t.logged = true,
+            // The log is what counts, and that has it.
+            _ => _ = self.history.went_in_log(&e),
+        }
         self.events.push(Event::Logged(Box::new(e)));
         Ok(())
     }
@@ -534,6 +598,9 @@ impl Station {
 
     /// Call this often. Sends what is due, once in every period.
     pub fn tick(&mut self, now: Ms) {
+        if !self.is_trying() {
+            self.end_attempt(now);
+        }
         // The contact ended in another way than with a last message of ours: they gave up, or it was stopped.
         if self.last_one && self.sequence.step().is_none() && self.off_at.is_none() && !self.is_fox() {
             self.set_sending(false, now);
@@ -680,6 +747,7 @@ impl Station {
         match what {
             What::Message(_, text) => {
                 self.on_air = Some(on_air(text.clone(), mode.lasts_s()));
+                self.we_said(&text, period);
                 if self.free.take_if(|f| *f == text).is_none() {
                     if self.sequence.step().is_some_and(|s| s >= Step::RogerBye) {
                         self.morse_due = self.set.morse_after_bye;
@@ -1019,6 +1087,87 @@ mod tests {
 
     fn heard(text: &str) -> Heard {
         Heard::new(Decode { text: text.into(), dt: 0.1, hz: 900.0, snr: -9.0 })
+    }
+
+    /// The same, but somebody could hear it.
+    struct Air(Ear);
+
+    impl Output for Air {
+        fn name(&self) -> String {
+            self.0.name()
+        }
+        fn send(&mut self, begins: Ms, text: &str, sound: Vec<f32>) -> anyhow::Result<()> {
+            self.0.send(begins, text, sound)
+        }
+        fn on_air(&self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn who_was_called_is_kept_with_what_came_of_it() {
+        let (mut s, ear) = station("PA0BWL");
+        s.output = Box::new(Air(ear));
+        s.clock.server_says(T, 0.0);
+        s.set_sending(true, T);
+        s.set.rules.tries = 2;
+        s.follow(&s.set.clone());
+        let mut at = T;
+        // One period of what they say, and one of ours.
+        let mut round = |s: &mut Station, texts: &[&str]| {
+            s.heard(at, texts.iter().map(|t| heard(t)).collect(), at + 14_300);
+            at += PERIOD_MS;
+            (0..60).for_each(|i| s.tick(at + i * 250));
+            s.heard(at, vec![], at + 14_300);
+            at += PERIOD_MS;
+            at - 2 * PERIOD_MS
+        };
+        // Nobody answers.
+        let cq = round(&mut s, &["CQ K1ABC FN42"]);
+        assert!(s.history.all.is_empty(), "nobody was called yet");
+        s.answer(cq, &heard("CQ K1ABC FN42"), cq + 2 * PERIOD_MS - 200);
+        (0..3).for_each(|_| _ = round(&mut s, &[]));
+        // One that answers, and is gone then.
+        let cq = round(&mut s, &["CQ JA1XYZ PM95"]);
+        s.answer(cq, &heard("CQ JA1XYZ PM95"), cq + 2 * PERIOD_MS - 200);
+        round(&mut s, &[]);
+        round(&mut s, &["PA0BWL JA1XYZ -18"]);
+        (0..3).for_each(|_| _ = round(&mut s, &[]));
+        // One that is in contact with somebody else.
+        let cq = round(&mut s, &["CQ W9XYZ EN37"]);
+        s.answer(cq, &heard("CQ W9XYZ EN37"), cq + 2 * PERIOD_MS - 200);
+        round(&mut s, &[]);
+        round(&mut s, &["G4ABC W9XYZ -10"]);
+        // One that becomes a contact.
+        let cq = round(&mut s, &["CQ GM4ABC IO85"]);
+        s.answer(cq, &heard("CQ GM4ABC IO85"), cq + 2 * PERIOD_MS - 200);
+        round(&mut s, &[]);
+        round(&mut s, &["PA0BWL GM4ABC -03"]);
+        round(&mut s, &["PA0BWL GM4ABC RR73"]);
+        round(&mut s, &[]);
+        let all: Vec<_> = s.history.all.iter().map(|a| (a.call.as_str(), a.times, a.answered, a.received, a.busy_with.as_deref(), a.complete, a.logged)).collect();
+        assert_eq!(all[0], ("K1ABC", 2, false, None, None, false, false));
+        assert_eq!(all[1], ("JA1XYZ", 3, true, Some(-18), None, false, false));
+        assert_eq!(all[2], ("W9XYZ", 1, false, None, Some("G4ABC"), false, false));
+        assert_eq!(all[3], ("GM4ABC", 3, true, Some(-3), None, true, true));
+        assert_eq!(all.len(), 4);
+        let said: Vec<_> = s.history.all[3].messages.iter().map(|m| (m.ours, m.text.as_str())).collect();
+        assert_eq!(said, [(false, "CQ GM4ABC IO85"), (true, "GM4ABC PA0BWL AA00"), (false, "PA0BWL GM4ABC -03"), (true, "GM4ABC PA0BWL R-09"), (false, "PA0BWL GM4ABC RR73"), (true, "GM4ABC PA0BWL 73")]);
+        // The log only has the one that was made.
+        assert_eq!(s.log.entries.iter().map(|e| e.call.as_str()).collect::<Vec<_>>(), ["GM4ABC"]);
+        assert!(s.history.all[3].is(&s.log.entries[0]));
+        // Stopped by the user, and in practice.
+        let cq = round(&mut s, &["CQ G4ABC IO91"]);
+        s.answer(cq, &heard("CQ G4ABC IO91"), cq + 2 * PERIOD_MS - 200);
+        round(&mut s, &[]);
+        s.stop(cq + 4 * PERIOD_MS);
+        s.tick(cq + 4 * PERIOD_MS + 100);
+        assert_eq!((s.history.all.len(), s.history.all[4].call.as_str()), (5, "G4ABC"));
+        s.output = Box::new(Ear::default());
+        let cq = round(&mut s, &["CQ KA1ABC FN42"]);
+        s.answer(cq, &heard("CQ KA1ABC FN42"), cq + 2 * PERIOD_MS - 200);
+        (0..4).for_each(|_| _ = round(&mut s, &[]));
+        assert_eq!(s.history.all.len(), 5, "nobody could hear that");
     }
 
     #[test]

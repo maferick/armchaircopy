@@ -16,8 +16,8 @@ Geen radio bij de hand? Kies **Luister naar een voorbeeld** in het menu. Dan zie
 ## Het scherm
 
 - **Bovenaan:** de mode, de band, de tijd in UTC en een balk die in elke periode volloopt. Een periode van FT8 duurt 15 seconden, een van FT4 duurt 7,5. De andere modes zitten achter **Langzaam**.
-- **De waterval** laat de band zien. Elk signaal is een streep. Het rode teken is de plek waar jij zendt.
-- **De lijst** begint met **Alle berichten**: alles wat er gehoord is, met het nieuwste onderaan. Groen roept CQ, en oranje is voor jou. **Roept nu** toont alleen de stations die je kunt antwoorden. **Bij jou** toont wat er gezegd wordt op de plek waar je luistert. In Instellingen, Uiterlijk kies je met welke lijst het programma begint.
+- **De waterval** laat de band zien. Elk signaal is een streep. Het rode teken is de plek waar jij zendt. Terwijl je zendt staat hij stil. In Instellingen, Uiterlijk kun je hem laten doorlopen.
+- **De lijst** begint met **Alle berichten**: alles wat er gehoord is, met het nieuwste onderaan. Groen roept CQ, en oranje is voor jou. **Roept nu** toont alleen de stations die je kunt antwoorden. **Bij jou** toont wat er gezegd wordt op de plek waar je luistert. **Verbindingen** toont wie je gewerkt en geroepen hebt. In Instellingen, Uiterlijk kies je met welke lijst het programma begint.
 - **Rechts:** de schakelaar voor het zenden, en je verbinding. De grote knop is altijd het volgende wat je kunt doen.
 - **Rechtsonder:** of het geluid goed is en of de klok gelijk loopt.
 
@@ -58,6 +58,8 @@ Zenden gaat uit als tien minuten lang niemand het programma heeft aangeraakt.
 Een complete verbinding komt vanzelf in het log. Wil je eerst een naam toevoegen of de tijden wijzigen, kies dan **Toon eerst een formulier** in Instellingen, Log.
 
 Het log is het bestand `armchaircopy-log.adi`, naast het programma. Andere logprogramma's kunnen het lezen. **Een ander log overnemen** in het menu voegt de verbindingen van WSJT-X toe, zodat het programma weet wie je al gewerkt hebt.
+
+**Zoek je een station van eerder?** Klik op **Verbindingen** boven de lijst op het hoofdscherm. Daar zie je wie je gewerkt en geroepen hebt, ook als er niemand antwoordde, met het nieuwste bovenaan. Typ een deel van de roepnaam om een station te vinden. Een klik op een regel toont wat er heen en weer ging. Hoor je dat station nu, dan kun je het daar meteen antwoorden. Deze lijst heeft een eigen bestand, `armchaircopy-contacts.db`, dus in je log staan alleen de verbindingen die je maakte.
 
 ## Wat nieuw voor je is
 
