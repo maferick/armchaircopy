@@ -337,6 +337,46 @@ fn late_messages_come_one_by_one() {
     r.end();
 }
 
+/// The tick on the main screen can change at any moment. The messages that always come are the same, and
+/// it counts for each period that is not being read yet.
+#[test]
+fn the_deep_decode_goes_on_and_off_while_listening() {
+    let r = Run::new("on-and-off", |_| ());
+    *r.engine.looks_again.lock().unwrap() = Some(Box::new(Another));
+    let first = Mode::Ft8.period_of(now()) - 120_000;
+    let (next, wait) = channel();
+    r.engine.listen_live(Box::new(OneByOne(first, wait)));
+    let heard = |n: i64, late: bool| {
+        let s = r.engine.lock();
+        s.periods.iter().filter(|p| p.at == first + n * 15_000).flat_map(|p| &p.heard).filter(|h| h.late == late).count()
+    };
+    r.until("the first period", || heard(0, false) >= 8);
+    let usual = heard(0, false);
+    // On after a period was read: that one stays as it was, and the next one gets it.
+    r.engine.change(|c| c.deeper = true);
+    next.send(()).unwrap();
+    r.until("the late ones", || heard(1, true) == 2);
+    assert_eq!((heard(0, true), heard(1, false)), (0, usual));
+    // Off while it is looking: it ends at once, and what it found stays.
+    assert!(r.engine.is_busy());
+    let start = Instant::now();
+    r.engine.change(|c| c.deeper = false);
+    r.until("the end", || !r.engine.is_busy());
+    assert!(start.elapsed() < Duration::from_secs(1), "{:?}", start.elapsed());
+    assert!(heard(1, true) == 2 && r.engine.lock().second.is_none());
+    next.send(()).unwrap();
+    r.until("the third period", || heard(2, false) >= 8);
+    r.until("rest", || !r.engine.is_busy());
+    assert_eq!((heard(2, false), heard(2, true)), (usual, 0));
+    // On and off and on again, faster than anything can follow.
+    (0..5).for_each(|n| r.engine.change(|c| c.deeper = n % 2 == 0));
+    next.send(()).unwrap();
+    r.until("late ones again", || heard(3, true) == 2);
+    assert_eq!(heard(3, false), usual);
+    drop(next);
+    r.end();
+}
+
 /// On a slow PC the second look ends by itself, and what it found stays.
 #[test]
 fn the_second_look_ends_after_a_while() {

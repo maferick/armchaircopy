@@ -29,7 +29,7 @@ Geen radio bij de hand? Kies **Luister naar een voorbeeld** in het menu. Dan zie
 - **De lijst staat stil** zolang je er met de muis overheen beweegt, zodat je op het station klikt dat je bedoelt. Nieuwe berichten wachten, en komen zodra de muis weg is of stilligt.
 - **Een geluid als iemand je roept:** zet dat aan in Instellingen, Luisteren. Eerst staat het uit. Het gaat nooit naar het apparaat dat je voor zenden koos. Zit je radio op een andere manier aan deze pc? Kijk daar dan of het geluid niet naar de radio gaat.
 
-**Diep decoderen** is een proef voor heel zwakke stations in FT8. Het staat uit tot je het aanzet in Instellingen, Luisteren. Het programma kijkt dan een tweede keer naar elke periode en zet wat het vindt onder de andere berichten, met een klokje ervoor. Een antwoord op zo'n bericht kan een ronde later uitgaan. Late berichten gaan niet naar PSK Reporter of naar andere programma's.
+**Diep decoderen** is een proef voor heel zwakke stations in FT8. Zet het aan en uit met het vinkje linksonder op het hoofdscherm, wanneer je maar wilt. Hetzelfde vinkje staat in Instellingen, Luisteren. Het programma kijkt dan een tweede keer naar elke periode en zet wat het vindt onder de andere berichten, met een klokje ervoor. Een antwoord op zo'n bericht kan een ronde later uitgaan. Late berichten gaan niet naar PSK Reporter of naar andere programma's.
 
 ## Een station antwoorden
 

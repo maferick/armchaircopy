@@ -51,7 +51,6 @@ as one PC, and a station has room for six.
 
 ## To do
 
-- A first contact on the air.
 - The first update from GitHub, with the next version.
 - GridTracker, JTAlert and Log4OM next to it.
 - Windows 10.

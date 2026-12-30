@@ -2,8 +2,10 @@
 
 ## Version 0.5.1
 
+**The deep decode has a tick on the main screen**, at the bottom left, so you can turn it on and off while you operate. It is the same
+setting as in Settings, Listening.
+
 The guide and the screens are shorter: they say what a button or a setting does, and leave it at that. This is in English and in Dutch.
-Everything works as it did in 0.5.0.
 
 ## Version 0.5.0
 

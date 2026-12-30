@@ -534,12 +534,26 @@ impl Window {
                     ui.label(rich(clock.0).color(clock.1));
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    // The same tick as in the settings. It has its place here, so that a note never moves it.
+                    let tick = self.view == View::Main && config.mode == Mode::Ft8;
+                    if tick {
+                        let mut on = config.deeper;
+                        let hint = "Looks a second time for very weak messages in FT8. Those get a small clock in front.";
+                        if ticks(ui, |ui| ui.checkbox(&mut on, tr("Deep decode (experimental)"))).on_hover_text(tr(hint)).changed() {
+                            self.change(move |c| c.deeper = on);
+                        }
+                        ui.add_space(4.0);
+                    }
                     // A minute is enough to read it.
                     if let Some((_, text)) = s.note.as_ref().filter(|(at, _)| (0..60_000).contains(&(self.now() - at))) {
                         ui.add(Label::new(tr(text)).truncate());
                     } else if let Some(l) = &s.second {
                         let cut_short = !l.whole && !l.out_of_time;
                         let text = match l.new {
+                            0 if tick && cut_short => "stopped, because the next period began".into(),
+                            n if tick && cut_short => format!("{n} more, then stopped for the next period"),
+                            0 if tick => "nothing more".into(),
+                            n if tick => format!("{n} more"),
                             0 if cut_short => "Deep decode: stopped, because the next period began".into(),
                             n if cut_short => format!("Deep decode: {n} more, then stopped for the next period"),
                             0 => "Deep decode: nothing more".into(),
@@ -916,6 +930,37 @@ mod tests {
         assert!(!h.config().off_after_bye);
         h.click(300.0, 186.0);
         assert!(h.config().off_after_bye);
+    }
+
+    #[test]
+    fn the_deep_decode_has_a_tick_on_the_main_screen() {
+        let mut h = Hands::new();
+        h.window.draft.pretend = Some(Default::default());
+        assert!(!h.config().deeper);
+        h.click(60.0, 780.0);
+        assert!(h.config().deeper && h.window.engine.lock().set.deeper);
+        // Enter still means the contact, and not the tick that was clicked.
+        h.key(Modifiers::NONE, Key::Enter);
+        assert!(h.config().deeper);
+        // It is the same one as in the settings, and there it is only on its page.
+        h.key(Modifiers::NONE, Key::F2);
+        h.click(60.0, 780.0);
+        assert!(h.window.view == View::Settings && h.config().deeper);
+        h.click(770.0, 75.0);
+        h.write("late messages");
+        h.frame(vec![]);
+        h.click(300.0, 151.0);
+        assert!(!h.config().deeper);
+        h.window.view = View::Main;
+        h.click(60.0, 780.0);
+        assert!(h.config().deeper);
+        // The other modes have no deep decode, so no tick either.
+        for mode in Mode::ALL.into_iter().filter(|m| *m != Mode::Ft8) {
+            h.window.engine.choose_mode(mode);
+            h.frame(vec![]);
+            h.click(60.0, 780.0);
+            assert!(h.config().deeper, "{mode:?}");
+        }
     }
 
     #[test]

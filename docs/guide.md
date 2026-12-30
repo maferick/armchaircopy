@@ -29,7 +29,7 @@ No radio at hand? Choose **Listen to an example** in the menu. You then see a bu
 - **The list holds still** while you move the mouse over it, so that you click the station that you meant. New messages wait, and come as soon as the mouse is away or lies still.
 - **A sound when somebody calls you:** turn it on in Settings, Listening. It is off at first. It never goes to the device that you chose for sending. Is your radio on this PC in another way? Then check there that the sound does not go to it.
 
-**Deep decode** is an experiment for very weak stations in FT8, and off until you turn it on in Settings, Listening. The program then looks at each period a second time, and adds what it finds below the others, with a small clock in front. An answer to such a message can go out one round later. Late messages do not go to PSK Reporter or to other programs.
+**Deep decode** is an experiment for very weak stations in FT8. Turn it on and off with the tick at the bottom left of the main screen, whenever you like. The same tick is in Settings, Listening. The program then looks at each period a second time, and adds what it finds below the others, with a small clock in front. An answer to such a message can go out one round later. Late messages do not go to PSK Reporter or to other programs.
 
 ## Answering a station
 

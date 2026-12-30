@@ -2213,3 +2213,13 @@ Deep decode: {} more, then stopped for the next period
 Diep decoderen: {} erbij, toen gestopt voor de volgende periode
 Deep decode: {} more
 Diep decoderen: {} erbij
+Looks a second time for very weak messages in FT8. Those get a small clock in front.
+Kijkt in FT8 een tweede keer naar heel zwakke berichten. Die krijgen een klokje ervoor.
+stopped, because the next period began
+gestopt, omdat de volgende periode begon
+nothing more
+niets erbij
+{} more, then stopped for the next period
+{} erbij, toen gestopt voor de volgende periode
+{} more
+{} erbij
