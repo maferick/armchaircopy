@@ -15,8 +15,9 @@ use super::play::{self, Playback};
 use crate::sending::{Output, SEND_RATE};
 use crate::time::now;
 
-/// What the settings say about it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// What the settings say about it. Off until the user turns it on: the program cannot always know which device ends up at
+/// a radio, so a sound that could reach the air is for the operator to choose.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bell {
     pub on: bool,
@@ -24,12 +25,6 @@ pub struct Bell {
     pub device: String,
     /// Also for a station that is in the log on this band.
     pub known: bool,
-}
-
-impl Default for Bell {
-    fn default() -> Self {
-        Bell { on: true, device: String::new(), known: false }
-    }
 }
 
 /// The playback devices of this PC, and what is known about the radio.

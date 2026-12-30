@@ -780,6 +780,23 @@ mod tests {
         std::fs::remove_file(path.with_extension("damaged.json")).unwrap();
     }
 
+    /// The program cannot always know which device ends up at a radio.
+    #[test]
+    fn no_sound_for_a_caller_before_the_user_turns_it_on() {
+        let path = std::env::temp_dir().join(format!("armchaircopy-bell-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let on = |path: &Path| Config::load(path).0.bell.on;
+        assert!(!on(&path), "the first start");
+        for old in ["{}", "{\"call\":\"K1ABC\",\"locator\":\"FN42\"}", "{\"call\":\"K1ABC\",\"bell\":{\"device\":\"Speakers\"}}"] {
+            std::fs::write(&path, old).unwrap();
+            assert!(!on(&path), "{old}");
+        }
+        // Who turned it on keeps it.
+        std::fs::write(&path, "{\"bell\":{\"on\":true}}").unwrap();
+        assert!(on(&path));
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn several_sets_of_settings() {
         let mut c = Config { call: "PA0BWL".into(), locator: "AA00".into(), look: Look::Dark, ..Config::default() };

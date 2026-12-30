@@ -180,7 +180,10 @@ fn a_caller_is_heard_but_never_on_the_radio() {
     let (radio, own) = ("Speakers (Rig 7000)", "Speakers (Realtek(R) Audio)");
     // How often the sound is there, and where, when these stations call one after the other.
     let ring = |name: &str, outputs: &[&str], change: &dyn Fn(&mut Config), after: &dyn Fn(&Run)| {
-        let r = Run::new(name, change);
+        let r = Run::new(name, |c| {
+            c.bell.on = true;
+            change(c);
+        });
         let played = Arc::new(Mutex::new(vec![]));
         *r.engine.speaker.lock().unwrap() = Box::new(Silent { outputs: outputs.iter().map(|o| o.to_string()).collect(), played: played.clone() });
         after(&r);
