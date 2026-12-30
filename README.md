@@ -1,8 +1,8 @@
 # Armchair Copy
 
 A program for FT8, FT4, JT65, JT9, JT4 and WSPR on Windows, made for PA0BWL. It shows who is calling, keeps a contact going
-by itself, and writes it in the log. The sound of the radio comes straight from [ShackPatch](https://github.com/maferick/shackpatch), so no
-virtual cable is needed. *(Hams call a signal "armchair copy" when it is so clear that you can lean back and listen.)*
+by itself, and writes it in the log. The sound comes from the interface or sound card of your radio on the same PC. Is the radio on
+another PC? Then [ShackPatch](https://github.com/maferick/shackpatch) brings the sound over the network, without a virtual cable. *(Hams call a signal "armchair copy" when it is so clear that you can lean back and listen.)*
 
 ![The main screen: every message, and one button to answer](screenshots/main.png)
 
@@ -36,7 +36,7 @@ You need Windows 11; Windows 10 should work too. The settings and the log are in
 
 ## Start
 
-1. Fill in your call sign and your locator, and choose where the sound comes from. For ShackPatch: click **Add a PC** there, type its
+1. Fill in your call sign and your locator, and choose where the sound comes from: the interface of your radio on this PC, or ShackPatch. For ShackPatch: click **Add a PC** there, type its
    code here, and draw a cord there from the radio to this program.
 2. No radio at hand? The menu has an example of a busy band; it comes from the internet when you click it.
 3. Click a station in the list, then **Answer**. Nothing goes out before you turn sending on.
