@@ -264,11 +264,11 @@ fn a_clock_that_is_far_off() {
 fn our_decoder_uses_what_it_knows() {
     let count = |me: &str| {
         let ask = Ask { me: me.into(), them: Some("K1ABC".into()), ..ask(Mode::Ft8, Depth::Deep) };
-        let one = |seed: u64| Own::patient().decode(&period(Mode::Ft8, &[("PA0BWL K1ABC R-07", 0.1, 1234.0, -21.5)], seed * 4242), &ask);
-        (1..=24).flat_map(one).inspect(|d| assert_eq!(d.text, "PA0BWL K1ABC R-07")).count()
+        let one = |seed: u64| Own::patient().decode(&period(Mode::Ft8, &[("PA0BWL K1ABC R-07", 0.1, 1234.0, -22.5)], seed * 4242), &ask);
+        (1..=60).flat_map(one).inspect(|d| assert_eq!(d.text, "PA0BWL K1ABC R-07")).count()
     };
     let (knowing, not) = (count("PA0BWL"), count(""));
-    println!("{knowing} and {not} of 24");
+    println!("{knowing} and {not} of 60");
     assert!(knowing > not);
 }
 
@@ -327,6 +327,24 @@ fn finds_messages_in_the_ft4_recording_of_wsjtx() {
     let read = |depth| recording("000000_000002", Mode::Ft4, depth);
     let (Some(normal), Some(deep)) = (read(Depth::Normal), read(Depth::Deep)) else { return };
     assert!(deep.len() >= normal.len() && normal.len() >= 5, "{} {}", normal.len(), deep.len());
+}
+
+/// Stations so weak that the tones alone do not give the message any more, but a short list with the right one in it.
+#[test]
+fn the_list_reads_weaker_stations() {
+    let texts = ["CQ K1ABC FN42", "G4ABC PA3XYZ JO22", "W9XYZ DL1ABC -15", "CQ DX JA1XYZ PM95", "K1ABC F5XYZ R-08", "CQ VK3ABC QF22", "SM5XYZ OK1ABC RR73", "EA3ABC ON4XYZ 73"];
+    for (mode, snr, least) in [(Mode::Ft8, -21.0, 44), (Mode::Ft4, -17.8, 38)] {
+        let mut read = 0;
+        for i in 0..8 {
+            let sent: Vec<_> = texts.iter().enumerate().map(|(k, t)| (*t, 0.05 * k as f32, 350.0 + 310.0 * k as f32 + 0.7 * i as f32, snr)).collect();
+            // A new decoder each time: nothing is known yet.
+            let found = Own::patient().decode(&period(mode, &sent, 90_000 + i), &ask(mode, Depth::Deep));
+            assert!(found.iter().all(|d| texts.contains(&&*d.text)), "{found:?}");
+            read += found.len();
+        }
+        println!("{mode:?}: {read} of 64");
+        assert!(read >= least, "{mode:?}: {read} of 64");
+    }
 }
 
 /// Stations that are there every half minute, at the limit of the ordinary look and below it.

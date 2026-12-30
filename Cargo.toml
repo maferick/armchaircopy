@@ -1,6 +1,6 @@
 [package]
 name = "armchaircopy"
-version = "0.5.2"
+version = "0.5.3"
 description = "An FT8 program for Windows, made for PA0BWL"
 license = "MIT"
 readme = "README.md"

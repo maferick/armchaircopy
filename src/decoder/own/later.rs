@@ -12,12 +12,13 @@ use rustfft::num_complex::Complex32;
 use super::deep::{self, Cells, Look, Spread};
 use super::listen::{Fading, Heard, Noise};
 use super::memory::Memory;
+use super::choose::{choose, dearer};
 use super::exists::doubt_when_deep;
 use super::repair::Word;
 use super::repeat::{self, Left};
 use super::shape::{Ft8, Shape};
-use super::signal::{Place, symbols};
-use super::{Changed, Finder, Found, HAS_CHANGED, Looked, Team, Tools, cost, texts};
+use super::signal::{Place, Received, symbols};
+use super::{Changed, Finder, Found, HAS_CHANGED, Looked, SURE_ENOUGH_FROM_LIST, Team, Tools, cost, texts};
 use crate::decoder::{Ask, Decode, LookAgain};
 
 /// What it takes to believe a message here: more than in the ordinary look, because so many places are tried.
@@ -48,6 +49,8 @@ const MORE_EXACT: usize = 6;
 const LINE_UPS: usize = 3;
 /// A signal is taken out again when another one was read this near, in Hz.
 const NEXT_TO: f32 = 56.0;
+/// So many messages from the lists of a place are weighed with the phase and all.
+const FROM_LIST: usize = 5;
 /// Repeats from so many turns of the same station ago.
 pub const EARLIER: i64 = 2;
 
@@ -159,7 +162,8 @@ impl LookAgain for Deeper {
         let (mut new_sound, mut together, mut recalled) = (true, !self.left.is_empty(), 0);
         let mut picture: Vec<f32> = vec![];
         while !stop() {
-            let step = spots.iter().map(|s| s.step).min().unwrap_or(STEPS);
+            let next = spots.iter().map(|s| s.step).min().unwrap_or(STEPS + 1);
+            let step = next.min(STEPS);
             let memory = &self.memory;
             let unread = |f: &Found| !have.contains(&f.word);
             let go_on = |s: &mut Spot| tools.go_on(&spectrum, s, memory, ask.special, spreads).filter(unread);
@@ -223,8 +227,8 @@ impl LookAgain for Deeper {
                     begin(tools.first_look_together(&spectra, p, spreads, *calls))
                 };
                 add(in_turn(team, &jobs, stop, |j| j.1, look), &mut spots);
-            } else if step < STEPS {
-                let next: Vec<usize> = (0..spots.len()).filter(|i| spots[*i].step == step).collect();
+            } else if next <= STEPS {
+                let next: Vec<usize> = (0..spots.len()).filter(|i| spots[*i].step == next).collect();
                 let look = |i: &usize| {
                     let mut spot = spots[*i].clone();
                     let found = go_on(&mut spot);
@@ -263,7 +267,10 @@ impl LookAgain for Deeper {
             give(&now, say);
         }
         if let Some(period) = period {
-            let picture = if new_sound { tools.level_picture(&spectrum) } else { picture };
+            // What the list gave stays in there, so that the same message from the same station can be added to it.
+            let back: Vec<&Received> = found.iter().zip(&taken).filter(|(f, _)| f.from_list).map(|(_, r)| r).collect();
+            back.iter().for_each(|r| r.put_back::<Ft8>(&mut spectrum));
+            let picture = if new_sound || !back.is_empty() { tools.level_picture(&spectrum) } else { picture };
             self.left.push(Left { period, spectrum, picture });
         }
         self.memory.name(&mut unnamed);
@@ -293,7 +300,7 @@ impl Default for Deeper {
 }
 
 /// What a message costs more than [`cost`] says, for the kinds that come out of noise more often than they are sent.
-fn seldom(word: &Word, m: &texts::Message, memory: &Memory) -> f32 {
+pub fn seldom(word: &Word, m: &texts::Message, memory: &Memory) -> f32 {
     if m.from == 0 {
         return if m.odd || m.special { 0.0 } else { IN_FULL };
     }
@@ -320,8 +327,11 @@ pub struct Spot {
     exact: Vec<Place>,
     /// The clearest first, each with which exact place it is of.
     looks: Vec<(usize, Look)>,
-    /// What is next: the quick error correction, back and forth, the thorough one, the ordinary way.
+    /// What is next: the quick error correction, back and forth, the thorough one, the ordinary way. And when there is nothing
+    /// else left to do anywhere, the lists.
     step: usize,
+    /// What the list of the ordinary way gave.
+    waiting: Option<Found>,
     /// In several periods at once.
     together: bool,
 }
@@ -330,7 +340,7 @@ const STEPS: usize = 4;
 
 impl Spot {
     pub fn new(rough: Place, together: bool) -> Spot {
-        Spot { rough, exact: vec![], looks: vec![], step: 0, together }
+        Spot { rough, exact: vec![], looks: vec![], step: 0, waiting: None, together }
     }
 
     pub fn add(&mut self, exact: Place, looks: Vec<Look>) {
@@ -372,7 +382,7 @@ impl Tools<Ft8> {
 
     /// The next step for a place, each more expensive than the one before.
     fn go_on(&self, spectrum: &[Complex32], spot: &mut Spot, memory: &Memory, in_contest: bool, spreads: &[Spread]) -> Option<Found> {
-        let Spot { rough, exact, looks, step, together } = spot;
+        let Spot { rough, exact, looks, step, waiting, together } = spot;
         *step += 1;
         let believe = |at: usize, look: &Look, word: Word, far_fetched: bool| {
             let evidence = look.evidence(spreads, &word);
@@ -398,12 +408,58 @@ impl Tools<Ft8> {
                 }
                 None
             }),
-            3 => looks.iter_mut().find_map(|(at, look)| look.thorough().find_map(|(w, far)| believe(*at, look, w, far))),
-            _ if *together => None,
-            _ => self.read(spectrum, rough, memory, in_contest, SURE_ENOUGH).ok().and_then(|f| {
-                let quality = f.quality - doubt_when_deep(&texts::read(f.word.0, &memory.calls)?, memory);
-                (quality >= SURE_ENOUGH).then_some(Found { quality, ..f })
+            3 => looks.iter_mut().find_map(|(at, look)| {
+                while let Some((w, far)) = look.thorough() {
+                    if let Some(f) = believe(*at, look, w, far) {
+                        return Some(f);
+                    }
+                }
+                None
             }),
+            4 if *together => None,
+            4 => {
+                let less = |f: Found, enough: f32| {
+                    let quality = f.quality - doubt_when_deep(&texts::read(f.word.0, &memory.calls)?, memory);
+                    (quality >= enough).then_some(Found { quality, ..f })
+                };
+                match self.read(spectrum, rough, memory, in_contest, SURE_ENOUGH) {
+                    Ok(f) => less(f, SURE_ENOUGH),
+                    Err(hopeless) => {
+                        *waiting = self.stands_out(&hopeless, memory, in_contest).and_then(|f| less(f, SURE_ENOUGH_FROM_LIST));
+                        None
+                    }
+                }
+            }
+            _ => {
+                // Each message with the way to follow the phase that speaks most for it. Roughly at first, and then the best few.
+                let mut roughly: Vec<(f32, Word, usize)> = vec![];
+                for (i, (_, look)) in looks.iter().enumerate() {
+                    roughly.extend(look.list.iter().map(|word| (look.roughly(word), *word, i)));
+                }
+                roughly.sort_by(|a, b| b.0.total_cmp(&a.0));
+                let mut few: Vec<(f32, Word, usize)> = vec![];
+                for one in roughly {
+                    if few.len() < FROM_LIST && !few.iter().any(|f| f.1 == one.1) {
+                        few.push(one);
+                    }
+                }
+                let weigh = |(_, word, i): (f32, Word, usize)| {
+                    let look = &looks[i].1;
+                    let evidence = look.evidence(spreads, &word);
+                    if *together && (!repeat::in_all(&evidence) || look.evidence_of_rest(spreads, &word) < SAID_NOW) {
+                        return None;
+                    }
+                    Some((if *together { look.evidence_together(spreads, &word) } else { evidence.iter().sum() }, (word, i)))
+                };
+                let all = few.into_iter().filter_map(weigh).collect();
+                let price = |(word, _): &(Word, usize)| {
+                    let m = texts::read(word.0, &memory.calls)?;
+                    Some(cost(&m, memory, in_contest && !*together) + doubt_when_deep(&m, memory) + dearer(word, &m, memory)? + EXTRA)
+                };
+                let chosen = choose(all, SURE_ENOUGH, price, |(word, i)| looks[*i].1.as_expected(spreads, word));
+                let found = chosen.and_then(|((word, i), quality)| Some(Found::new::<Ft8>(word, texts::read(word.0, &memory.calls)?, quality, exact[looks[i].0])));
+                found.map(|f| Found { from_list: true, ..f }).or(waiting.take())
+            }
         }
     }
 }

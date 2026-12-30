@@ -1,5 +1,10 @@
 # What is new
 
+## Version 0.5.3
+
+**Weaker stations are read, in FT8 and FT4.** A station may be 0.4 dB weaker than before. You notice it most in FT4: in 240
+periods of a contest night the program read 2238 messages, and before 2122. There is nothing to set.
+
 ## Version 0.5.2
 
 **The strength of a signal is right on a busy band.** Stations there were shown much too weak, some at -39 dB, and very loud ones a few

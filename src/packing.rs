@@ -24,7 +24,8 @@ const MAX_CALLS: usize = 20_000;
 /// Call signs that were heard. Some messages carry only a number that stands for one, of 22 bits or fewer.
 #[derive(Default)]
 pub struct Calls {
-    heard: BTreeMap<u32, String>,
+    /// Each with whether it was heard more than once.
+    heard: BTreeMap<u32, (String, bool)>,
     /// This station and the one it is in contact with. On a busy band many call signs share a short number, and
     /// then it is one of these.
     pub ours: Vec<String>,
@@ -35,7 +36,15 @@ impl Calls {
         if self.heard.len() >= MAX_CALLS {
             self.heard.clear();
         }
-        self.heard.insert(number_of(call), call.into());
+        let number = number_of(call);
+        let again = self.heard.get(&number).is_some_and(|h| h.0 == call);
+        self.heard.insert(number, (call.into(), again));
+    }
+
+    /// Whether it was heard more than once, or is one of ours. A station that is heard once, and happens to have the same
+    /// short number as another, is easily taken for that other one.
+    pub fn is_familiar(&self, call: &str) -> bool {
+        self.ours.iter().any(|c| c == call) || self.heard.get(&number_of(call)).is_some_and(|h| h.0 == call && h.1)
     }
 
     /// The call sign for the first `bits` of its number. Two that fit are none: better no call sign than a wrong one.
@@ -46,7 +55,7 @@ impl Calls {
         }
         let shift = 22 - bits;
         let mut fitting = self.heard.range(number << shift..(number + 1) << shift);
-        fitting.next().filter(|_| fitting.next().is_none()).map(|(_, call)| call.as_str())
+        fitting.next().filter(|_| fitting.next().is_none()).map(|(_, (call, _))| call.as_str())
     }
 
     /// The same, as it stands in a message.

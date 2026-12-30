@@ -49,6 +49,26 @@ On a real band a signal fades, and all of this is about 2 dB worse.
 **A fairer eye for time and pitch** (in the program). A short loud crackle used to count as much as all the rest. Now each piece is weighed by how
 loud it is there. The program also looks again where a station was taken out. Together: **1234 became 1302**, and 1119 became 1144 in 45 recordings that we had kept apart.
 
+**A short list** (in the program, since version 0.5.3). The error repair works with rough numbers, one for each bit. It used to hand over one message, and
+if that was not the right one, the station was missed. Now it hands over the best few of which the check sum is right.
+Then everything that was heard decides: how well each message fits the tones, whether it fits as well as the right one should, and whether its call signs are known.
+The best one counts only if it stands clearly above the next. In some messages a call sign is only a short number that several stations share. From the list such a message
+is only taken when that station was heard more than once. All this comes last, after all that the program did before.
+
+| | Before | With the list |
+|---|---|---|
+| Half of the steady FT8 signals are read at | -21.2 dB | **-21.6 dB** |
+| The same with the deep decode | -23.0 dB | **-23.1 dB** |
+| Half of the steady FT4 signals are read at | -17.7 dB | **-18.1 dB** |
+| FT4, 240 periods of a contest night | 2122 | **2238** |
+| FT8, the 38 busy periods, and with the deep decode | 1302, 1396 | **1308, 1398** |
+| FT8, 41 periods of live 40 m | 2268, 2481 | **2285, 2496** |
+| FT8, 30 periods of live 20 m | 1419, 1636 | **1435, 1641** |
+| FT8, 45 recordings that were kept apart | 1144, 1252 | **1147, 1257** |
+
+In sound played backwards every message is wrong. There it gave none, in 872 periods. In FT4 at -17 dB, 400 steady made-up signals: the reference program read 82.8%,
+and ours went from 78.2 to 88.0%.
+
 **The deep decode** (in the program). It looks a second time, in two ways: **1302 became 1396**, and 1144 became 1252 in the ones kept apart.
 - *Follow the phase.* A tone is a wave, and the phase is where that wave is in its swing. Who follows it through the whole message can add up all 79 tones as one.
 - *Add up repeats.* A station that calls three times says the same thing three times. In the trial, a made-up station at -25 dB was never read
@@ -62,7 +82,7 @@ loud it is there. The program also looks again where a station was taken out. To
 deep decode gave 3 wrong messages with the check, and 4 without. In 162 real periods it cost no message that could be real. With the extra proof that the deeper repair asks for, those 3 are gone too.
 
 **Speed.** With the deep way, our trial went from 4.3 to 0.52 second for a busy period, with the same 1281 messages.
-In the program it takes 0.6 to 1 second extra on a fast PC. The likeliest places go first, so a slow PC misses only the last few.
+In the program it takes 0.6 to 1.3 seconds extra on a fast PC. The likeliest places go first, so a slow PC misses only the last few.
 
 **The same answer every time.** Several parts of the processor work at once. Which one is first no longer makes a difference.
 
@@ -91,7 +111,6 @@ the station was answering somebody.
 
 ## Where the reference program is better
 
-- **One very weak, steady signal in FT4:** the reference program read 82.8% and ours 78.2%, at -17 dB.
 - **Speed on many threads:** the newer mode of the 3.3 beta took 0.21 second for a busy period, and ours 0.31, before the fairer eye. It read 1181 messages, and ours 1234.
 
 ## About these numbers

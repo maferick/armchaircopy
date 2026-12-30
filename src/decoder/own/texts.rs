@@ -104,6 +104,7 @@ pub fn locator(g: u32) -> String {
     [c(b'A', g / 1800), c(b'A', g / 100 % 18), c(b'0', g / 10 % 10), c(b'0', g % 10)].iter().collect()
 }
 
+#[derive(Clone)]
 pub struct Message {
     pub text: String,
     /// Who to and who from, as numbers. Both 0 when it is not a normal message.

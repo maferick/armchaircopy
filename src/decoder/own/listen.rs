@@ -292,4 +292,29 @@ impl Score {
     pub fn of(&self, pattern: u16) -> f32 {
         self.values[pattern as usize]
     }
+
+    /// The same number as [`Heard::evidence`] gives, for a message as groups of bits.
+    pub fn all_of(scores: &[Score], groups: &Groups) -> f32 {
+        scores.iter().map(|s| s.of(s.pattern(groups))).sum()
+    }
+
+    /// Whether the message fits as well as the right one should, see [`as_expected`].
+    pub fn as_expected(scores: &[Score], groups: &Groups) -> f32 {
+        as_expected(scores.iter().map(|s| (&s.values[..], s.pattern(groups) as usize)))
+    }
+}
+
+/// How well a message fits next to how well the right one would. For each block what every pattern says, and which one the
+/// message has there. How loud the patterns are tells how likely each is, and so what the right message says on average, and
+/// how far it can be from that by chance. The answer counts in such steps: 0 is as it should be, -5 is far too little.
+pub fn as_expected<'a>(blocks: impl Iterator<Item = (&'a [f32], usize)>) -> f32 {
+    let (mut off, mut spread) = (0.0, 1.0);
+    for (values, mine) in blocks {
+        // The other way round from [`evidence`].
+        let likely = |v: f32| (v.exp() - 0.05).max(0.0) / (0.95 * values.len() as f32);
+        let mean: f32 = values.iter().map(|v| likely(*v) * v).sum();
+        off += values[mine] - mean;
+        spread += values.iter().map(|v| likely(*v) * (v - mean).powi(2)).sum::<f32>();
+    }
+    off / spread.sqrt()
 }

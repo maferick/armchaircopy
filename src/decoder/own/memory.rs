@@ -53,7 +53,7 @@ fn part<S: Shape>(bits: u128, cost: f32, to_one: bool) -> Part {
     Part { bits, groups: groups_of::<S>(&word_of(bits)), cost, to_one }
 }
 
-fn groups_of<S: Shape>(w: &Word) -> Groups {
+pub fn groups_of<S: Shape>(w: &Word) -> Groups {
     let group = |g: usize| (0..S::BITS).fold(0, |v, i| v << 1 | u8::from(bit(w, g * S::BITS + i)));
     std::array::from_fn(|g| if g < S::DATA { group(g) } else { 0 })
 }
@@ -107,13 +107,16 @@ impl Memory {
     }
 
     /// Learns the call signs in a message, so that they help with the rest of the same period.
-    /// Gives those that were not known yet.
+    /// Gives those that were not known yet. A station that only the list gave is not used to fill in the names of others:
+    /// the more weak stations there are, the more often one has the right number by chance.
     pub fn learn(&mut self, f: &Found) -> Vec<u32> {
         let now = self.now();
         let special: Vec<u32> = if f.special { calls_in(&f.text).filter_map(number_of).collect() } else { vec![] };
         let calls = [f.to, f.from].into_iter().filter(|c| *c >= FIRST_CALL).chain(special);
         let new = calls.filter(|c| self.known.insert(*c, now).is_none()).collect();
-        f.whole.iter().for_each(|call| self.calls.learn(call));
+        if !f.from_list {
+            f.whole.iter().for_each(|call| self.calls.learn(call));
+        }
         new
     }
 

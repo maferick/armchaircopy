@@ -11,7 +11,7 @@ use std::f64::consts::{PI, TAU};
 
 use rustfft::num_complex::Complex32;
 
-use super::listen::{Noise, exp};
+use super::listen::{Noise, as_expected, exp};
 use super::repair::{BITS, Repair, Sure, Word, ln, search, search_with_check};
 use super::shape::{Ft8, Shape, symbol_of, sync_of};
 use super::signal::{Symbols, Tones, turn};
@@ -30,7 +30,7 @@ const SPREADS: [f64; 4] = [0.03, 0.15, 0.5, 1.2];
 /// Times back and forth with the error correction.
 const TURNS: usize = 4;
 /// The deeper error correction only looks at messages that fit so much better than chance, as a natural logarithm.
-const WORTH_A_LOOK: f32 = 12.0;
+pub const WORTH_A_LOOK: f32 = 12.0;
 /// Less than this and there is no signal at all here.
 const SIGNAL: f32 = 40.0;
 /// Less than this on the usual speeds, and the others need not be tried.
@@ -411,9 +411,14 @@ fn evidence(cells: &Cells, spread: &Spread, tones: &Tones) -> f32 {
 
 /// How much better than chance these tones are, when the tones fit so well.
 fn luck(fits: &PerTone, tones: &Tones) -> f32 {
-    // One symbol in twenty may be spoiled by something else.
-    let one = |k: usize| (0.95 * 8.0 * (fits[k][tones[k]] - sum_of(&fits[k])).exp() + 0.05).ln();
+    let one = |k: usize| says(&fits[k])[tones[k]];
     (0..Ft8::DATA).map(symbol_of::<Ft8>).filter(|k| fits[*k] != [0.0; 8]).map(one).sum()
+}
+
+/// How much one symbol speaks for each tone. One symbol in twenty may be spoiled by something else.
+fn says(fits: &[f32; 8]) -> [f32; 8] {
+    let all = sum_of(fits);
+    fits.map(|f| (0.95 * 8.0 * (f - all).exp() + 0.05).ln())
 }
 
 /// How well each tone fits at each symbol, along the path of this message.
@@ -474,6 +479,8 @@ pub struct Look {
     pub over: bool,
     /// For the thorough error correction, later.
     open: Vec<Sure>,
+    /// All that the deeper search gave, to choose from in the end.
+    pub list: Vec<Word>,
 }
 
 #[derive(Clone)]
@@ -504,7 +511,7 @@ impl Look {
             let signal = periods.iter().map(|p| signal(&p.tones)).sum();
             most = most.max(signal);
             if signal >= SIGNAL {
-                out.push(Look { spread, periods, signal, known: None, turn: 0, over: false, open: vec![] });
+                out.push(Look { spread, periods, signal, known: None, turn: 0, over: false, open: vec![], list: vec![] });
             }
         }
         out
@@ -544,26 +551,55 @@ impl Look {
         None
     }
 
-    /// The thorough error correction, on everything that the quick one could not read. With each message, whether only the
-    /// deeper search gives it: that chose from far more, so it is more often wrong.
-    pub fn thorough(&mut self) -> impl Iterator<Item = (Word, bool)> + use<> {
-        std::mem::take(&mut self.open).into_iter().filter_map(|bits| {
+    /// The thorough error correction, on everything that the quick one could not read: each time the next message. With it,
+    /// whether only the deeper search gives it: that chose from far more, so it is more often wrong.
+    pub fn thorough(&mut self) -> Option<(Word, bool)> {
+        while !self.open.is_empty() {
+            let bits = self.open.remove(0);
             let near = search(&bits, false);
-            let word = search_with_check(&bits, WORTH_A_LOOK).or(near)?;
-            Some((word, near != Some(word)))
-        })
+            let far = search_with_check(&bits, WORTH_A_LOOK);
+            let first = far.first().copied().or(near);
+            for w in far {
+                if !self.list.contains(&w) {
+                    self.list.push(w);
+                }
+            }
+            if let Some(word) = first {
+                return Some((word, near != Some(word)));
+            }
+        }
+        None
     }
 
     /// The evidence of all periods together. Who sends the same again also gives the same luck again, so that counts once:
     /// first the periods are added for each tone, and then comes the question how likely these tones are by chance.
     pub fn evidence_together(&self, spreads: &[Spread], word: &Word) -> f32 {
         let tones = super::tones_of::<Ft8>(word);
+        luck(&self.fits_together(spreads, &tones), &tones)
+    }
+
+    fn fits_together(&self, spreads: &[Spread], tones: &Tones) -> PerTone {
         let mut all = [[0f32; 8]; SYMBOLS];
         for p in &self.periods {
-            let fits = fits_along(&p.cells, &spreads[self.spread], &tones);
+            let fits = fits_along(&p.cells, &spreads[self.spread], tones);
             all.iter_mut().zip(&fits).for_each(|(a, f)| a.iter_mut().zip(f).for_each(|(a, f)| *a += f));
         }
-        luck(&all, &tones)
+        all
+    }
+
+    /// Nearly the same as the evidence, and much quicker: by the path as it was followed last, whatever the message says.
+    pub fn roughly(&self, word: &Word) -> f32 {
+        let tones = super::tones_of::<Ft8>(word);
+        self.periods.iter().map(|p| luck(&p.tones, &tones)).sum()
+    }
+
+    /// Whether the message fits as well as the right one should, see [`as_expected`].
+    pub fn as_expected(&self, spreads: &[Spread], word: &Word) -> f32 {
+        let tones = super::tones_of::<Ft8>(word);
+        let fits = self.fits_together(spreads, &tones);
+        let there = (0..Ft8::DATA).map(symbol_of::<Ft8>).filter(|k| fits[*k] != [0.0; 8]);
+        let says: Vec<([f32; 8], usize)> = there.map(|k| (says(&fits[k]), tones[k])).collect();
+        as_expected(says.iter().map(|(s, tone)| (&s[..], *tone)))
     }
 
     /// The evidence in this period for what comes after the call signs.

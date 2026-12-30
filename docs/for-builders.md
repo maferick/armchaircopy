@@ -39,7 +39,7 @@ expensive repair needs 8 right known tones: with 7 it takes a fifth longer, and 
 through the whole message, and adds up periods of a station that repeats itself. It has a memory and threads of its own, at a low priority, so
 the ordinary messages stay the same. It tries 1200 places in the band, the likeliest first, in rounds until nothing new is found, and
 looks again where it took a station out. It stops after 8 seconds or when the next period has to be decoded (`LOOKS_FOR` in
-`src/engine.rs`). Its messages need a score of 10, the others 6. In both, `own/exists.rs` takes 14 off for a call sign or a locator that cannot be, and the deep decode 31 more for one at sea.
+`src/engine.rs`). Its messages need a score of 10, the others 6. What only the short list of the ordinary look gives (`choose.rs`) needs 14, and in both 6 more than the next one on the list. In both, `own/exists.rs` takes 14 off for a call sign or a locator that cannot be, and the deep decode 31 more for one at sea.
 The deep decode has four more guards against wrong messages, and they belong together: in our study the wrong ones came back without the first, the third or the fourth.
 Kinds that are seldom sent cost 3 to 13 more (`seldom` in `later.rs`). What only the deeper repair finds (`search_with_check` in `repair.rs`) costs 7 more. In a sum of
 periods the same luck counts once (`evidence_together` in `deep.rs`), and the period of now has to show something of the message itself (`SAID_NOW`).
@@ -79,8 +79,8 @@ program was measured.
 | | |
 |---|---|
 | Start of the program to its first screen | 0.04 s |
-| Decoding one busy period | 0.2 s, on six threads |
-| The deep decode of such a period | 0.6 to 1 s more, on six threads |
+| Decoding one busy period | 0.2 s |
+| The deep decode of such a period | 0.6 to 1.3 s more, on six threads |
 | Messages on the screen | 0.5 s *before* the period ends |
 | Processor, waiting / listening and decoding | 0.2 % / 5 % of one core |
 | Making one screen, normally / while decoding | 0.6 ms / 0.9 ms, at most 8 ms |
@@ -122,6 +122,8 @@ What we found nowhere else is [below the table](#only-in-the-source-of-wsjt-x). 
 | The code that proves who a Fox is | how it is made: RFC 6238 |
 | Expected messages from stations that were heard before, `own/memory.rs` | the idea is in the user guide of the makers, as "a7". The code and the way of judging are our own |
 | The second way of repairing, `own/repair.rs` | the method: Fossorier and Lin, IEEE Transactions on Information Theory 41(5), 1995 |
+| The check sum as a part of that repair, `own/repair.rs` | the idea: Zhou and Lentmaier, "Improving short-length LDPC codes with a CRC and iterative ordered statistic decoding", 2019 |
+| The short list, `own/choose.rs` | a list from rough numbers, and a choice that needs no phase: Xhemrishi, Coşkun, Liva, Östman and Durisi, "List decoding of short codes for communication over unknown fading channels", 2019. Weighing the best against the others: Forney, 1968, as Sauter, Matuz and Liva describe it in "Error detection strategies for CRC-concatenated polar codes under successive cancellation list decoding", 2023 |
 | The deep decode | our own study of how weak an FT8 signal can be. The way to follow the phase is known as expectation propagation (Minka, 2001) |
 | The quick tanh in `own/repair.rs` | the longer formula that stands in `fast_tanh` of ft8_lib as a comment. ft8_lib itself uses a shorter one |
 | Which locator squares have land, and how far each country goes, `own/exists.rs` | worked out by `tools/land.py` from the maps of [Natural Earth](https://www.naturalearthdata.com), which are in the public domain, and from the middle of each country in cty.dat |

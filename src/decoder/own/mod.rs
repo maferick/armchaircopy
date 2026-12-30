@@ -4,6 +4,7 @@
 //! The method was learned from the papers about FT8 and from reading WSJT-X and ft8_lib. The code is our own, except one
 //! small function that says so. Which numbers are the same as in WSJT-X is in `docs/for-builders.md`.
 
+mod choose;
 mod deep;
 mod exists;
 mod find;
@@ -31,8 +32,11 @@ use find::Finder;
 pub use later::{Deeper, Late, Rest};
 pub(super) use texts::{bytes_of, pack, read as read_bits};
 use listen::{Bessel, Heard, Noise};
-use memory::{Earlier, Memory};
-use repair::{Repair, Sure, Word, search, suppose_first_call};
+use memory::{Earlier, Groups, Memory, groups_of};
+use choose::{choose, dearer};
+use deep::WORTH_A_LOOK;
+use listen::Score;
+use repair::{Repair, Sure, Word, search, search_with_check, suppose_first_call};
 use shape::{Ft4, Ft8, Shape};
 use signal::{Background, Place, Received, Tones, Transforms, heard_when, symbols, tones_of};
 use texts::{CQ, Message};
@@ -49,6 +53,10 @@ const FITS: f32 = 0.45;
 /// logarithm. With what is known from earlier it takes more, because so many messages are compared.
 const SURE_ENOUGH: f32 = 6.0;
 const SURE_ENOUGH_FROM_MEMORY: f32 = 10.0;
+/// A message from the list of the error correction, chosen in the end where nothing else could be read. For three ways to
+/// hear it only the best counts, and that is worth the logarithm of three less.
+const SURE_ENOUGH_FROM_LIST: f32 = 14.0;
+const BEST_OF_THREE: f32 = 1.1;
 /// So much better than the next best guess.
 const CLEARLY_BETTER: f32 = 3.0;
 
@@ -65,6 +73,8 @@ pub struct Found {
     place: Place,
     snr: f32,
     quality: f32,
+    /// Only the list gave it: next time it may be a bit weaker, and then this one can help.
+    from_list: bool,
 }
 
 /// What does not change while decoding.
@@ -175,13 +185,21 @@ fn fit(heard: &[f32], call: u32) -> f32 {
 }
 
 /// A place where nothing could be read. Trying again is only of use when something has changed.
-struct Hopeless {
+struct Hopeless<S> {
     place: Place,
     /// What the two call signs sounded like, in each attempt.
     calls: Vec<[f32; 57]>,
+    open: Vec<Open<S>>,
 }
 
-impl Hopeless {
+/// An attempt that heard something and could not read it: there may be a message in the list.
+struct Open<S> {
+    place: Place,
+    heard: Heard<S>,
+    bits: Vec<Sure>,
+}
+
+impl<S> Hopeless<S> {
     fn could_be(&self, call: u32) -> bool {
         let fits = |heard: &[f32]| fit(heard, call) > FITS * heard.iter().map(|h| h.abs()).sum::<f32>();
         self.calls.iter().any(|c| fits(&c[..28]) || fits(&c[29..]))
@@ -235,24 +253,56 @@ fn cost(m: &Message, memory: &Memory, in_contest: bool) -> f32 {
 
 impl<S: Shape> Tools<S> {
     /// Tries to read a message at this place.
-    fn read(&self, spectrum: &[Complex32], place: &Place, memory: &Memory, in_contest: bool, enough: f32) -> Result<Found, Hopeless> {
+    fn read(&self, spectrum: &[Complex32], place: &Place, memory: &Memory, in_contest: bool, enough: f32) -> Result<Found, Hopeless<S>> {
         let cut = self.transforms.cut(spectrum, place.hz, false);
-        let mut hopeless = Hopeless { place: *place, calls: vec![] };
+        let mut hopeless = Hopeless { place: *place, calls: vec![], open: vec![] };
         for (start, off) in self.finder.exactly(&cut, place.start, S::EXACT) {
             let symbols = symbols::<S>(&cut, start, off);
             let Some(noise) = Noise::new::<S>(&symbols).filter(|n| n.right >= S::LEAST_RIGHT) else { continue };
             for fading in S::FADINGS {
                 let heard = Heard::new(&symbols, &noise, fading);
-                if let Some((word, m, quality)) = self.message(&heard, memory, in_contest, enough, &mut hopeless.calls) {
-                    let place = Place { start, hz: place.hz + off };
+                let place = Place { start, hz: place.hz + off };
+                let mut bits = vec![];
+                if let Some((word, m, quality)) = self.message(&heard, memory, in_contest, enough, &mut hopeless.calls, &mut bits) {
                     return Ok(Found::new::<S>(word, m, quality, place));
+                }
+                if !bits.is_empty() {
+                    hopeless.open.push(Open { place, heard, bits });
                 }
             }
         }
         Err(hopeless)
     }
 
-    fn message(&self, heard: &Heard<S>, memory: &Memory, in_contest: bool, enough: f32, seen: &mut Vec<[f32; 57]>) -> Option<(Word, Message, f32)> {
+    /// Where nothing else could be read: whether one message from the lists stands out.
+    fn stands_out(&self, hopeless: &Hopeless<S>, memory: &Memory, in_contest: bool) -> Option<Found> {
+        let one = |open: &Open<S>| {
+            let mut words: Vec<Word> = vec![];
+            for word in open.bits.iter().flat_map(|sure| search_with_check(sure, WORTH_A_LOOK)) {
+                if !words.contains(&word) {
+                    words.push(word);
+                }
+            }
+            if words.is_empty() {
+                return None;
+            }
+            let scores = S::TOGETHERS.map(|n| open.heard.scores(n, &self.bessel));
+            let says = |g: &Groups| scores.iter().map(|s| Score::all_of(s, g)).fold(f32::MIN, f32::max) - BEST_OF_THREE;
+            let all = words.into_iter().map(|w| (w, groups_of::<S>(&w))).map(|w| (says(&w.1), w)).collect();
+            let price = |(word, _): &(Word, Groups)| {
+                let m = texts::read(word.0, &memory.calls)?;
+                Some(cost(&m, memory, in_contest) + dearer(word, &m, memory)?)
+            };
+            let fits = |(_, g): &(Word, Groups)| scores.iter().map(|s| Score::as_expected(s, g)).fold(f32::MAX, f32::min);
+            let ((word, _), quality) = choose(all, SURE_ENOUGH_FROM_LIST, price, fits)?;
+            let found = Found::new::<S>(word, texts::read(word.0, &memory.calls)?, quality, open.place);
+            Some(Found { from_list: true, ..found })
+        };
+        hopeless.open.iter().filter_map(one).max_by(|a, b| a.quality.total_cmp(&b.quality))
+    }
+
+    /// `seen` and `open` are for what could not be read: what the call signs sounded like, and all the bits.
+    fn message(&self, heard: &Heard<S>, memory: &Memory, in_contest: bool, enough: f32, seen: &mut Vec<[f32; 57]>, open: &mut Vec<Sure>) -> Option<(Word, Message, f32)> {
         let believe_from = |word: Word, first: usize, extra: f32| {
             let m = texts::read(word.0, &memory.calls)?;
             let tones = tones_of::<S>(&word);
@@ -294,6 +344,7 @@ impl<S: Shape> Tools<S> {
         // Suppose that it starts with CQ or with a call sign that was heard before.
         let calls: [f32; 57] = std::array::from_fn(|b| heard_as[2].0[b].clamp(-4.0, 4.0));
         seen.push(calls);
+        open.extend(heard_as.iter().flat_map(|(sure, first)| [*sure, *first]));
         let fits = |call: u32| fit(&calls[..28], call);
         let mut calls: Vec<(f32, u32)> = memory.known().map(|c| (fits(c), c)).chain([(fits(CQ) + 6.0, CQ)]).collect();
         calls.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -384,7 +435,7 @@ impl Found {
 
     fn new<S: Shape>(word: Word, m: Message, quality: f32, place: Place) -> Found {
         let tones = tones_of::<S>(&word);
-        Found { text: m.text, to: m.to, from: m.from, special: m.special, whole: m.whole, word, tones, place, snr: 0.0, quality }
+        Found { text: m.text, to: m.to, from: m.from, special: m.special, whole: m.whole, word, tones, place, snr: 0.0, quality, from_list: false }
     }
 }
 
@@ -401,7 +452,7 @@ impl<S: Shape> One<S> {
         let mut found: Vec<Found> = vec![];
         let mut taken: Vec<Received> = vec![];
         let mut have: BTreeSet<Word> = BTreeSet::new();
-        let mut hopeless: Vec<Hopeless> = vec![];
+        let mut hopeless: Vec<Hopeless<S>> = vec![];
         // What has changed since the places in there were tried: the call signs and the sound.
         let mut learned: Vec<u32> = vec![];
         let mut changed = Changed(vec![]);
@@ -439,6 +490,11 @@ impl<S: Shape> One<S> {
             if new.is_empty() || round + 1 == rounds {
                 let expected = memory.expected(found.iter().chain(&new));
                 new.extend(self.team.all(&expected, stop, |e| tools.recall(&spectrum, e, memory)));
+            }
+            // At the very end, so that it takes nothing away from the others: neither time nor sound.
+            if new.is_empty() || round + 1 == rounds {
+                new.extend(self.team.all(&hopeless, stop, |h| tools.stands_out(h, memory, ask.special)));
+                new.retain(|f| !have.contains(&f.word));
             }
             new.sort_by(|a, b| b.quality.total_cmp(&a.quality));
             let before = (found.len(), spectrum.clone());

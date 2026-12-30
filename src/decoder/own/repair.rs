@@ -320,6 +320,31 @@ static CHECK_OF: LazyLock<[u16; INFO]> = LazyLock::new(|| {
     std::array::from_fn(alone)
 });
 
+/// So many messages at most come out of one search with the check.
+pub const LIST: usize = 4;
+
+/// The [`LIST`] cheapest ways to turn bits over, the cheapest first.
+struct Cheapest {
+    /// Only what costs less than this is of use.
+    most: f32,
+    all: Vec<(f32, [u8; 4])>,
+}
+
+impl Cheapest {
+    #[inline(always)]
+    fn add(&mut self, cost: f32, turned: [u8; 4]) {
+        if cost >= self.most {
+            return;
+        }
+        let at = self.all.partition_point(|(c, _)| *c <= cost);
+        self.all.insert(at, (cost, turned));
+        self.all.truncate(LIST);
+        if self.all.len() == LIST {
+            self.most = self.all[LIST - 1].0;
+        }
+    }
+}
+
 /// One or two of the believed bits, turned over.
 #[derive(Clone, Copy)]
 struct Turned {
@@ -339,11 +364,13 @@ struct Turned {
 ///
 /// There is nearly always something with a right check, so what comes out proves nothing yet. `least` is how much better than
 /// chance the bits together have to fit, as a natural logarithm: below that it is not worth looking at.
-pub fn search_with_check(sure: &Sure, least: f32) -> Option<Word> {
+///
+/// Gives up to [`LIST`] messages, the one that fits these bits best first. Whoever asks can judge better which it is.
+pub fn search_with_check(sure: &Sure, least: f32) -> Vec<Word> {
     const NONE: u16 = u16::MAX;
     let said: f32 = sure.iter().map(|s| std::f32::consts::LN_2 - (-s.abs()).exp().ln_1p()).sum();
     if said < least {
-        return None;
+        return vec![];
     }
     let all = Believed::new(sure, false);
     let Believed { weights, base, rest, changes, wrong, .. } = &all;
@@ -362,22 +389,19 @@ pub fn search_with_check(sure: &Sure, least: f32) -> Option<Word> {
     let heard = (0..INFO).filter(|b| sure[*b] > 0.0).fold(0, |sum, b| sum ^ CHECK_OF[b]);
     let now = heard ^ sum_of(*wrong);
 
-    let mut best = (said - least, None);
+    let mut best = Cheapest { most: said - least, all: vec![] };
     let nothing = Turned { weight: 0.0, check: 0, bits: [NOBODY; 2], next: NONE, changes: 0 };
     let mut before: Vec<Turned> = Vec::with_capacity(1024);
     before.push(nothing);
     let mut last = [NONE; 1 << 14];
     last[0] = 0;
     if now == 0 {
-        let c = all.cost(*wrong, best.0);
-        if c < best.0 {
-            best = (c, Some([NOBODY; 4]));
-        }
+        best.add(all.cost(*wrong, best.most), [NOBODY; 4]);
     }
     // The least sure ones first. Each pair goes with those before it of which both are less sure, so nothing comes twice.
     for i in (0..INFO).rev() {
         let one = weights[base[i] as usize];
-        if one >= best.0 {
+        if one >= best.most {
             break;
         }
         let from = before.len();
@@ -388,7 +412,7 @@ pub fn search_with_check(sure: &Sure, least: f32) -> Option<Word> {
                 let weight = one + weights[base[j] as usize];
                 Turned { weight, check: checks[i] ^ checks[j], bits: [i as u8, j as u8], next: NONE, changes: changes[i] ^ changes[j] }
             };
-            if me.weight >= best.0 {
+            if me.weight >= best.most {
                 break;
             }
             let mut at = last[(now ^ me.check) as usize];
@@ -396,11 +420,9 @@ pub fn search_with_check(sure: &Sure, least: f32) -> Option<Word> {
                 let other = &before[at as usize];
                 let turned = me.weight + other.weight;
                 let apart = other.bits[0] == NOBODY || other.bits[0] > me.bits[1] && me.bits[1] != NOBODY;
-                if apart && turned < best.0 {
-                    let c = turned + all.cost(wrong ^ me.changes ^ other.changes, best.0 - turned);
-                    if c < best.0 {
-                        best = (c, Some([me.bits[0], me.bits[1], other.bits[0], other.bits[1]]));
-                    }
+                if apart && turned < best.most {
+                    let c = turned + all.cost(wrong ^ me.changes ^ other.changes, best.most - turned);
+                    best.add(c, [me.bits[0], me.bits[1], other.bits[0], other.bits[1]]);
                 }
                 at = other.next;
             }
@@ -410,7 +432,7 @@ pub fn search_with_check(sure: &Sure, least: f32) -> Option<Word> {
             me.next = std::mem::replace(&mut last[me.check as usize], n as u16);
         }
     }
-    all.word(sure, &best.1?)
+    best.all.iter().filter_map(|(_, turned)| all.word(sure, turned)).collect()
 }
 
 const CERTAIN: f32 = 1e6;
@@ -449,7 +471,7 @@ mod tests {
         let (mut both, mut only_deeper) = (0, 0);
         for n in 0..400 {
             let sure = heard(&std::array::from_fn::<usize, 7, _>(|i| (n * 13 + i * (23 + n % 7)) % BITS));
-            let (near, deeper) = (search(&sure, false), search_with_check(&sure, 12.0));
+            let (near, deeper) = (search(&sure, false), search_with_check(&sure, 12.0).first().copied());
             match believed(&sure) {
                 0..=2 => {
                     assert_eq!((near, deeper), (Some(word), Some(word)), "{n}");
@@ -464,7 +486,7 @@ mod tests {
         }
         assert!(both > 20 && only_deeper > 20, "{both} {only_deeper}");
         // What says too little is not looked at.
-        assert_eq!(search_with_check(&heard(&[]).map(|s| s * 0.01), 12.0), None);
+        assert_eq!(search_with_check(&heard(&[]).map(|s| s * 0.01), 12.0), []);
     }
 
     #[test]
@@ -480,7 +502,7 @@ mod tests {
         }
         assert_eq!(repair.talk(&sure, 30).0, Some(word));
         assert_eq!(search(&sure, false), Some(word));
-        assert_eq!(search_with_check(&sure, 24.0), Some(word));
+        assert_eq!(search_with_check(&sure, 24.0)[0], word);
         for b in (0..BITS).step_by(2) {
             sure[b] = -sure[b];
         }
