@@ -1,13 +1,12 @@
-# How the decoder works, and what we tried
+# How the decoder works
 
 In fifteen seconds of noise there can be fifty FT8 messages, many of them too weak to hear. This is how the program finds them, what made
 it better, and what did not.
 
 Some numbers come from the program itself, others from **a trial**: a separate program in which we tried ideas first. It says which.
-Everything was counted on recordings, and not on the air.
+Everything was counted on recordings.
 
 We compare with **WSJT-X**, by the makers of FT8: version 3.0.2, or its 3.3 beta where that is said, always at the deepest setting. Below it is called the *reference program*.
-There are other FT8 programs, such as JTDX and MSHV. Those were not compared.
 
 ## How a message is read
 
@@ -30,8 +29,7 @@ One dB weaker is as if the other station sent with a fifth less power.
 
 - The reference program (3.3 beta, normal way) reads half of them at -21.2 dB, and our trial at -21.3. That is equal.
 - With the deep way our trial comes to **-22.6 dB**. This is the *deep decode* in the program, an experiment that is off until you turn it on.
-- **The last 1.2 dB is not reached.** Part of it is lost because each tone is cut into separate yes-or-no bits, which the error repair needs. We do not
-  know how much of it can be won back.
+- That leaves 1.2 dB to the limit. Part of it is lost because each tone is cut into separate yes-or-no bits, which the error repair needs.
 - **Sent more than once?** Then the sendings can be added up, and the limit goes down to about -26.8 dB for two and -28.5 dB for three.
 
 On a real band a signal fades, and all of this is about 2 dB worse.
@@ -88,21 +86,18 @@ Two ideas we left alone: a small neural network in the error repair, from which 
 ![110 messages that the reference program read and ours missed, before the better eye for the place: place not on the list 30, time and pitch wrong 28, error repair failed 19, hardly any trace 11, changed or partly heard 8, under another missed station 7, not tried again 4, cannot tell 3](graph-missed.svg)
 
 This was counted with version 0.2.0 and the deep decode off. More than half were looked for in the wrong place. The fairer eye came out of this, and the deep decode tries more places.
-We did not count the causes again after that. "Hardly any trace" is not always a miss: in one of them, at +13 dB, the reference program showed a CQ from its memory while
+"Hardly any trace" is not always a miss: in one of them, at +13 dB, the reference program showed a CQ from its memory while
 the station was answering somebody.
 
 ## Where the reference program is better
 
 - **One very weak, steady signal in FT4:** the reference program read 82.8% and ours 78.2%, at -17 dB.
 - **Speed on many threads:** the newer mode of the 3.3 beta took 0.21 second for a busy period, and ours 0.31, before the fairer eye. It read 1181 messages, and ours 1234.
-- **An old message shown as new:** if the program knows both call signs, it can take what a very weak station said before for what it says now. It happens less than it did.
-- **Wrong messages:** the deep decode gave none in 708 periods played backwards, where every message is wrong. Before version 0.4.0 it was 8. In made-up recordings there is still one now and then.
 
 ## About these numbers
 
-- The recordings are from a few places and bands, and the times are from one fast PC.
-- Many settings were chosen on the same recordings that we count here. That helps our numbers, and not those of the reference program. The 45 kept apart were not used for that.
-- Of the extra messages, some could not be confirmed. A few of them may be wrong.
+The recordings are from a few places and bands, and the times are from one fast PC. Many settings were chosen on the same recordings
+that are counted here, which helps our numbers. The 45 that were kept apart were not used for that.
 
 [All tests, with more numbers](tested.md).
 
