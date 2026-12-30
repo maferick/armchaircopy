@@ -90,11 +90,11 @@ Only an idea so far: larger steps for the waterfall.
 
 ## What was tried, and what was not
 
-- **Tried:** the window, on a test PC with Windows 11 over a remote desktop: opening, clicking, typing and the example. Reading messages, with
+- **Tried:** the window, on a test PC with Windows 11 over a remote desktop: opening, clicking, typing and the example. The installer there too, removing the program, and an update from a pretend GitHub. Reading messages, with
   recordings. The deep decode (an experiment, off by default) too, on one fast PC. Whole contacts between copies of this program. The
   radio, with pretend radios.
 - **Tried once, only listening:** live sound of a web receiver, brought by ShackPatch from another PC on the same home network. Messages came in and were read.
-- **Not tried:** an update from the real GitHub. Sending anything on the air, or through ShackPatch to another PC. A radio of our own, a real sound device or a graphics card. The deep decode on a slow PC, or for certain with live sound. The real GridTracker,
+- **Not tried:** an update from the real GitHub. The Dutch of the installer. Sending anything on the air, or through ShackPatch to another PC. A radio of our own, a real sound device or a graphics card. The deep decode on a slow PC, or for certain with live sound. The real GridTracker,
   JTAlert, Log4OM, PSK Reporter and WSPRnet.
 
 How well it reads messages, with the numbers and graphs, is on [the page about the decoder](docs/decoder.md). [All tests](docs/tested.md) are on a page too.

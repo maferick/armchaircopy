@@ -14,8 +14,8 @@ where the old one is. Then your settings and your log stay.
 **How safe is an update?** It catches a broken or changed download. It does not help when somebody gets into the GitHub account of this project.
 [More about that](../SECURITY.md#what-an-update-checks).
 
-**Not tried:** an update from the real GitHub, because that needs two published versions. It was tried in tests, with a pretend one inside
-the PC. The decoder did not change.
+**Not tried:** an update from the real GitHub, because that needs two published versions. It was tried with a pretend one inside
+the PC, in tests and in a real window. The installer was tried on Windows 11, in English. The decoder did not change.
 
 ## Version 0.4.1
 
