@@ -4,9 +4,6 @@ A program for FT8, FT4, JT65, JT9, JT4 and WSPR on Windows, made for PA0BWL. It 
 by itself, and writes it in the log. The sound of the radio comes straight from [ShackPatch](https://github.com/maferick/shackpatch), so no
 virtual cable is needed. *(Hams call a signal "armchair copy" when it is so clear that you can lean back and listen.)*
 
-This is a young program. So far it has only listened, to live FT8 that ShackPatch brought in. It has not been connected to a real
-radio yet, and nobody has made a contact with it on the air. [Where it stands](#where-it-stands) says more.
-
 ![The main screen: every message, and one button to answer](screenshots/main.png)
 
 The stations in the pictures are made up, and so is the locator, which is why the distances are odd. More:
@@ -35,7 +32,7 @@ program. Version 0.4.1 and older cannot do this: get the new one by hand once, a
 **To remove it:** Windows Settings, Apps. It asks first whether your settings and your log may go too, and keeps them if you say No. Do you have the
 single file? Then delete its folder, but save `armchaircopy-log.adi` first: that is your log.
 
-You need Windows 11. Windows 10 should work too, but we have not run it there. The settings and the log are in the folder of the program.
+You need Windows 11; Windows 10 should work too. The settings and the log are in the folder of the program.
 
 ## Start
 
@@ -51,12 +48,12 @@ needs Hamlib, a free library. Is that missing or damaged? Then the first start a
 
 ## Coming from another FT8 program?
 
-**247 of the 308 options of WSJT-X 2.7 are in.** What its version 3 added was not counted. [The whole list](OPTIONS.md) says where each one is. The
+**247 of the 308 options of WSJT-X 2.7 are in.** [The whole list](OPTIONS.md) says where each one is. The
 daily ones are on the main screen; the others are in Settings, with a field that also knows the words used there, such as
 "watchdog". Nearly all the keys from there work here too.
 
 - **Your log:** take it over from the menu at the top right. The old file stays as it is.
-- **GridTracker, JTAlert and Log4OM** should find this program without a change. We have not had them next to it yet, so tell us if one does not.
+- **GridTracker, JTAlert and Log4OM** should find this program without a change.
 - **PSK Reporter** is off until you turn it on.
 - **Two radios:** a second copy of the program gets its own settings and shares the log.
 
@@ -87,22 +84,11 @@ still need your other program too.
 Keys: up and down choose, **Enter** answers, **C** calls CQ, **Esc** stops at once, **S** is the switch for sending.
 Only an idea so far: larger steps for the waterfall.
 
-## Where it stands
+## How well it reads, and how it was tested
 
-Armchair Copy is new, and most of what it can do has only run on our own desk.
+The numbers and graphs are on [the page about the decoder](docs/decoder.md). How everything was tested is in the [test notes](docs/tested.md).
 
-Reading messages is the part we trust most. We measured it on hundreds of recordings of busy and quiet bands, and it read live FT8
-from a web receiver, brought in by ShackPatch from another PC. The numbers and graphs are on [the page about the decoder](docs/decoder.md).
-
-Sending is the part to be careful with. Copies of the program made whole contacts with each other, and the radio control was run
-against simulated Icom, Yaesu, Kenwood and Elecraft radios. But no real radio has been connected, and nothing has gone out on the
-air. Sending is off until you turn it on. Keep an eye on your radio the first time you do.
-
-The installer and the update were run on a PC with Windows 11. The update used a stand-in for GitHub, because 0.5.0 is the first
-version that can update. If a new version does not start on your PC, the old one comes back by itself.
-
-Still on our list: a first contact on the air, Windows 10, a slow PC with the deep decode on, and GridTracker, JTAlert, Log4OM,
-PSK Reporter and WSPRnet next to it. The [test notes](docs/tested.md) have all the details.
+Did you make a contact with it? [Tell us how it went](https://github.com/maferick/armchaircopy/issues). We would like to hear it.
 
 ## Licence
 

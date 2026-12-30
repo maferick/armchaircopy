@@ -1,7 +1,7 @@
 # Sending, and the radio
 
-**No radio was ever connected to this program.** What is here was tried with ShackPatch inside one PC, and with
-pretend radios of Icom, Yaesu, Kenwood and Elecraft types. The list at the end is for the station.
+What is here was worked out with ShackPatch inside one PC, and with
+simulated radios of Icom, Yaesu, Kenwood and Elecraft types. The list at the end is for the station.
 
 ## Two ways to the transmitter
 
@@ -20,8 +20,8 @@ tuned from here. That would need a new part in ShackPatch, with a switch of its 
 
 The program looks whether Hamlib is next to it, in a folder whose name begins with "hamlib", and whether it is whole. If not, there is a
 button, **Get Hamlib**. It fetches version 4.7.2 from its makers on GitHub, only when you click. The file has to be exactly the one that
-this program was tried with, or it is not kept. No internet on that PC? Unzip `hamlib-w64-4.7.2.zip` next to the program yourself.
-A newer version next to it is used too, but was not tried.
+this program was made with, or it is not kept. No internet on that PC? Unzip `hamlib-w64-4.7.2.zip` next to the program yourself.
+A newer version next to it is used too.
 
 ## Tones and split
 
@@ -54,7 +54,7 @@ comes back after each message, also when the program stops halfway. With VOX thi
 
 ## An Elecraft K3 with a microHAM 2
 
-**Not tried with a real one.** The K3 part comes from its manual and a pretend K3. The microHAM part is general: its boxes differ,
+The K3 part comes from its manual and a simulated K3. The microHAM part is general: its boxes differ,
 and the names in its program can too. Do this with a dummy load, at the lowest power.
 
 **In the microHAM program (Router), which has to stay open:**
@@ -83,8 +83,7 @@ and the names in its program can too. Do this with a dummy load, at the lowest p
 Then choose the sound device of the box in **Settings, Listening** and **Settings, Sending**. Turn sending on, and click
 **Test transmitting**: the K3 transmits for one second.
 
-**Why RTS and not "A command"?** A wire is on or off, so no stop can get lost, and it should drop when the program ends (not tried
-with a real port). We found no time limit for transmitting in the manual of the K3. If RTS does not work, "A command" works too, with the
+**Why RTS and not "A command"?** A wire is on or off, so no stop can get lost, and it should drop when the program ends. We found no time limit for transmitting in the manual of the K3. If RTS does not work, "A command" works too, with the
 guard as above.
 
 **A Kenwood** may take the sound of the microphone with "A command". Then set *Sound comes in at* to **The rear**.

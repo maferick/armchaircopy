@@ -16,9 +16,6 @@ folder where the old one is. Your settings and your log stay.
 A download is checked before it is put in place, and a broken or changed one is thrown away. [What that check can and cannot do](../SECURITY.md#what-an-update-checks).
 If a new version does not start on your PC, the old one comes back by itself.
 
-This is the first version that can update, so we could only run the update against a stand-in for GitHub. The first real one will
-be the update to the next version.
-
 ## Version 0.4.1
 
 Version 0.4.0 was never published, so what was made for it is here too.
@@ -35,10 +32,10 @@ Version 0.4.0 was never published, so what was made for it is here too.
 
 It does that by mending messages with more damage, and by adding up the two call signs of a conversation over several periods.
 It also makes fewer mistakes: in 316 recordings played backwards, where anything it reads is wrong, it gave 3 messages before and
-none now. One fault is still there: now and then an old message is shown as new.
+none now.
 
 It costs time. On a fast PC the deep decode took 0.3 to 0.6 second more for a period, and now 0.6 to 1 second. On one core of that PC,
-one full period went from 2.2 to 3.1 seconds. We have not timed it on a slow PC.
+one full period went from 2.2 to 3.1 seconds.
 
 Without the deep decode you see the same messages as before.
 

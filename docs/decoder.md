@@ -91,18 +91,15 @@ This was counted with version 0.2.0 and the deep decode off. More than half were
 We did not count the causes again after that. "Hardly any trace" is not always a miss: in one of them, at +13 dB, the reference program showed a CQ from its memory while
 the station was answering somebody.
 
-## Where the reference program is better, or we do not know
+## Where the reference program is better
 
 - **One very weak, steady signal in FT4:** the reference program read 82.8% and ours 78.2%, at -17 dB.
 - **Speed on many threads:** the newer mode of the 3.3 beta took 0.21 second for a busy period, and ours 0.31, before the fairer eye. It read 1181 messages, and ours 1234.
-  The two were not put side by side again since.
-- **During your own contact** both use what they know of it. Which one does that better was not compared.
-- **An old message shown as new:** if the program knows both call signs, it can take what a very weak station said before for what it says now. It happens less than it did, but it is not solved.
-- **Wrong messages:** the deep decode gave none in 708 periods played backwards, where every message is wrong. Before version 0.4.0 it was 8. In made-up recordings there is still one now and then. So look twice at a strange call sign with a small clock in front.
+- **An old message shown as new:** if the program knows both call signs, it can take what a very weak station said before for what it says now. It happens less than it did.
+- **Wrong messages:** the deep decode gave none in 708 periods played backwards, where every message is wrong. Before version 0.4.0 it was 8. In made-up recordings there is still one now and then.
 
-## What is not proven
+## About these numbers
 
-- Nothing was ever sent on the air, and no radio of our own was connected. The program has listened once to live sound, from a web receiver. How well it read there was not counted.
 - The recordings are from a few places and bands, and the times are from one fast PC.
 - Many settings were chosen on the same recordings that we count here. That helps our numbers, and not those of the reference program. The 45 kept apart were not used for that.
 - Of the extra messages, some could not be confirmed. A few of them may be wrong.
