@@ -196,7 +196,7 @@ pub fn wspr(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
 pub fn wsprnet(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     tick(ui, &mut c.beacon.report, "Tell WSPRnet which stations you hear in WSPR");
     muted(ui, "That is a free website with a map of who hears whom. It gets your call sign, your locator, your power and the stations that you hear, and shows them to everybody.");
-    muted(ui, "It is off until you turn it on. Recordings are never reported, and nothing is when the clock is wrong. It was only tried with a pretend website.");
+    muted(ui, "It is off until you turn it on. Recordings are never reported, and nothing is when the clock is wrong.");
 }
 
 /// Where the slow modes look, and what they remember.

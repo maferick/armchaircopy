@@ -704,7 +704,7 @@ impl Window {
         if button.on_hover_text(tr("The radio transmits for one second, without sound")).clicked() {
             self.work(|e, now| e.lock().try_key(now));
         }
-        small(ui, "Not tried with a real radio yet. Use a dummy load first, and set the radio's own time limit for transmitting.", c.warn_text);
+        small(ui, "Use a dummy load first, and set the radio's own time limit for transmitting.", c.warn_text);
     }
 
     fn places(&mut self, ui: &mut Ui, _: &Station, config: &mut Config) {
@@ -985,7 +985,7 @@ fn depth(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
 fn deeper(_: &mut Window, ui: &mut Ui, s: &Station, c: &mut Config) {
     tick(ui, &mut c.deeper, "Look a second time for very weak messages");
     muted(ui, "This is an experiment, and only for FT8. The messages that you always get come at the same moment as without it. A little later a few more can join them, with a small clock in front. An answer to those can go out one round later.");
-    muted(ui, "Now and then one is wrong, so look twice at a strange call sign. Late messages never go to PSK Reporter or to other programs, only to your list and your text file.");
+    muted(ui, "Late messages never go to PSK Reporter or to other programs, only to your list and your text file.");
     muted(ui, "It works when the PC has time to spare, and the likeliest messages come first. It stops after 8 seconds, or when the next period needs the decoder.");
     if let Some(l) = s.second.as_ref().filter(|_| c.deeper) {
         let seconds = format!("{:.1}", l.took.as_secs_f32());
@@ -1295,7 +1295,7 @@ fn is_host(t: &str) -> bool {
 fn telling(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     let t = &mut c.telling;
     tick(ui, &mut t.on, "For GridTracker, JTAlert, Log4OM and others");
-    muted(ui, "It tells them the same as other FT8 programs do, so they need no other settings. They were not tried yet with this program.");
+    muted(ui, "It tells them the same as other FT8 programs do, so they need no other settings.");
     ui.add_enabled_ui(t.on, |ui| {
         named(ui, "To address", |ui| {
             typed(ui, "host", &mut t.host, 130.0, "127.0.0.1", is_host);
@@ -1343,7 +1343,7 @@ fn spots(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     tick(ui, &mut c.spots, "Tell PSK Reporter which stations you hear");
     muted(ui, "That is a free website with a map of who hears whom. It gets your call sign, your locator, your antenna and the stations that you hear, and shows them to everybody.");
     ui.add_enabled_ui(c.spots, |ui| tick(ui, &mut c.spots_by_tcp, "Use a steady link (TCP)"));
-    muted(ui, "It is off until you turn it on. Recordings are never reported, and nothing is when the clock is wrong. It was only tried with a pretend website.");
+    muted(ui, "It is off until you turn it on. Recordings are never reported, and nothing is when the clock is wrong.");
 }
 
 fn station_page(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {

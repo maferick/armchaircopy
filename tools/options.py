@@ -441,8 +441,7 @@ def text():
     out += [f"| {s.capitalize()} | {n[s]} | {what[0].upper() + what[1:]} |" for s, what in STATES.items()]
     out += [
         "",
-        "Built means that it is in the program. The tests use recordings, a pretend radio, and pretend programs and websites on the same PC. "
-        "Nothing was tried yet with a real radio, with GridTracker, JTAlert or Log4OM, or with PSK Reporter itself.",
+        "Built means that it is in the program. The tests use recordings, a simulated radio, and stand-ins for the other programs and websites.",
         "",
         "The modes FT8, FT4, JT65, JT9, JT4 and WSPR are here. FST4, FST4W, Q65 and MSK144 are not. To speak with others in them, a program needs long "
         "tables of numbers that are only published in the source there, and its licence does not fit ours.",

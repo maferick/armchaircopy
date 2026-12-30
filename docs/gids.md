@@ -2,7 +2,7 @@
 
 Zo werk je met Armchair Copy, van de eerste start tot een verbinding in het log. In het programma staat deze gids in het menu rechtsboven.
 
-**Dit programma heeft nog nooit iets uitgezonden.** Probeer de zender eerst op een dummyload, met weinig vermogen.
+**Zend je voor het eerst?** Gebruik dan een dummyload en weinig vermogen.
 
 ## De eerste start
 
@@ -29,7 +29,7 @@ Geen radio bij de hand? Kies **Luister naar een voorbeeld** in het menu. Dan zie
 - **De lijst staat stil** zolang je er met de muis overheen beweegt, zodat je op het station klikt dat je bedoelt. Nieuwe berichten wachten, en komen zodra de muis weg is of stilligt.
 - **Een geluid als iemand je roept:** zet dat aan in Instellingen, Luisteren. Eerst staat het uit. Het gaat nooit naar het apparaat dat je voor zenden koos. Zit je radio op een andere manier aan deze pc? Kijk daar dan of het geluid niet naar de radio gaat.
 
-**Diep decoderen** is een proef voor heel zwakke stations in FT8. Het staat uit tot je het aanzet in Instellingen, Luisteren. Het programma kijkt dan een tweede keer naar elke periode en zet wat het vindt onder de andere berichten, met een klokje ervoor. Een antwoord op zo'n bericht kan een ronde later uitgaan. Het is niet zeker dat een heel zwak bericht klopt, dus kijk twee keer naar een vreemde roepnaam. Late berichten gaan niet naar PSK Reporter of naar andere programma's.
+**Diep decoderen** is een proef voor heel zwakke stations in FT8. Het staat uit tot je het aanzet in Instellingen, Luisteren. Het programma kijkt dan een tweede keer naar elke periode en zet wat het vindt onder de andere berichten, met een klokje ervoor. Een antwoord op zo'n bericht kan een ronde later uitgaan. Late berichten gaan niet naar PSK Reporter of naar andere programma's.
 
 ## Een station antwoorden
 

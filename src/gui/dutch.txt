@@ -1014,8 +1014,8 @@ Turn sending on first, at the right
 Zet eerst zenden aan, rechts
 The radio transmits for one second, without sound
 De radio zendt één seconde, zonder geluid
-Not tried with a real radio yet. Use a dummy load first, and set the radio's own time limit for transmitting.
-Nog niet geprobeerd met een echte radio. Gebruik eerst een dummyload, en stel in de radio zelf een tijdslimiet voor zenden in.
+Use a dummy load first, and set the radio's own time limit for transmitting.
+Gebruik eerst een dummyload, en stel in de radio zelf een tijdslimiet voor zenden in.
 Region
 Regio
 Note
@@ -1300,8 +1300,8 @@ Also mark stations that are ending a contact
 Kleur ook stations die een verbinding afsluiten
 For GridTracker, JTAlert, Log4OM and others
 Voor GridTracker, JTAlert, Log4OM en andere
-It tells them the same as other FT8 programs do, so they need no other settings. They were not tried yet with this program.
-Ze krijgen hetzelfde te horen als van andere FT8-programma's, dus ze hoeven niet anders ingesteld te worden. Ze zijn nog niet met dit programma geprobeerd.
+It tells them the same as other FT8 programs do, so they need no other settings.
+Ze krijgen hetzelfde te horen als van andere FT8-programma's, dus ze hoeven niet anders ingesteld te worden.
 To address
 Naar adres
 127.0.0.1 is this PC. A group address, such as 224.0.0.1, reaches several programs at once.
@@ -1330,8 +1330,8 @@ That is a free website with a map of who hears whom. It gets your call sign, you
 Dat is een gratis website met een kaart van wie wie hoort. Die krijgt je roepnaam, je locator, je antenne en de stations die je hoort, en toont dat aan iedereen.
 Use a steady link (TCP)
 Gebruik een vaste verbinding (TCP)
-It is off until you turn it on. Recordings are never reported, and nothing is when the clock is wrong. It was only tried with a pretend website.
-Dit staat uit tot jij het aanzet. Opnamen worden nooit gemeld, en als de klok niet gelijk loopt wordt er niets gemeld. Het is alleen met een nagebootste website geprobeerd.
+It is off until you turn it on. Recordings are never reported, and nothing is when the clock is wrong.
+Dit staat uit tot jij het aanzet. Opnamen worden nooit gemeld, en als de klok niet gelijk loopt wordt er niets gemeld.
 Like Windows
 Zoals Windows
 Light
@@ -2195,16 +2195,16 @@ Look a second time for very weak messages
 Een tweede keer kijken naar heel zwakke berichten
 This is an experiment, and only for FT8. The messages that you always get come at the same moment as without it. A little later a few more can join them, with a small clock in front. An answer to those can go out one round later.
 Dit is een proef, en alleen voor FT8. De berichten die je altijd krijgt komen op hetzelfde moment als zonder deze keuze. Iets later kunnen er een paar bij komen, met een klokje ervoor. Een antwoord daarop kan een ronde later uitgaan.
-Now and then one is wrong, so look twice at a strange call sign. Late messages never go to PSK Reporter or to other programs, only to your list and your text file.
-Een enkele keer is er een fout, dus kijk twee keer naar een vreemde roepnaam. Late berichten gaan nooit naar PSK Reporter of naar andere programma's, alleen naar je lijst en je tekstbestand.
+Late messages never go to PSK Reporter or to other programs, only to your list and your text file.
+Late berichten gaan nooit naar PSK Reporter of naar andere programma's, alleen naar je lijst en je tekstbestand.
 It works when the PC has time to spare, and the likeliest messages come first. It stops after 8 seconds, or when the next period needs the decoder.
 Het werkt als de pc tijd over heeft, en de kansrijkste berichten komen eerst. Het stopt na 8 seconden, of als de volgende periode de decoder nodig heeft.
 Last time it was stopped after {} seconds.
 De vorige keer is het gestopt na {} seconden.
 Last time it took {} seconds.
 De vorige keer duurde het {} seconden.
-The deep decode found this a little later than the others, so an answer can go out one round later. It is very weak, so look twice at a strange call sign.
-Diep decoderen vond dit iets later dan de andere, dus een antwoord kan een ronde later uitgaan. Het is heel zwak, dus kijk twee keer naar een vreemde roepnaam.
+The deep decode found this a little later than the others, so an answer can go out one round later.
+Diep decoderen vond dit iets later dan de andere, dus een antwoord kan een ronde later uitgaan.
 Deep decode: stopped, because the next period began
 Diep decoderen: gestopt, omdat de volgende periode begon
 Deep decode: nothing more

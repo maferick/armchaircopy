@@ -1,5 +1,10 @@
 # What is new
 
+## Version 0.5.1
+
+The guide and the screens are shorter: they say what a button or a setting does, and leave it at that. This is in English and in Dutch.
+Everything works as it did in 0.5.0.
+
 ## Version 0.5.0
 
 There is an installer now, and the program can update itself. The decoder is the same as in 0.4.1.

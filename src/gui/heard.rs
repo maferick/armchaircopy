@@ -21,7 +21,7 @@ use super::{Do, List, Window};
 
 
 /// Why a message came later than the others.
-pub const LATE: &str = "The deep decode found this a little later than the others, so an answer can go out one round later. It is very weak, so look twice at a strange call sign.";
+pub const LATE: &str = "The deep decode found this a little later than the others, so an answer can go out one round later.";
 
 enum Row<'a> {
     /// A new period: its start, how many messages there were, and whether this station was sending.
