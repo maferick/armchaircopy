@@ -15,7 +15,7 @@ where the old one is. Then your settings and your log stay.
 [More about that](../SECURITY.md#what-an-update-checks).
 
 **Not tried:** an update from the real GitHub, because that needs two published versions. It was tried with a pretend one inside
-the PC, in tests and in a real window. The installer was tried on Windows 11, in English. The decoder did not change.
+the PC, in tests and in a real window. So was the way back when a new version does not start. The installer was tried on Windows 11. The decoder did not change.
 
 ## Version 0.4.1
 
