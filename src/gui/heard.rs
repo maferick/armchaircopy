@@ -76,6 +76,22 @@ impl Window {
         self.held = held;
     }
 
+    /// The keys up and down choose another message, from the chosen one. Without one: the first of the newest period.
+    /// Gives the row, to bring it in sight.
+    fn walk_to(&mut self, rows: &[Row], newest_on_top: bool) -> Option<usize> {
+        let by = std::mem::take(&mut self.walk);
+        let all: Vec<(usize, Ms, &Heard)> = rows.iter().enumerate().filter_map(|(i, r)| if let Row::Heard(at, h) = r { Some((i, *at, *h)) } else { None }).collect();
+        let newest = if newest_on_top { all.first() } else { all.last() }.filter(|_| by != 0)?.1;
+        let now = self.selected.as_ref().and_then(|(at, h)| all.iter().position(|a| a.1 == *at && a.2.text == h.text));
+        let to = match now {
+            Some(i) => i.saturating_add_signed(by as isize).min(all.len() - 1),
+            None => all.iter().position(|a| a.1 == newest)?,
+        };
+        let (row, at, h) = all[to];
+        self.selected = Some((at, h.clone()));
+        Some(row)
+    }
+
     fn messages(&mut self, ui: &mut Ui, s: &Station, periods: &VecDeque<Period>, config: &Config) {
         let c = pal(ui.ctx());
         let high = config.text_size + 12.0;
@@ -115,6 +131,7 @@ impl Window {
             rows.reverse();
         }
         let rows: Vec<Row> = rows.into_iter().flatten().collect();
+        let walked = self.walk_to(&rows, config.newest_on_top);
         if rows.is_empty() {
             ui.add_space(24.0);
             ui.vertical_centered(|ui| {
@@ -126,6 +143,10 @@ impl Window {
         }
         ui.spacing_mut().item_spacing.y = 0.0;
         ScrollArea::vertical().auto_shrink(false).stick_to_bottom(!config.newest_on_top).show_rows(ui, high, rows.len(), |ui, range| {
+            if let Some(i) = walked {
+                let top = ui.min_rect().top() + (i as f32 - range.start as f32) * high;
+                ui.scroll_to_rect(Rect::from_min_size(pos2(ui.min_rect().left(), top), vec2(1.0, high)), None);
+            }
             for row in &rows[range] {
                 let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), high), Sense::click());
                 match row {

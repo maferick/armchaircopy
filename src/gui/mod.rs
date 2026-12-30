@@ -32,7 +32,7 @@ use eframe::egui::{self, Align, Color32, Label, Layout, RichText, Stroke, Ui, ve
 use egui_phosphor::regular as icon;
 
 use armchaircopy::callers::{Caller, callers};
-use armchaircopy::config::{Config, SourceKind};
+use armchaircopy::config::{Config, List, SourceKind};
 use armchaircopy::contact::Heard;
 use armchaircopy::contest::Activity;
 use armchaircopy::engine::{Engine, Options, SILENT_DB};
@@ -51,16 +51,6 @@ enum View {
     Settings,
     Log,
     Guide,
-}
-
-/// What the main screen lists.
-#[derive(Clone, Copy, PartialEq)]
-enum List {
-    /// Only the stations that can be answered.
-    Callers,
-    All,
-    /// What is near the place that the user listens to, and everything of the contact.
-    Here,
 }
 
 /// The small fields under the contact, that are only there when somebody asks for them.
@@ -97,6 +87,12 @@ pub struct Window {
     asking: Option<String>,
     before: Option<contact::Before>,
     list: List,
+    /// The keys up and down in a list of messages: so many further. Done when that list is drawn.
+    walk: i32,
+    /// The last period on the last screen.
+    newest: Option<Ms>,
+    /// Whether this station was an expedition on the last screen.
+    was_fox: bool,
     only_cq: bool,
     /// Only who has something new for the user, or calls them.
     only_new: bool,
@@ -176,7 +172,10 @@ impl Window {
             selected: None,
             asking: None,
             before: None,
-            list: List::Callers,
+            list: c.first_list,
+            walk: 0,
+            newest: None,
+            was_fox: false,
             only_cq: false,
             only_new: false,
             list_at: None,
@@ -264,6 +263,11 @@ impl Window {
                 callers.retain(|c| c.calls_me || new(c));
             }
             self.left_out = all - callers.len();
+            // An expedition works from the list of its callers.
+            if s.is_fox() && !self.was_fox {
+                self.list = List::Callers;
+            }
+            self.was_fox = s.is_fox();
             self.hold(ui, &s, &callers);
             self.follow_selected(&s, &callers);
             // What the user sees counts, for the keys too.
@@ -592,13 +596,15 @@ impl Window {
     /// The chosen station may have called again, and then its newest message counts. Whoever calls this
     /// station is chosen without a click, but never in the middle of something else.
     fn follow_selected(&mut self, s: &Station, callers: &[Caller]) {
-        if let Some((at, h)) = &self.selected
-            && self.list == List::Callers
-        {
+        let in_callers = self.list == List::Callers;
+        let newest = s.periods.back().map(|p| p.at);
+        let came = std::mem::replace(&mut self.newest, newest) != newest;
+        if let Some((at, h)) = &self.selected {
             // Somebody who is gone can still be in the list that the mouse holds.
             let held = self.held.iter().flat_map(|h| &h.callers);
             let now = callers.iter().chain(held).find(|c| h.message.from() == Some(&c.call));
-            if now.is_none_or(|c| c.at != *at) {
+            // Among all messages it stays where the user put it, until that station calls again.
+            if now.map_or(in_callers, |c| if in_callers { c.at != *at } else { came && c.at > *at }) {
                 self.selected = now.map(|c| (c.at, c.heard.clone()));
             }
         }
@@ -656,6 +662,9 @@ impl Window {
             if let Some(c) = to.map(|i| &callers[i]) {
                 self.selected = Some((c.at, c.heard.clone()));
             }
+        }
+        if self.list != List::Callers {
+            self.walk = i32::from(key(Key::ArrowDown)) - i32::from(key(Key::ArrowUp));
         }
         if s.sequence.step().is_none() && !s.recording {
             // A key that is held down does not answer the question by itself.
@@ -750,11 +759,15 @@ mod tests {
 
     impl Hands {
         fn new() -> Hands {
+            Hands::opens_with(List::Callers)
+        }
+
+        fn opens_with(list: List) -> Hands {
             let config = std::env::temp_dir().join("armchaircopy-hands-never-written.json");
             let engine = Engine::new(Options { config, test: true, test_port: 47_000, exe: None, spot_server: None, wspr_server: None });
             let ctx = Context::default();
             theme::apply(&ctx, armchaircopy::config::Look::Dark, 1.0);
-            engine.pretend(Config { call: "PA0BWL".into(), locator: "AA00".into(), dial: 14_074_000, ..Config::default() });
+            engine.pretend(Config { call: "PA0BWL".into(), locator: "AA00".into(), dial: 14_074_000, first_list: list, ..Config::default() });
             engine.lock().follow(&engine.config());
             let mut window = Window::new(engine);
             window.welcome = false;
@@ -985,8 +998,111 @@ mod tests {
     }
 
     #[test]
+    fn the_program_opens_with_the_list_of_the_settings() {
+        for list in [List::All, List::Callers, List::Here] {
+            let mut h = Hands::opens_with(list);
+            assert_eq!(h.window.list, list);
+            // The setting is for the next start. What the user looks at now stays.
+            h.window.engine.change(|c| c.first_list = if list == List::All { List::Here } else { List::All });
+            h.frame(vec![]);
+            assert_eq!(h.window.list, list);
+            // And another list by hand is not kept.
+            let was = h.config();
+            h.key(Modifiers::NONE, Key::M);
+            assert!(h.window.list != list && h.config() == was);
+        }
+        // An expedition needs the list of its callers, but may look at another one.
+        let mut h = Hands::opens_with(List::All);
+        h.window.engine.change(|c| special::begin(c, Activity::Fox));
+        h.frame(vec![]);
+        assert_eq!(h.window.list, List::Callers);
+        h.key(Modifiers::NONE, Key::M);
+        assert_eq!(h.window.list, List::All);
+        assert_eq!(Config::default().first_list, List::All);
+    }
+
+    #[test]
+    fn the_keys_in_the_list_of_all_messages() {
+        for on_top in [false, true] {
+            let mut h = Hands::opens_with(List::All);
+            h.window.engine.change(|c| c.newest_on_top = on_top);
+            let at = Mode::Ft8.period_of(time::now()) - 60_000;
+            let chosen = |h: &Hands| h.window.selected.as_ref().map(|(t, h)| (t - at, h.text.clone()));
+            let is = |after: Ms, text: &str| Some((after, text.to_string()));
+            h.window.stopped_at = Some(at + 29_500);
+            h.key(Modifiers::NONE, Key::ArrowDown);
+            assert_eq!(chosen(&h), None);
+            hear(&h, at, &["CQ K1ABC FN42", "G4ABC W9XYZ -05"]);
+            hear(&h, at + 15_000, &["CQ GM4ABC IO85", "CQ KA1ABC FN42"]);
+            h.key(Modifiers::NONE, Key::ArrowDown);
+            assert_eq!(chosen(&h), is(15_000, "CQ GM4ABC IO85"));
+            h.key(Modifiers::NONE, Key::ArrowDown);
+            h.key(Modifiers::NONE, Key::ArrowDown);
+            assert_eq!(chosen(&h), if on_top { is(0, "CQ K1ABC FN42") } else { is(15_000, "CQ KA1ABC FN42") });
+            (0..9).for_each(|_| h.key(Modifiers::NONE, Key::ArrowUp));
+            assert_eq!(chosen(&h), if on_top { is(15_000, "CQ GM4ABC IO85") } else { is(0, "CQ K1ABC FN42") });
+            // It stays there while others come in, and goes along when that station calls again.
+            hear(&h, at + 30_000, &["CQ G4ABC IO91"]);
+            h.window.stopped_at = Some(at + 44_500);
+            h.frame(vec![]);
+            assert_eq!(chosen(&h).map(|c| c.0), Some(if on_top { 15_000 } else { 0 }));
+            hear(&h, at + 45_000, &["CQ K1ABC FN42", "CQ GM4ABC IO85"]);
+            h.window.stopped_at = Some(at + 59_500);
+            h.frame(vec![]);
+            assert_eq!(chosen(&h).map(|c| c.0), Some(45_000));
+            h.key(Modifiers::NONE, Key::Enter);
+            let with = h.window.engine.lock().sequence.with().map(|w| w.call.clone());
+            assert_eq!(with.as_deref(), Some(if on_top { "GM4ABC" } else { "K1ABC" }));
+        }
+    }
+
+    #[test]
+    fn a_click_among_all_messages_goes_to_what_is_on_the_screen() {
+        let mut h = Hands::opens_with(List::All);
+        h.window.engine.change(|c| (c.newest_on_top, c.period_lines) = (true, false));
+        let at = Mode::Ft8.period_of(time::now()) - 30_000;
+        let chosen = |h: &Hands| h.window.selected.as_ref().map(|(_, h)| h.text.clone());
+        h.window.stopped_at = Some(at + 14_500);
+        hear(&h, at, &["CQ K1ABC FN42", "CQ G4ABC IO91"]);
+        h.frame(vec![]);
+        let list = h.window.list_at.unwrap();
+        // The first message, and one that comes in above it while the mouse is on its way.
+        let row = pos2(list.left() + 200.0, list.top() + 30.0);
+        h.frame(vec![Event::PointerMoved(row)]);
+        h.window.stopped_at = Some(at + 29_500);
+        hear(&h, at + 15_000, &["CQ GM4ABC IO85"]);
+        h.click(row.x, row.y);
+        assert_eq!(chosen(&h).as_deref(), Some("CQ K1ABC FN42"));
+        // The mouse is away for a moment.
+        h.frame(vec![Event::PointerMoved(pos2(600.0, 200.0))]);
+        h.click(row.x, row.y);
+        assert_eq!(chosen(&h).as_deref(), Some("CQ GM4ABC IO85"));
+    }
+
+    #[test]
+    fn a_caller_in_the_list_of_all_messages() {
+        use armchaircopy::station::Event;
+        let mut h = Hands::opens_with(List::All);
+        let at = Mode::Ft8.period_of(time::now()) - 15_000;
+        h.window.stopped_at = Some(at + 14_500);
+        h.window.engine.lock().events.clear();
+        hear(&h, at, &["CQ K1ABC FN42", "PA0BWL W9XYZ EN37"]);
+        // The sound begins with this event, whatever the window shows.
+        let calls = h.window.engine.lock().events.iter().filter(|e| matches!(e, Event::Calls(c) if c == "W9XYZ")).count();
+        assert_eq!(calls, 1);
+        // Whoever calls is chosen, so Enter answers.
+        h.frame(vec![]);
+        h.key(Modifiers::NONE, Key::Enter);
+        assert_eq!(h.window.engine.lock().sequence.with().map(|w| w.call.clone()).as_deref(), Some("W9XYZ"));
+    }
+
+    #[test]
     fn a_question_before_a_cq_for_others() {
-        let mut h = Hands::new();
+        [List::Callers, List::All].into_iter().for_each(asks_in);
+    }
+
+    fn asks_in(list: List) {
+        let mut h = Hands::opens_with(list);
         let at = Mode::Ft8.period_of(time::now()) - 15_000;
         h.window.stopped_at = Some(at + 14_500);
         let with = |h: &Hands| h.window.engine.lock().sequence.with().map(|w| w.call.clone());
@@ -1021,6 +1137,7 @@ mod tests {
         hear(&h, at + 60_000, &["CQ NA GM4ABC IO85"]);
         h.window.stopped_at = Some(at + 74_500);
         h.window.engine.pretend(Config { ask_directed: false, ..h.config() });
+        h.window.selected = None;
         h.key(Modifiers::NONE, Key::ArrowDown);
         h.key(Modifiers::NONE, Key::Enter);
         assert_eq!((h.window.asking.as_deref(), with(&h).as_deref()), (None, Some("GM4ABC")));

@@ -8,7 +8,7 @@ use eframe::egui::{self, Align, Button, DragValue, Id, Label, Layout, RichText, 
 use egui_phosphor::regular as icon;
 
 use armchaircopy::clock::Verdict;
-use armchaircopy::config::{Band, Colors, Config, Curve, Keep, Language, Look, SendTo, SourceKind, Texts};
+use armchaircopy::config::{Band, Colors, Config, Curve, Keep, Language, List, Look, SendTo, SourceKind, Texts};
 use armchaircopy::contact::{Respond, Turn, is_wanted};
 use armchaircopy::network::{is_group, networks};
 use armchaircopy::decoder::{Depth, tones_of};
@@ -83,7 +83,7 @@ const fn g(page: Page, title: &'static str, words: &'static str, show: Show) -> 
     Group { page, title, words, show }
 }
 
-const GROUPS: [Group; 55] = [
+const GROUPS: [Group; 56] = [
     g(Page::Station, "Your station", "my call sign grid locator iaru region", Window::your_station),
     g(Page::Station, "Somebody else at the radio", "operator op call guest", operator),
     g(Page::Station, "Several sets of settings", "configurations switch clone copy rename delete reset portable contest", sets),
@@ -133,6 +133,7 @@ const GROUPS: [Group; 55] = [
     g(Page::Programs, "WSPRnet", "upload spots internet reporting wspr", slow::wsprnet),
     g(Page::Look, "Colours and size", "font theme dark light", look),
     g(Page::Look, "Language", "taal nederlands dutch english translation", language),
+    g(Page::Look, "The list the program opens with", "start startup first default begin main screen calling now all messages near you band activity rx frequency active stations", first_list),
     g(Page::Look, "Lists", "decoded text font miles distance blank line period tail newest country principal prefix highlight dx call grid in message", lists_look),
     g(Page::Look, "Waterfall", "palette gain zero flatten start hz bins speed spectrum cumulative current n avg timestamp", waterfall),
     g(Page::Program, "A second radio", "rig name second copy instance two radios", copies),
@@ -1356,6 +1357,11 @@ fn look(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
 /// Each language by its own name, so that somebody can always find their own.
 pub fn language(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     choose(ui, &mut c.language, &[(Language::English, "English"), (Language::Dutch, "Nederlands")]);
+}
+
+fn first_list(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+    choose(ui, &mut c.first_list, &[(List::All, "All messages"), (List::Callers, "Calling now"), (List::Here, "Near you")]);
+    muted(ui, "On the main screen you choose another list whenever you like. An expedition always begins with its callers.");
 }
 
 fn lists_look(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {

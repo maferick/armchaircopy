@@ -1,3 +1,8 @@
+# The list at the start
+The list the program opens with
+De lijst waarmee het programma begint
+On the main screen you choose another list whenever you like. An expedition always begins with its callers.
+Op het hoofdscherm kies je een andere lijst wanneer je wilt. Een expeditie begint altijd met haar roepers.
 # The sound when somebody calls
 A sound when somebody calls you
 Een geluid als iemand je roept

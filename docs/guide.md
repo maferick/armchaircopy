@@ -17,7 +17,7 @@ No radio at hand? Choose **Listen to an example** in the menu. You then see a bu
 
 - **At the top:** the mode, the band, the time in UTC, and a bar that fills up during each period. A period of FT8 takes 15 seconds, and one of FT4 takes 7.5. The other modes are behind **Slow**.
 - **The waterfall** shows the band. Each signal is a stripe. The red mark is the place where you send.
-- **Calling now** lists the stations that you can answer. **All messages** shows everything. **Near you** shows what is said at the place that you listen to.
+- **The list** opens with **All messages**: everything that was heard, with the newest at the bottom. Green calls CQ, and orange is for you. **Calling now** shows only the stations that you can answer. **Near you** shows what is said at the place that you listen to. In Settings, Look you choose which list the program opens with.
 - **On the right:** the switch for sending, and your contact. The large button is always the next thing to do.
 - **At the bottom right:** whether the sound is good and the clock is right.
 
@@ -33,7 +33,7 @@ No radio at hand? Choose **Listen to an example** in the menu. You then see a bu
 
 ## Answering a station
 
-1. Click a station under **Calling now**. Stations that call you are at the top, in orange.
+1. Click a message of the station: a green one, or an orange one if it calls you. The keys up and down work too. Under **Calling now** each station is there once, and those that call you are at the top.
 2. Click **Answer**, or press Enter.
 3. If sending is off, click **Turn sending on**. The block at the top right is red as long as sending is on.
 
@@ -61,7 +61,7 @@ The log is the file `armchaircopy-log.adi`, next to the program. Other logging p
 
 ## What is new for you
 
-The program compares each station with your log, and colours what is new, such as a country. In Settings, **What is new** you choose what counts. With **Only new** above the list you see only those stations, and whoever calls you.
+The program compares each station with your log, and colours what is new, such as a country. In Settings, **What is new** you choose what counts. With **Only new**, above the list **Calling now**, you see only those stations, and whoever calls you.
 
 ## Frequencies
 

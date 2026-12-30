@@ -230,7 +230,7 @@ pub fn begin_copy(folder: &Path, copy: &str) -> Result<()> {
     }
     let (c, _) = Config::load(&settings_of(folder, ""));
     let telling = Telling { name: format!("Armchair Copy {copy}"), ..Telling::default() };
-    Config { call: c.call, locator: c.locator, operator: c.operator, region: c.region, look: c.look, size: c.size, language: c.language, bell: c.bell, marks: c.marks, telling, ..Config::default() }.save(&to)
+    Config { call: c.call, locator: c.locator, operator: c.operator, region: c.region, look: c.look, size: c.size, language: c.language, first_list: c.first_list, bell: c.bell, marks: c.marks, telling, ..Config::default() }.save(&to)
 }
 
 impl Engine {

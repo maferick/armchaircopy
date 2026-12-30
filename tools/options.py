@@ -166,7 +166,7 @@ rbQ65pileup | Q65 Pileup | A short contact in Q65 | {P} | {S3}
 configuration_dialog_button_box | OK, Cancel | Keeps or forgets what you changed | {L} | Not needed: every change works at once, and wrong text is not taken
 
 # Main window, messages | mainwindow.ui
-decodedTextBrowser | Band Activity | All messages | {B} | Main screen, All messages
+decodedTextBrowser | Band Activity | All messages | {B} | Main screen, "All messages". The program opens with it, unless you choose another list in Settings, Look
 decodedTextBrowser2 | Rx Frequency | Messages at the place where you listen, and those of your contact | {B} | Main screen, "Near you"
 +doubleclick | Double-click on a message | Starts a contact with that station | {B} | Main screen
 +rightclick | Right-click on the lists | More to do, such as Erase | {B} | Main screen, and copying a message
@@ -370,7 +370,7 @@ buttonBox | OK, Cancel | Puts it in the log or not | {B} | The form for the log
 # Active Stations window | activeStations.ui
 RecentStationsPlainTextEdit | The list | Stations, with distance. A click answers | {B} | Main screen, "Calling now"
 cbReadyOnly | Ready only | Only stations that you can call now | {B} | That is what "Calling now" shows
-cbWantedOnly | Wanted only | Only stations that are new for you | {B} | The tick "Only new" above the list
+cbWantedOnly | Wanted only | Only stations that are new for you | {B} | The tick "Only new" above that list
 sbMaxAge sbMaxRecent | Max age, Max number | How long a station stays in the list | {L} | A station goes when it stops calling
 score rate bandChanges | Score, Rate, Band changes | How you do in a contest | {B} | Log, during a contest. NA VHF is not counted
 

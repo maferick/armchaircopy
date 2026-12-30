@@ -17,7 +17,7 @@ Geen radio bij de hand? Kies **Luister naar een voorbeeld** in het menu. Dan zie
 
 - **Bovenaan:** de mode, de band, de tijd in UTC en een balk die in elke periode volloopt. Een periode van FT8 duurt 15 seconden, een van FT4 duurt 7,5. De andere modes zitten achter **Langzaam**.
 - **De waterval** laat de band zien. Elk signaal is een streep. Het rode teken is de plek waar jij zendt.
-- **Roept nu** toont de stations die je kunt antwoorden. **Alle berichten** toont alles. **Bij jou** toont wat er gezegd wordt op de plek waar je luistert.
+- **De lijst** begint met **Alle berichten**: alles wat er gehoord is, met het nieuwste onderaan. Groen roept CQ, en oranje is voor jou. **Roept nu** toont alleen de stations die je kunt antwoorden. **Bij jou** toont wat er gezegd wordt op de plek waar je luistert. In Instellingen, Uiterlijk kies je met welke lijst het programma begint.
 - **Rechts:** de schakelaar voor het zenden, en je verbinding. De grote knop is altijd het volgende wat je kunt doen.
 - **Rechtsonder:** of het geluid goed is en of de klok gelijk loopt.
 
@@ -33,7 +33,7 @@ Geen radio bij de hand? Kies **Luister naar een voorbeeld** in het menu. Dan zie
 
 ## Een station antwoorden
 
-1. Klik op een station onder **Roept nu**. Stations die jou roepen staan bovenaan, in oranje.
+1. Klik op een bericht van het station: een groen, of een oranje als het jou roept. De pijltjes omhoog en omlaag werken ook. Onder **Roept nu** staat elk station één keer, en wie jou roept staat bovenaan.
 2. Klik op **Antwoord**, of druk op Enter.
 3. Staat zenden uit, klik dan op **Zet zenden aan**. Het blok rechtsboven is rood zolang zenden aan staat.
 
@@ -61,7 +61,7 @@ Het log is het bestand `armchaircopy-log.adi`, naast het programma. Andere logpr
 
 ## Wat nieuw voor je is
 
-Het programma vergelijkt elk station met je log en kleurt wat nieuw is, zoals een land. In Instellingen, **Wat is nieuw** kies je wat telt. Met **Alleen nieuw** boven de lijst zie je alleen die stations, en wie jou roept.
+Het programma vergelijkt elk station met je log en kleurt wat nieuw is, zoals een land. In Instellingen, **Wat is nieuw** kies je wat telt. Met **Alleen nieuw**, boven de lijst **Roept nu**, zie je alleen die stations, en wie jou roept.
 
 ## Frequenties
 

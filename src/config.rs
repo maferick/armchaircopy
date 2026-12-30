@@ -63,6 +63,18 @@ pub enum SendTo {
     ShackPatch,
 }
 
+/// What the main screen lists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum List {
+    /// Only the stations that can be answered.
+    Callers,
+    #[default]
+    All,
+    /// What is near the place that the user listens to, and everything of the contact.
+    Here,
+}
+
 /// Which periods are kept as recordings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -336,6 +348,8 @@ pub struct Config {
     pub show_country: bool,
     pub period_lines: bool,
     pub newest_on_top: bool,
+    /// The list that the program opens with.
+    pub first_list: List,
     /// Marks the station of now, and its locator, in every message.
     pub mark_call: bool,
     pub mark_grid: bool,
@@ -470,6 +484,7 @@ impl Default for Config {
             show_country: true,
             period_lines: true,
             newest_on_top: false,
+            first_list: List::All,
             mark_call: true,
             mark_grid: true,
             language: Language::English,
@@ -753,7 +768,9 @@ mod tests {
         // From version 0.2.0, and with something that this version does not know.
         std::fs::write(&path, "{\"call\":\"K1ABC\",\"deeper\":true,\"way\":\"light\"}").unwrap();
         let (old, note) = Config::load(&path);
-        assert!(old.call == "K1ABC" && old.deeper && note.is_none());
+        assert!(old.call == "K1ABC" && old.deeper && old.first_list == List::All && note.is_none());
+        std::fs::write(&path, "{\"call\":\"K1ABC\",\"first_list\":\"callers\"}").unwrap();
+        assert_eq!(Config::load(&path).0.first_list, List::Callers);
         std::fs::write(&path, "{\"call\":").unwrap();
         assert!(Config::load(&path).1.is_some() && !path.exists());
         std::fs::remove_file(path.with_extension("damaged.json")).unwrap();

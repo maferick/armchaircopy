@@ -257,8 +257,9 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     s.set(light);
     s.picture("main-light")?;
     s.set(Config { look: Look::Dark, ..s.window.engine.config() });
+    s.window.list = List::Callers;
+    s.picture("calling-now")?;
     s.window.list = List::All;
-    s.picture("all-messages")?;
     // The same evening with the deep decode.
     let mut d = Studio::new(folder, language);
     d.window.engine.lock().log = log();
@@ -269,13 +270,11 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
         d.hear(t + i as Ms * Mode::Ft8.period_ms(), &[BAND[i % 4], weak].concat(), 0.0);
     }
     d.window.stopped_at = Some(t + 5 * Mode::Ft8.period_ms() + 1700);
-    d.window.list = List::All;
     d.picture("deep-messages")?;
     d.window.view = View::Settings;
     d.window.draft.find = "late messages".into();
     d.picture("deep-setting")?;
     // The form for the log, and a line with the strength.
-    s.window.list = List::Callers;
     let c = s.window.engine.config();
     s.set(Config { fall: Fall { curve: Curve::Average, colors: Colors::Fire, seconds: 60, ..Fall::default() }, ..c });
     let now = s.window.now();
@@ -411,7 +410,6 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     s.window.engine.lock().proof = Some((t + 2 * period, "KH7Z".into(), Some(true)));
     s.window.engine.lock().tick(t + 3 * period + 100);
     s.window.stopped_at = Some(t + 3 * period + 5000);
-    s.window.list = List::All;
     s.picture("expedition-call")?;
     let mut s = away(Activity::Fox);
     s.window.engine.lock().log = Log::in_memory(vec![]);
@@ -460,7 +458,6 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     s.hear(t + 2 * period, &[("PA0BWL K1ABC -13", 742.0, -20.0, 0.1), ("G4ABC W9XYZ RRR", 1105.0, -11.0, 0.2), ("CQ DX GM4ABC IO85", 1893.0, -7.0, 0.1)], 0.0);
     s.window.engine.lock().tick(t + 3 * period + 100);
     s.window.stopped_at = Some(t + 3 * period + 21_000);
-    s.window.list = List::All;
     s.picture("jt65")?;
     s.click = Some(pos2(294.0, 29.0));
     s.picture("slow-modes")?;
@@ -529,7 +526,7 @@ mod tests {
             "main-light",
             "list-holds",
             "cq-for-others",
-            "all-messages",
+            "calling-now",
             "deep-messages",
             "deep-setting",
             "log-form",

@@ -7,11 +7,11 @@ virtual cable is needed. *(Hams call a signal "armchair copy" when it is so clea
 **It has never sent anything on the air**, and no radio of our own was ever connected. Everything that transmits was only tried with a pretend radio.
 It has listened once to live sound, from a web receiver.
 
-![The main screen: who is calling, and one button to answer](screenshots/main.png)
+![The main screen: every message, and one button to answer](screenshots/main.png)
 
 All pictures are made with pretend stations and a made-up locator, so the distances are odd. More:
 [first start](screenshots/first-start.png), [in contact](screenshots/contact-sending-on.png),
-[all messages](screenshots/all-messages.png), [clock warning](screenshots/clock-warning.png), [the log](screenshots/log.png),
+[only who is calling](screenshots/calling-now.png), [clock warning](screenshots/clock-warning.png), [the log](screenshots/log.png),
 [JT65](screenshots/jt65.png), [WSPR](screenshots/wspr.png),
 [searching the settings](screenshots/settings-search.png), [the radio](screenshots/settings-radio.png), and
 [everything else](screenshots).
@@ -65,7 +65,8 @@ still need your other program too.
 ## What it is like to use
 
 - **One screen with only what a contact needs**, and [one large button](screenshots/main.png) for what to do now.
-- **It starts with those you can answer:** a [list](screenshots/main.png) with their country, distance and strength, and what is new for you.
+- **It opens with [every message](screenshots/main.png)**, with colours for a CQ, for you, and for what is new. [Another list](screenshots/calling-now.png) has only those
+  you can answer. You choose which one it opens with.
 - **FT8 and FT4 have a button.** The slow modes [share one](screenshots/jt65.png), and WSPR has [a screen of its own](screenshots/wspr.png).
 - **Sending stays on** until you turn it off, or are away for ten minutes. [A red block](screenshots/contact-sending-on.png) shows it on every screen.
 - **A contact is in [the log](screenshots/log.png) by itself**, and the screen says so. A form first is a setting.

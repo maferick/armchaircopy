@@ -184,7 +184,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 | There | What it does | State | Here: where, when or why |
 |---|---|---|---|
-| Band Activity | All messages | Built | Main screen, All messages |
+| Band Activity | All messages | Built | Main screen, "All messages". The program opens with it, unless you choose another list in Settings, Look |
 | Rx Frequency | Messages at the place where you listen, and those of your contact | Built | Main screen, "Near you" |
 | Double-click on a message | Starts a contact with that station | Built | Main screen |
 | Right-click on the lists | More to do, such as Erase | Built | Main screen, and copying a message |
@@ -436,7 +436,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 |---|---|---|---|
 | The list | Stations, with distance. A click answers | Built | Main screen, "Calling now" |
 | Ready only | Only stations that you can call now | Built | That is what "Calling now" shows |
-| Wanted only | Only stations that are new for you | Built | The tick "Only new" above the list |
+| Wanted only | Only stations that are new for you | Built | The tick "Only new" above that list |
 | Max age, Max number | How long a station stays in the list | Left out | A station goes when it stops calling |
 | Score, Rate, Band changes | How you do in a contest | Built | Log, during a contest. NA VHF is not counted |
 
