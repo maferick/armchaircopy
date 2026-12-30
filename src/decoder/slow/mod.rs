@@ -18,7 +18,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
-use super::{Ask, Decode, Decoder, Depth, RATE};
+use super::{Ask, Decode, Decoder, Depth, RATE, usable};
 use crate::mode::Mode;
 use crate::time::Ms;
 use band::{Band, Place};
@@ -285,13 +285,13 @@ impl Decoder for Slow {
     }
 
     fn decode(&mut self, sound: &[f32], ask: &Ask) -> Vec<Decode> {
-        let Some(shape) = shape_of(ask.mode) else { return vec![] };
-        let turned = shape.turned();
+        let (Some(shape), Some((sound, ask))) = (shape_of(ask.mode), usable(sound, ask)) else { return vec![] };
+        let (turned, ask) = (shape.turned(), &ask);
         let e = effort(ask.depth);
         let until = (!self.patient).then(|| Instant::now() + e.time);
         let guesses = self.memory.guesses(ask, &shape);
         let before = self.memory.unread(ask);
-        let mut sound = sound.to_vec();
+        let mut sound = sound.into_owned();
         let mut all: Vec<Found> = vec![];
         let mut unread = vec![];
         for round in 0..e.rounds {

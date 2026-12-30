@@ -125,7 +125,7 @@ mod tests {
     #[test]
     fn it_is_a_doubt_and_not_a_ban() {
         let mut memory = Memory::default();
-        let message = |a: &str, b: &str, rest: &str| Message { text: format!("{a} {b} {rest}"), to: FIRST_CALL + 1, from: FIRST_CALL + 2, odd: false, special: false };
+        let message = |a: &str, b: &str, rest: &str| Message { text: format!("{a} {b} {rest}"), to: FIRST_CALL + 1, from: FIRST_CALL + 2, odd: false, special: false, whole: vec![] };
         let weigh = |m: &Message, memory: &Memory| (doubt(m, memory), doubt_when_deep(m, memory));
         assert_eq!(weigh(&message("PA0BWL", "K1ABC", "FN42"), &memory), (0.0, 0.0));
         assert_eq!(weigh(&message("PA0BWL", "K1ABC", "RR73"), &memory), (0.0, 0.0));

@@ -14,6 +14,8 @@ pub use ft8lib::Ft8Lib;
 pub use own::{Deeper, Late, Own, Rest, calm_down};
 pub use slow::Slow;
 
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 
 use crate::mode::Mode;
@@ -73,11 +75,25 @@ impl Default for Ask {
     }
 }
 
+/// A sample louder than this is a fault of the sound card. The loudest real one is 1.
+const TOO_LOUD: f32 = 1e9;
+/// Near half of [`RATE`] there is no sound any more.
+const HIGHEST_HZ: f32 = 5900.0;
+
+/// The sound as a decoder can use it: samples that are no number, or far too loud, are silence. None if it is not one period
+/// of this mode, or if no signal fits between these frequencies: then there is nothing to find. Also what to look for, in frequencies that exist.
+fn usable<'a>(sound: &'a [f32], ask: &Ask) -> Option<(Cow<'a, [f32]>, Ask)> {
+    let fits = sound.len() == ask.mode.samples() && ask.from_hz < ask.to_hz && ask.from_hz + ask.mode.wide_hz() < HIGHEST_HZ;
+    let fine = |s: &f32| s.abs() < TOO_LOUD;
+    let sound = || if sound.iter().all(fine) { sound.into() } else { sound.iter().map(|s| if fine(s) { *s } else { 0.0 }).collect() };
+    fits.then(|| (sound(), Ask { from_hz: ask.from_hz.max(0.0), to_hz: ask.to_hz.min(HIGHEST_HZ), ..ask.clone() }))
+}
+
 pub trait Decoder: Send {
     /// Which modes it can read.
     fn modes(&self) -> &[Mode];
 
-    /// `sound` is exactly one period of the mode at [`RATE`], mono, between -1 and 1. The first sample is the
+    /// `sound` is exactly one period of the mode at [`RATE`], mono, between -1 and 1. In anything else it finds nothing. The first sample is the
     /// start of the period by the clock of this PC. Sound that has not come yet, or got lost, is zero:
     /// normally the last second, because the answer has to go out at the start of the next period.
     ///

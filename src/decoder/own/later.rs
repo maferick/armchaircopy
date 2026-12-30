@@ -449,7 +449,7 @@ mod tests {
             assert_eq!(normal(to, rest, &memory), (text.into(), costs));
         }
         // A call sign in full letters.
-        let full = texts::Message { text: "CQ PJ4/K1ABC".into(), to: 0, from: 0, odd: false, special: false };
+        let full = texts::Message { text: "CQ PJ4/K1ABC".into(), to: 0, from: 0, odd: false, special: false, whole: vec![] };
         assert_eq!(seldom(&(0, 0), &full, &memory), 8.0);
         assert_eq!(seldom(&(0, 0), &texts::Message { odd: true, ..full }, &memory), 0.0, "that costs a lot already");
         memory.locators.insert(call("K1ABC"), fn42);

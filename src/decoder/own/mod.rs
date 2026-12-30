@@ -24,11 +24,12 @@ use std::time::{Duration, Instant};
 
 use rustfft::num_complex::Complex32;
 
-use super::{Ask, Decode, Decoder, Depth, STARTS_AT};
+use super::{Ask, Decode, Decoder, Depth, STARTS_AT, usable};
 use crate::mode::Mode;
 use crate::packing::calls_in;
 use find::Finder;
 pub use later::{Deeper, Late, Rest};
+pub(super) use texts::{bytes_of, pack, read as read_bits};
 use listen::{Bessel, Heard, Noise};
 use memory::{Earlier, Memory};
 use repair::{Repair, Sure, Word, search, suppose_first_call};
@@ -58,6 +59,7 @@ pub struct Found {
     to: u32,
     from: u32,
     special: bool,
+    whole: Vec<String>,
     word: Word,
     tones: Tones,
     place: Place,
@@ -379,7 +381,7 @@ impl Found {
 
     fn new<S: Shape>(word: Word, m: Message, quality: f32, place: Place) -> Found {
         let tones = tones_of::<S>(&word);
-        Found { text: m.text, to: m.to, from: m.from, special: m.special, word, tones, place, snr: 0.0, quality }
+        Found { text: m.text, to: m.to, from: m.from, special: m.special, whole: m.whole, word, tones, place, snr: 0.0, quality }
     }
 }
 
@@ -459,7 +461,6 @@ impl<S: Shape> One<S> {
     }
 
     fn decode(&mut self, sound: &[f32], ask: &Ask, patient: bool) -> (Vec<Decode>, Looked) {
-        assert_eq!(sound.len(), ask.mode.samples());
         let start = Instant::now();
         let sound: Vec<f32> = sound.iter().map(|s| s * 32768.0).collect();
         let period = ask.when.map(|w| w.div_euclid(ask.mode.period_ms()));
@@ -488,6 +489,7 @@ impl Decoder for Own {
 
     fn decode(&mut self, sound: &[f32], ask: &Ask) -> Vec<Decode> {
         self.rest = None;
+        let Some((sound, ask)) = &usable(sound, ask) else { return vec![] };
         if ask.mode == Mode::Ft4 {
             return self.ft4.decode(sound, ask, self.patient).0;
         }

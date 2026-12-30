@@ -1,6 +1,6 @@
 //! The messages of contests and of expeditions, as the 77 bits that travel, and back.
 //!
-//! ft8_lib knows the messages of a normal contact. These are the others:
+//! The messages of a normal contact are in `decoder/own/texts.rs`. These are the others:
 //!
 //! | kind | looks like                         | used in                          |
 //! |------|------------------------------------|----------------------------------|
@@ -52,11 +52,6 @@ impl Calls {
     /// The same, as it stands in a message.
     pub fn show(&self, number: u32, bits: u32) -> String {
         format!("<{}>", self.find(number, bits).unwrap_or("..."))
-    }
-
-    /// Learns the call signs that travel whole in the text of a contest or an expedition.
-    pub fn learn_from(&mut self, text: &str) {
-        calls_in(text).filter(|w| !w.starts_with('<')).for_each(|c| self.learn(c));
     }
 }
 
@@ -142,14 +137,12 @@ fn pack_call(call: &str) -> u32 {
     whole(call).map_or_else(|| TOKENS + number_of(call), |n| TOKENS + NUMBERS + n)
 }
 
-fn whole(call: &str) -> Option<u32> {
-    // Swaziland and Guinea have three characters before the digit, and get a shorter way to write that.
-    let short = match () {
-        _ if call.starts_with("3DA0") && call.len() <= 7 => call.replacen("3DA0", "3D0", 1),
-        _ if call.starts_with("3X") && call.len() <= 7 && call.as_bytes().get(2).is_some_and(u8::is_ascii_uppercase) => call.replacen("3X", "Q", 1),
-        _ => call.to_string(),
-    };
-    let b = short.as_bytes();
+/// A call sign of the usual shape as a number: one or two characters, a digit, and up to three letters.
+///
+/// Those of Eswatini (3DA0) and most of Guinea (3XY1) have more before the digit. There is a shorter way to write them, but other
+/// programs show that as 3D0 or not at all, so they travel as any other long call sign.
+pub fn whole(call: &str) -> Option<u32> {
+    let b = call.as_bytes();
     let digit = b.iter().rposition(u8::is_ascii_digit).filter(|d| (1..=2).contains(d))?;
     if b.len() > digit + 4 || digit == 1 && !b[0].is_ascii_uppercase() {
         return None;
@@ -365,11 +358,9 @@ mod tests {
         for i in 0..3000u32 {
             calls.learn(&format!("K{}{}{}{}", i % 10, (b'A' + (i / 10 % 26) as u8) as char, (b'A' + (i / 260 % 26) as u8) as char, 'Q'));
         }
-        calls.learn_from("TU; K1ABC <PJ4/K1ABC> R 579 MA");
-        calls.learn_from("K1ABC RR73; W9XYZ <...> -08");
-        for (call, known) in [("K1ABC", true), ("W9XYZ", true), ("PJ4/K1ABC", false), ("579", false), ("RR73;", false)] {
-            assert_eq!(calls.find(number_of(call), 22).is_some(), known, "{call}");
-        }
+        let of_two = |text: &str| calls_in(text).map(String::from).collect::<Vec<_>>();
+        assert_eq!(of_two("TU; K1ABC <PJ4/K1ABC> R 579 MA"), ["K1ABC", "<PJ4/K1ABC>"]);
+        assert_eq!(of_two("K1ABC RR73; W9XYZ <...> -08"), ["K1ABC", "W9XYZ", "<...>"]);
         calls.learn("KH1/KH7Z");
         let number = number_of("KH1/KH7Z");
         assert_eq!((calls.find(number, 22), calls.find(number >> 12, 10)), (Some("KH1/KH7Z"), None));
@@ -408,12 +399,18 @@ mod tests {
 
     #[test]
     fn call_signs() {
-        for c in ["K1ABC", "PA0BWL", "9A1A", "W1AW", "3DA0XYZ", "3XA0XYZ", "KH7Z", "3D2AB"] {
+        for c in ["K1ABC", "PA0BWL", "9A1A", "W1AW", "KH7Z", "3D2AB", "3X1A"] {
             assert_eq!(whole(c).and_then(whole_text).as_deref(), Some(c));
         }
-        for c in ["PJ4/K1ABC", "K1ABC/P", "PA150BWL", "11ABC", "YW18FIFA"] {
+        for c in ["PJ4/K1ABC", "K1ABC/P", "PA150BWL", "11ABC", "YW18FIFA", "3DA0XYZ", "3XY1A", "3D0XYZ"] {
             assert_eq!(whole(c), None, "{c}");
         }
+        // Who sends those two the short way is read all the same.
+        let short = |c: &[u8]| c.iter().zip([37u32, 36, 10, 27, 27, 27]).fold(0, |n, (c, size)| {
+            let alphabet = [FIRST, &FIRST[1..], &FIRST[1..11], b" ABCDEFGHIJKLMNOPQRSTUVWXYZ"][match size { 37 => 0, 36 => 1, 10 => 2, _ => 3 }];
+            n * size + alphabet.iter().position(|a| a == c).unwrap() as u32
+        });
+        assert_eq!([whole_text(short(b"3D0XYZ")).unwrap(), whole_text(short(b"QY1A  ")).unwrap()], ["3DA0XYZ", "3XY1A"]);
         // The lists have no name twice, or one of them could not be sent.
         assert!(SECTIONS.iter().enumerate().all(|(i, s)| !SECTIONS[..i].contains(s)));
         assert!(STATES.iter().enumerate().all(|(i, s)| !STATES[..i].contains(s)));

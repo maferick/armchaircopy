@@ -2,7 +2,7 @@ mod samples_here;
 
 use std::time::{Duration, Instant};
 
-use armchaircopy::decoder::{Ask, Decode, Decoder, Deeper, Depth, Ft8Lib, LookAgain, Own, RATE};
+use armchaircopy::decoder::{Ask, Decode, Decoder, Deeper, Depth, Ft8Lib, LookAgain, Own, RATE, Slow};
 use armchaircopy::mode::Mode;
 use armchaircopy::tones::sound_of;
 
@@ -86,6 +86,34 @@ fn noise_and_silence_give_nothing() {
         }
         for level in [0.0, 1.0] {
             assert_eq!(d.decode(&vec![level; PERIOD], &ask(Mode::Ft8, Depth::Deep)), []);
+        }
+    }
+}
+
+/// A sound card or a cable can give anything. That costs a sample, and never the period or the program.
+#[test]
+fn broken_sound_is_no_disaster() {
+    let text = "CQ PA0BWL AA00";
+    for mode in ["FT8", "FT4", "JT9A"].map(|name| Mode::from_name(name).unwrap()) {
+        let sound = period(mode, &[(text, 0.0, 1200.0, 0.0)], 99);
+        let decoders = if mode.is_slow() { vec![Box::new(Slow::patient()) as Box<dyn Decoder>] } else { both().into_iter().collect() };
+        for mut d in decoders {
+            for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1e30] {
+                let mut sound = sound.clone();
+                sound.iter_mut().step_by(9973).for_each(|s| *s = bad);
+                let found = d.decode(&sound, &Ask { deeper: true, ..ask(mode, Depth::Deep) });
+                assert!(found.iter().any(|f| f.text == text && f.snr.abs() < 3.0), "{mode:?} with {bad}: {found:?}");
+            }
+            for len in [0, 1, 1920, sound.len() - 1] {
+                assert_eq!(d.decode(&sound[..len], &ask(mode, Depth::Deep)), []);
+            }
+            let too_long = [&sound[..], &[0.0]].concat();
+            assert_eq!(d.decode(&too_long, &ask(mode, Depth::Deep)), []);
+            for (from_hz, to_hz) in [(5850.0, 6000.0), (5990.0, 9000.0), (1e9, 2e9), (2000.0, 1000.0), (f32::NAN, f32::NAN)] {
+                assert_eq!(d.decode(&sound, &Ask { from_hz, to_hz, ..ask(mode, Depth::Deep) }), [], "{from_hz}");
+            }
+            let found = d.decode(&sound, &Ask { from_hz: -1e9, to_hz: 1e9, ..ask(mode, Depth::Fast) });
+            assert!(found.iter().any(|f| f.text == text), "it goes on after that");
         }
     }
 }

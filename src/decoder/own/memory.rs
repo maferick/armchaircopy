@@ -8,7 +8,7 @@ use super::listen::Score;
 use super::repair::{Word, bit, with_check, word_of};
 use super::shape::Shape;
 use super::signal::Place;
-use super::texts::{BYE, CQ, FIRST_CALL, FIRST_SHORT, LOCATORS, NOTHING, REPORT, RR73, RR73_AS_LOCATOR, RRR, get, normal, number_of, plausible, read};
+use super::texts::{BYE, CQ, FIRST_CALL, FIRST_SHORT, LOCATORS, NOTHING, REPORT, RR73, RR73_AS_LOCATOR, RRR, get, normal, number_of, read};
 use super::Found;
 use crate::decoder::Ask;
 use crate::packing::{Calls, calls_in};
@@ -113,11 +113,7 @@ impl Memory {
         let special: Vec<u32> = if f.special { calls_in(&f.text).filter_map(number_of).collect() } else { vec![] };
         let calls = [f.to, f.from].into_iter().filter(|c| *c >= FIRST_CALL).chain(special);
         let new = calls.filter(|c| self.known.insert(*c, now).is_none()).collect();
-        if f.special {
-            self.calls.learn_from(&f.text);
-        } else {
-            f.text.split_whitespace().filter(|w| w.len() >= 4 && plausible(w)).for_each(|w| self.calls.learn(w));
-        }
+        f.whole.iter().for_each(|call| self.calls.learn(call));
         new
     }
 

@@ -12,7 +12,6 @@ use super::signal::{Place, turn};
 use super::Team;
 
 /// Nothing is looked for above this.
-const HIGHEST_HZ: f32 = 5900.0;
 /// In the rough picture there is a row for every quarter of a symbol, and a step for every half tone.
 const PER_SYMBOL: usize = 4;
 const PER_TONE: usize = 2;
@@ -87,7 +86,7 @@ impl<S: Shape> Finder<S> {
     /// The same in a picture that is there already. The frequencies are shared out over the threads, and come back in order.
     pub fn places_in(&self, picture: &[f32], from_hz: f32, to_hz: f32, most: usize, team: Team) -> Vec<Place> {
         let first = (from_hz.max(Self::BIN_HZ) / Self::BIN_HZ) as usize;
-        let last = ((to_hz.min(HIGHEST_HZ) - S::TONES as f32 * S::TONE_HZ) / Self::BIN_HZ) as usize;
+        let last = ((to_hz - S::TONES as f32 * S::TONE_HZ) / Self::BIN_HZ) as usize;
         let rows: Vec<&[f32]> = picture.chunks(Self::BINS).collect();
         let bins: Vec<usize> = (first..last.max(first + 1)).collect();
         // The best score at each frequency, and the best starts.
