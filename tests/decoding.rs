@@ -90,6 +90,27 @@ fn noise_and_silence_give_nothing() {
     }
 }
 
+/// Loud and weak ones, next to each other, and a receiver that turned itself up before they began.
+#[test]
+fn the_strength_is_right() {
+    let sent = [
+        ("CQ PA0BWL AA00", 0.8, 400.0, 20.0), ("K1ABC G4XYZ -12", 0.9, 500.0, -14.0), ("PA3XYZ W9ABC EN37", 0.8, 600.0, 20.0),
+        ("CQ JA1XYZ PM95", 0.7, 1200.0, 0.0), ("DL1ABC F5XYZ RR73", 0.9, 1700.0, -10.0), ("VK3ABC OZ1XYZ 73", 0.8, 2300.0, 28.0),
+    ];
+    for loud in [1.0, 10.0, 30.0] {
+        let mut sound = period(Mode::Ft8, &sent, 4242);
+        sound[1000..14_000].iter_mut().for_each(|s| *s *= loud);
+        let found = Own::patient().decode(&sound, &ask(Mode::Ft8, Depth::Deep));
+        show(&found);
+        for (text, _, _, snr) in sent {
+            let d = found.iter().find(|d| d.text == text).unwrap_or_else(|| panic!("{text} not found"));
+            assert!((d.snr - snr).abs() < 3.0, "{loud} times as loud before it: {d:?}");
+        }
+    }
+    // Nothing is shown as weaker than what can be read.
+    assert!((0..6).all(|n| Own::patient().decode(&period(Mode::Ft8, &[("CQ PA0BWL AA00", 0.0, 900.0, -21.0)], n), &ask(Mode::Ft8, Depth::Deep)).iter().all(|d| d.snr >= -28.0)));
+}
+
 /// A sound card or a cable can give anything. That costs a sample, and never the period or the program.
 #[test]
 fn broken_sound_is_no_disaster() {

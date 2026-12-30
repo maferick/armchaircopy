@@ -26,7 +26,7 @@ use rustfft::num_complex::Complex32;
 
 use super::{Ask, Decode, Decoder, Depth, STARTS_AT, usable};
 use crate::mode::Mode;
-use crate::packing::calls_in;
+use crate::packing::{calls_in, number_of};
 use find::Finder;
 pub use later::{Deeper, Late, Rest};
 pub(super) use texts::{bytes_of, pack, read as read_bits};
@@ -34,7 +34,7 @@ use listen::{Bessel, Heard, Noise};
 use memory::{Earlier, Memory};
 use repair::{Repair, Sure, Word, search, suppose_first_call};
 use shape::{Ft4, Ft8, Shape};
-use signal::{Place, Received, Tones, Transforms, noise_near, seconds_of, symbols, tones_of};
+use signal::{Background, Place, Received, Tones, Transforms, heard_when, symbols, tones_of};
 use texts::{CQ, Message};
 
 /// Places to try in one round.
@@ -215,12 +215,15 @@ fn cost(m: &Message, memory: &Memory, in_contest: bool) -> f32 {
         let call = |c: &str| match texts::number_of(c) {
             Some(n) if memory.is_known(n) => 5.0,
             None if c.starts_with('<') && c != "<...>" => 9.0,
-            _ => 19.0,
+            _ if c.starts_with('<') => 19.0,
+            _ => 19.0 + exists::doubt_about(c),
         };
         return 6.0 + calls_in(&m.text).map(call).sum::<f32>();
     }
     if m.from == 0 {
-        return if m.odd { 56.0 } else { 34.0 };
+        // Who was heard before does exist.
+        let new = m.whole.iter().filter(|_| !m.special).filter(|c| memory.calls.find(number_of(c), 22).is_none());
+        return if m.odd { 56.0 } else { 34.0 } + new.map(|c| exists::doubt_about(c)).sum::<f32>();
     }
     let call = |n: u32| match n {
         n if memory.is_known(n) => 5.0,
@@ -344,8 +347,8 @@ struct Looked {
     spectrum: Vec<Complex32>,
     found: Vec<Found>,
     taken: Vec<Received>,
-    /// How much sound there was.
-    seconds: f32,
+    /// When there was sound.
+    heard: Vec<bool>,
 }
 
 impl<S: Shape> Tools<S> {
@@ -359,11 +362,11 @@ impl<S: Shape> Tools<S> {
     }
 
     /// Only noise is left now. Each signal is measured against that, alone.
-    fn measure(&self, spectrum: &mut [Complex32], found: &mut [Found], taken: &[Received], seconds: f32) {
+    fn measure(&self, spectrum: &mut [Complex32], found: &mut [Found], taken: &[Received], heard: &[bool]) {
+        let background = Background { picture: self.finder.picture(&self.transforms.sound(spectrum)), heard };
         for (f, r) in found.iter_mut().zip(taken) {
-            let noise = noise_near::<S>(spectrum, f.place.hz, seconds);
             r.put_back::<S>(spectrum);
-            f.snr = self.transforms.strength(spectrum, &f.tones, &f.place, noise);
+            f.snr = self.transforms.strength(spectrum, &f.tones, &f.place, &background);
             r.take_out::<S>(spectrum);
         }
     }
@@ -455,9 +458,9 @@ impl<S: Shape> One<S> {
             self.tools.take_out_again(&mut spectrum, &mut found, &mut taken);
             changed = Changed::between::<S>(&before.1, &spectrum);
         }
-        let seconds = seconds_of(sound);
-        self.tools.measure(&mut spectrum, &mut found, &taken, seconds);
-        Looked { spectrum, found, taken, seconds }
+        let heard = heard_when::<S>(sound);
+        self.tools.measure(&mut spectrum, &mut found, &taken, &heard);
+        Looked { spectrum, found, taken, heard }
     }
 
     fn decode(&mut self, sound: &[f32], ask: &Ask, patient: bool) -> (Vec<Decode>, Looked) {

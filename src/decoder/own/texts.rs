@@ -138,7 +138,7 @@ pub fn read(m: u128, calls: &Calls) -> Option<Message> {
         (4, _) => {
             let from = letters::<11>(long(m, 12, 58), CALL).filter(|t| !t.contains(' ') && t.len() >= 3)?;
             let (turned, says, cq) = (get(m, 70, 1) == 1, get(m, 71, 2), get(m, 73, 1) == 1);
-            let (odd, whole) = (!plausible(&from), vec![from.clone()]);
+            let (odd, whole) = (!usual(&from), vec![from.clone()]);
             if cq {
                 return other(format!("CQ {from}"), odd).filter(|_| says == 0 && !turned).map(|m| Message { whole, ..m });
             }
@@ -316,6 +316,27 @@ pub fn plausible(call: &str) -> bool {
         && !starts_with_two
 }
 
+/// Whether a call sign that does not fit in a normal message looks like those that are given out: a country, a number and letters, as
+/// in YW18FIFA, 3DA0RU and 9A100XYZ. Perhaps with a short part before or after a stroke. A few real ones do not, such as LM9L40Y.
+fn usual(call: &str) -> bool {
+    let main = |c: &str| {
+        let c = c.strip_prefix(|c: char| c.is_ascii_digit()).unwrap_or(c);
+        let letters = c.bytes().take_while(u8::is_ascii_uppercase).count();
+        let digits = c[letters..].bytes().take_while(u8::is_ascii_digit).count();
+        let end = &c[letters + digits..];
+        (1..=2).contains(&letters) && (1..=4).contains(&digits) && (1..=7).contains(&end.len()) && end.bytes().all(|b| b.is_ascii_uppercase())
+    };
+    // PJ4, VE3, 7 or QRP: a digit stands at the end or not at all, but for the first place, as in 9A or 3D2.
+    let short = |c: &str| {
+        let inside = c.strip_prefix(|c: char| c.is_ascii_digit()).unwrap_or(c);
+        c.starts_with("VP2") && c.len() < 5 || (1..=4).contains(&c.len()) && inside.bytes().rev().skip_while(u8::is_ascii_digit).all(|b| b.is_ascii_uppercase())
+    };
+    match call.split_once('/') {
+        None => main(call),
+        Some((a, b)) => main(a) && short(b) && !b.contains('/') || short(a) && main(b),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,6 +437,19 @@ mod tests {
         }
         // To everybody, with a report: nobody sends that.
         assert!(read(normal(CQ, number_of("PA0BWL").unwrap(), 0, REPORT), &Calls::default()).is_none());
+    }
+
+    #[test]
+    fn what_special_call_signs_look_like() {
+        for call in [
+            "PJ4/K1ABC", "K1ABC/QRP", "PA0BWL/M", "KH1/KH7Z", "K1ABC/7", "YW18FIFA", "PA100BWL", "3DA0RU", "3XY1T", "9A100XYZ", "OE21FTDMC", "PA33EUDXF",
+            "R120RP", "LZ365BM", "E70ABCD", "VP2E/K1ABC", "4U1ITU/P", "3D2/K1ABC", "9A/K1ABC", "K1ABC/VE3",
+        ] {
+            assert!(usual(call), "{call}");
+        }
+        for call in ["B6J3GIP13RR", "5GN54RFT0HV", "BFNU4MOW26K", "BZGLB2U/JZ4", "VF67XFT/I9J", "H73LA8C8RGH", "II555G06FLZ", "A/B/K1ABC", "/K1ABC", "K1ABC/", "HELLO", ""] {
+            assert!(!usual(call), "{call}");
+        }
     }
 
     #[test]

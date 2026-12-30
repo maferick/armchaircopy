@@ -234,31 +234,61 @@ impl<S: Shape> Transforms<S> {
     }
 }
 
-/// How much of this sound there is: a part that has not come yet, or got lost, is zero.
-pub fn seconds_of(sound: &[f32]) -> f32 {
-    sound.chunks(1200).filter(|c| c.iter().any(|s| *s != 0.0)).count() as f32 * 0.1
+/// In the rough picture that `find.rs` makes there is a row for every quarter of a symbol, and a step for every half tone.
+pub const PER_SYMBOL: usize = 4;
+pub const PER_TONE: usize = 2;
+/// Nothing can be read that is weaker than this, in dB, also not from three periods together. What comes out lower is the measurement.
+pub const WEAKEST: f32 = -28.0;
+
+/// For each row of a picture: whether there was sound then. A part that has not come yet, or got lost, is all zeros.
+pub fn heard_when<S: Shape>(sound: &[f32]) -> Vec<bool> {
+    let quarters: Vec<bool> = sound.chunks(S::SYMBOL / PER_SYMBOL).map(|c| c.iter().any(|s| *s != 0.0)).collect();
+    quarters.windows(PER_SYMBOL).map(|w| w.iter().all(|q| *q)).collect()
 }
 
-/// The noise near this frequency, as strong as it is in one of the [`symbols`]. Taken as the level that a third
-/// of the spectrum stays below, so that signals that nobody could read hardly count.
-pub fn noise_near<S: Shape>(spectrum: &[Complex32], hz: f32, seconds: f32) -> f32 {
-    let at = |hz: f32| ((hz / S::BIN_HZ).max(1.0) as usize).min(spectrum.len() - 1);
-    let mut near: Vec<f32> = spectrum[at(hz - 125.0)..at(hz + 175.0)].iter().map(|s| s.norm_sqr()).collect();
-    let third = near.len() / 3;
-    let level = *near.select_nth_unstable_by(third, f32::total_cmp).1;
-    // For noise, a third lies below 0.405 times the average.
-    level / 0.405 * (SPS as f32 / S::CUT as f32).powi(2) * S::TONE_BINS as f32 * (1.0 / S::BIN_HZ / seconds)
+/// What is left of the band when all messages are taken out, as a picture.
+pub struct Background<'a> {
+    pub picture: Vec<f32>,
+    pub heard: &'a [bool],
+}
+
+impl Background<'_> {
+    /// The noise near this frequency at the moment of this row, as strong as it is in one of the [`symbols`]. Taken as the
+    /// level that a third stays below, so that signals that nobody could read hardly count.
+    fn at<S: Shape>(&self, hz: f32, row: usize) -> f32 {
+        let bins = S::SYMBOL * PER_TONE / 2;
+        let bin = |hz: f32| ((hz / S::TONE_HZ * PER_TONE as f32).max(1.0) as usize).min(bins - 1);
+        let mut near = self.picture[row * bins..][bin(hz - 125.0)..bin(hz + 175.0)].to_vec();
+        let third = near.len() / 3;
+        // For noise, a third lies below 0.405 times the average. The picture is made of both halves of the spectrum.
+        *near.select_nth_unstable_by(third, f32::total_cmp).1 / 0.405 / 4.0
+    }
+
+    /// The same for each symbol of a message that starts here, over the length of two symbols. None where there was no sound.
+    fn during<S: Shape>(&self, place: &Place) -> Vec<Option<f32>> {
+        let first = (place.start as f32 * PER_SYMBOL as f32 / SPS as f32).round() as i32;
+        let there = |row: i32| usize::try_from(row).ok().filter(|r| self.heard.get(*r) == Some(&true));
+        let half = PER_SYMBOL as i32 / 2;
+        let rows: Vec<Option<f32>> = (first - half..=first + (S::SYMBOLS * PER_SYMBOL) as i32).map(|r| there(r).map(|r| self.at::<S>(place.hz, r))).collect();
+        let around = |k: usize| rows[k * PER_SYMBOL..].iter().take(PER_SYMBOL + 1).flatten();
+        (0..S::SYMBOLS).map(|k| rows[k * PER_SYMBOL + half as usize].map(|_| around(k).sum::<f32>() / around(k).count() as f32)).collect()
+    }
 }
 
 impl<S: Shape> Transforms<S> {
     /// How strong a signal is in dB, against the noise in a band of 2500 Hz.
-    pub fn strength(&self, spectrum: &[Complex32], tones: &Tones, place: &Place, noise: f32) -> f32 {
+    ///
+    /// Each symbol is compared with the noise of its own moment. A receiver that turns itself up while the band is quiet gives a
+    /// second of noise that is a thousand times as strong as the rest, and that says nothing about a signal.
+    pub fn strength(&self, spectrum: &[Complex32], tones: &Tones, place: &Place, background: &Background) -> f32 {
         let cut = self.cut(spectrum, place.hz, false);
         let off = place.hz - (place.hz / S::BIN_HZ).round() * S::BIN_HZ;
         let symbols = symbols::<S>(&cut, place.start, off);
-        let powers = symbols[..S::SYMBOLS].iter().zip(tones).map(|(s, tone)| s[*tone].norm_sqr()).filter(|p| *p > 0.0);
-        let (sum, n) = powers.fold((0.0, 0.0), |(sum, n), p| (sum + p, n + 1.0));
-        10.0 * ((sum / n / noise - 1.0).max(0.05) * S::TONE_HZ / 2500.0).log10()
+        let noise = background.during::<S>(place);
+        let ratios = symbols.iter().zip(tones).zip(noise).filter_map(|((s, tone), noise)| Some(s[*tone].norm_sqr() / noise.filter(|n| *n > 0.0)?));
+        let (sum, n) = ratios.fold((0.0, 0.0), |(sum, n), r| (sum + r, n + 1.0));
+        let snr = 10.0 * ((sum / n - 1.0).max(1e-3) * S::TONE_HZ / 2500.0).log10();
+        snr.max(WEAKEST)
     }
 }
 

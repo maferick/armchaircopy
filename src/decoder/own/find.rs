@@ -8,13 +8,9 @@ use rustfft::num_complex::Complex32;
 use rustfft::{Fft, FftPlanner};
 
 use super::shape::{SPS, Shape};
-use super::signal::{Place, turn};
+use super::signal::{PER_SYMBOL, PER_TONE, Place, turn};
 use super::Team;
 
-/// Nothing is looked for above this.
-/// In the rough picture there is a row for every quarter of a symbol, and a step for every half tone.
-const PER_SYMBOL: usize = 4;
-const PER_TONE: usize = 2;
 /// The exact search goes over frequencies in steps of this part of a tone.
 const FINE: f32 = 0.008;
 const FINE_STEPS: i32 = 120;

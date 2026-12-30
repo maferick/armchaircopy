@@ -48,8 +48,6 @@ const MORE_EXACT: usize = 6;
 const LINE_UPS: usize = 3;
 /// A signal is taken out again when another one was read this near, in Hz.
 const NEXT_TO: f32 = 56.0;
-/// Nothing can be read that is weaker than this, in dB, also not from three periods together.
-const WEAKEST: f32 = -28.0;
 /// Repeats from so many turns of the same station ago.
 pub const EARLIER: i64 = 2;
 
@@ -138,7 +136,7 @@ impl LookAgain for Deeper {
     }
 
     fn look(&mut self, rest: Rest, stop: &(dyn Fn() -> bool + Sync), say: &mut dyn FnMut(Vec<Late>)) -> bool {
-        let Rest { looked: Looked { mut spectrum, mut found, mut taken, seconds }, ask, tools, .. } = rest;
+        let Rest { looked: Looked { mut spectrum, mut found, mut taken, heard }, ask, tools, .. } = rest;
         // Sound from another time has nothing to do with what was heard before, and is not to be remembered.
         let kept = ask.when.is_none().then(|| std::mem::take(&mut self.memory));
         self.memory.begin::<Ft8>(&ask);
@@ -259,7 +257,7 @@ impl LookAgain for Deeper {
                 tools.take_out_again(&mut spectrum, std::slice::from_mut(f), std::slice::from_mut(r));
             }
             let mut new = found[had..].to_vec();
-            tools.measure(&mut spectrum.clone(), &mut new, &taken[had..], seconds);
+            tools.measure(&mut spectrum.clone(), &mut new, &taken[had..], &heard);
             let (later, now): (Vec<Found>, _) = new.into_iter().partition(|f| f.text.contains("<...>"));
             unnamed.extend(later);
             give(&now, say);
@@ -282,8 +280,6 @@ impl LookAgain for Deeper {
 /// Hands over what can be shown.
 fn give(found: &[Found], say: &mut dyn FnMut(Vec<Late>)) {
     let mut out: Vec<Late> = found.iter().filter(|f| f.helps()).map(|f| Late { decode: f.decode::<Ft8>(), sure: f.quality }).collect();
-    // Of a sum of periods, this one alone can be too weak to measure.
-    out.iter_mut().for_each(|l| l.decode.snr = l.decode.snr.max(WEAKEST));
     out.sort_by(|a, b| a.decode.hz.total_cmp(&b.decode.hz));
     if !out.is_empty() {
         say(out);

@@ -61,7 +61,9 @@ impl World {
     }
 
     fn strange(&self, call: &str, locator: Option<&str>) -> Option<Strange> {
-        let Some(country) = self.countries.of(call, false) else { return Some(Strange::NoCountry) };
+        // These countries put no digit behind their one letter, so W32XFH has two numbers.
+        let two_numbers = matches!(call.as_bytes(), [b'B' | b'F' | b'G' | b'I' | b'K' | b'M' | b'N' | b'W', a, b, ..] if a.is_ascii_digit() && b.is_ascii_digit());
+        let Some(country) = self.countries.of(call, false).filter(|_| !two_numbers) else { return Some(Strange::NoCountry) };
         let locator = locator?;
         match has_land(locator)? {
             false => Some(Strange::AtSea),
@@ -93,6 +95,11 @@ pub fn doubt(m: &Message, memory: &Memory) -> f32 {
     strange(m, memory).map(|_| DOUBT).sum()
 }
 
+/// The same for one call sign alone, in a message of another kind.
+pub fn doubt_about(call: &str) -> f32 {
+    if WORLD.strange(call, None).is_some() { DOUBT } else { 0.0 }
+}
+
 /// What comes on top of that in the deep decode.
 pub fn doubt_when_deep(m: &Message, memory: &Memory) -> f32 {
     if strange(m, memory).any(|s| s == Strange::AtSea) { MORE_AT_SEA } else { 0.0 }
@@ -115,6 +122,8 @@ mod tests {
         ] {
             assert_eq!(strange(call, locator), None, "{call} {locator}");
         }
+        assert_eq!([strange("W32XFH", ""), strange("M25RQD", ""), strange("Z70ZYG", "")], [Some(Strange::NoCountry); 3]);
+        assert_eq!([strange("E77VM", ""), strange("R25ABC", ""), strange("S50XYZ", "")], [None; 3]);
         assert_eq!((strange("0S2REQ", ""), strange("QQ1ABC", "JO22")), (Some(Strange::NoCountry), Some(Strange::NoCountry)));
         assert_eq!((strange("K1ABC", "AA00"), strange("K1ABC", "HM00")), (Some(Strange::Elsewhere), Some(Strange::AtSea)));
         assert_eq!((strange("PA0BWL", "FN42"), strange("K1ABC", "JO22")), (Some(Strange::Elsewhere), Some(Strange::Elsewhere)));
