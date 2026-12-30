@@ -4,12 +4,12 @@ A program for FT8, FT4, JT65, JT9, JT4 and WSPR on Windows, made for PA0BWL. It 
 by itself, and writes it in the log. The sound of the radio comes straight from [ShackPatch](https://github.com/maferick/shackpatch), so no
 virtual cable is needed. *(Hams call a signal "armchair copy" when it is so clear that you can lean back and listen.)*
 
-**It has never sent anything on the air**, and no radio of our own was ever connected. Everything that transmits was only tried with a pretend radio.
-It has listened once to live sound, from a web receiver.
+This is a young program. So far it has only listened, to live FT8 that ShackPatch brought in. It has not been connected to a real
+radio yet, and nobody has made a contact with it on the air. [Where it stands](#where-it-stands) says more.
 
 ![The main screen: every message, and one button to answer](screenshots/main.png)
 
-All pictures are made with pretend stations and a made-up locator, so the distances are odd. More:
+The stations in the pictures are made up, and so is the locator, which is why the distances are odd. More:
 [first start](screenshots/first-start.png), [in contact](screenshots/contact-sending-on.png),
 [only who is calling](screenshots/calling-now.png), [clock warning](screenshots/clock-warning.png), [the log](screenshots/log.png),
 [JT65](screenshots/jt65.png), [WSPR](screenshots/wspr.png),
@@ -21,7 +21,6 @@ It speaks English and [Dutch](screenshots/main-dutch.png). The [guide](docs/guid
 ## Install
 
 1. Go to the [Releases page](https://github.com/maferick/armchaircopy/releases) and download **`armchaircopy-setup.exe`**.
-   *(Not there yet? Then no version with an installer is out. The single file below may be there.)*
 2. Double-click it. Windows may say **"Windows protected your PC"**, because we did not buy a signature. Click **More info**, and
    then **Run anyway**.
 3. Click through the questions. It needs no administrator, and installs only for you. The program is then in the Start menu.
@@ -36,7 +35,7 @@ program. Version 0.4.1 and older cannot do this: get the new one by hand once, a
 **To remove it:** Windows Settings, Apps. It asks first whether your settings and your log may go too, and keeps them if you say No. Do you have the
 single file? Then delete its folder, but save `armchaircopy-log.adi` first: that is your log.
 
-You need Windows 11, or 10 (not tried). The settings and the log are in the folder of the program.
+You need Windows 11. Windows 10 should work too, but we have not run it there. The settings and the log are in the folder of the program.
 
 ## Start
 
@@ -57,7 +56,7 @@ daily ones are on the main screen; the others are in Settings, with a field that
 "watchdog". Nearly all the keys from there work here too.
 
 - **Your log:** take it over from the menu at the top right. The old file stays as it is.
-- **GridTracker, JTAlert and Log4OM** should find this program without a change. That was only tried with a pretend one.
+- **GridTracker, JTAlert and Log4OM** should find this program without a change. We have not had them next to it yet, so tell us if one does not.
 - **PSK Reporter** is off until you turn it on.
 - **Two radios:** a second copy of the program gets its own settings and shares the log.
 
@@ -79,7 +78,7 @@ still need your other program too.
 - **FT8 and FT4 have a button.** The slow modes [share one](screenshots/jt65.png), and WSPR has [a screen of its own](screenshots/wspr.png).
 - **Sending stays on** until you turn it off, or are away for ten minutes. [A red block](screenshots/contact-sending-on.png) shows it on every screen.
 - **A contact is in [the log](screenshots/log.png) by itself**, and the screen says so. A form first is a setting.
-- **A sound when somebody calls you**, if you [turn it on](screenshots/settings-bell.png). It never goes to the device that you chose for sending. Tried only with a pretend device.
+- **A sound when somebody calls you**, if you [turn it on](screenshots/settings-bell.png). It never goes to the device that you chose for sending.
 - **It checks the clock**, [warns](screenshots/clock-warning.png), and does not send when it is wrong.
 - **Two questions at the first start**, and one that can wait. Later there is [a search](screenshots/settings-search.png) over all settings.
 - **You see the messages before you have to answer.** As an experiment that you can turn on, it looks a second time for very weak FT8 messages. Those get [a small clock](screenshots/deep-messages.png).
@@ -88,16 +87,22 @@ still need your other program too.
 Keys: up and down choose, **Enter** answers, **C** calls CQ, **Esc** stops at once, **S** is the switch for sending.
 Only an idea so far: larger steps for the waterfall.
 
-## What was tried, and what was not
+## Where it stands
 
-- **Tried:** the window, on a test PC with Windows 11 over a remote desktop: opening, clicking, typing and the example. The installer there too, removing the program, an update from a pretend GitHub, and the way back when a new version does not start. Reading messages, with
-  recordings. The deep decode (an experiment, off by default) too, on one fast PC. Whole contacts between copies of this program. The
-  radio, with pretend radios.
-- **Tried once, only listening:** live sound of a web receiver, brought by ShackPatch from another PC on the same home network. Messages came in and were read.
-- **Not tried:** an update from the real GitHub. Sending anything on the air, or through ShackPatch to another PC. A radio of our own, a real sound device or a graphics card. The deep decode on a slow PC, or for certain with live sound. The real GridTracker,
-  JTAlert, Log4OM, PSK Reporter and WSPRnet.
+Armchair Copy is new, and most of what it can do has only run on our own desk.
 
-How well it reads messages, with the numbers and graphs, is on [the page about the decoder](docs/decoder.md). [All tests](docs/tested.md) are on a page too.
+Reading messages is the part we trust most. We measured it on hundreds of recordings of busy and quiet bands, and it read live FT8
+from a web receiver, brought in by ShackPatch from another PC. The numbers and graphs are on [the page about the decoder](docs/decoder.md).
+
+Sending is the part to be careful with. Copies of the program made whole contacts with each other, and the radio control was run
+against simulated Icom, Yaesu, Kenwood and Elecraft radios. But no real radio has been connected, and nothing has gone out on the
+air. Sending is off until you turn it on. Keep an eye on your radio the first time you do.
+
+The installer and the update were run on a PC with Windows 11. The update used a stand-in for GitHub, because 0.5.0 is the first
+version that can update. If a new version does not start on your PC, the old one comes back by itself.
+
+Still on our list: a first contact on the air, Windows 10, a slow PC with the deep decode on, and GridTracker, JTAlert, Log4OM,
+PSK Reporter and WSPRnet next to it. The [test notes](docs/tested.md) have all the details.
 
 ## Licence
 

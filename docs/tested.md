@@ -1,6 +1,10 @@
-# What was tried, and what was not
+# Test notes
 
-**It has never sent anything on the air, and no radio of our own was ever connected.** It has listened once to live sound, from a web receiver.
+These are our notes on how the program was tested, for those who want the details. The short version is on
+[the front page](../README.md#where-it-stands).
+
+So far the program has only listened. No real radio has been connected, and nothing has gone out on the air. What is
+[still on the list](#still-on-the-list) is at the end.
 
 Our counts are compared with those of WSJT-X 3.0.2 and its 3.3 beta, called the *reference program* below.
 
@@ -45,7 +49,20 @@ Our counts are compared with those of WSJT-X 3.0.2 and its 3.3 beta, called the 
 | **Removing the program** | On the test PC, in real windows, with pretend settings, a pretend log and a pretend recording. With No, the settings and the log stayed. With Yes they went, with the recording and the example. Two files of the user stayed, one of them between the examples. |
 | **An update in a real window** | On the test PC, on 30 December 2026, with two trial builds and a pretend GitHub inside that PC. One click on Update, and the new version was there: after 4 seconds in a folder of its own, and after 8 seconds in the folder where the installer had put the program. With a wrong check sum it threw the file away and stayed the old version. |
 | **The way back, in a real window** | On the same PC and day, with two trial builds that never open their window. One stops at once: the old version was back after 4 seconds. The other hangs: it was back after 65 seconds, and until then there was nothing on the screen. Both times a line said that the new one did not start, the program and the settings file were in their place, and nothing else was left. Then once more with the one that hangs, and with a second copy of it started meanwhile, with other settings. The old version came back too. The bad one stayed next to it as `armchaircopy.failed.exe` as long as that second copy ran. Whether it goes away after that was not seen. |
-| **Not tried** | An update from the real GitHub: that needs two published versions. In a real window: the second try of a new version with OpenGL before the old one comes back. The new version number in Windows' list after an update of an installed program: only in a test. The warning of Windows for the installer after a download with a browser. Whether the installer chooses Dutch by itself on a Dutch Windows. Windows 10. The real GridTracker, JTAlert, Log4OM, PSK Reporter and WSPRnet. Contacts by the moon. A graphics card. Windows' own windows for opening and saving files. Starting a second copy with its button. Sending from one PC to another through ShackPatch. Any real sound device, radio, serial port or interface. |
 
 ShackPatch itself was **not changed**: its network code can be used as a library as it is. This program counts there
 as one PC, and a station has room for six.
+
+## Still on the list
+
+- A first contact on the air, with a real radio, sound device and serial port or interface.
+- Sending from one PC to another through ShackPatch.
+- An update from the real GitHub. That comes with the next version. Then we can also see Windows' list of programs show the new
+  version number, which so far only a test has checked.
+- A new version that only starts in its second way of drawing (OpenGL), in a real window.
+- The installer after a download with a browser, with Windows' warning. On a Dutch Windows, where it should choose Dutch by itself.
+  And on Windows 10.
+- GridTracker, JTAlert, Log4OM, PSK Reporter and WSPRnet themselves.
+- A PC with a graphics card, and Windows' own windows for opening and saving files.
+- Starting a second copy with its button.
+- Contacts by the moon.

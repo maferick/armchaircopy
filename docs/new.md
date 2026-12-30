@@ -2,20 +2,22 @@
 
 ## Version 0.5.0
 
-1. **An installer.** `armchaircopy-setup.exe` puts the program in the Start menu, and needs no administrator. Windows can remove it again, and
-   your log stays unless you say otherwise. The single file `armchaircopy.exe` is still there for who does not want to install.
-2. **The program can update itself.** It looks once a day on GitHub whether there is a newer version, and says so at the top. Only when you click **Update** it
-   fetches it, checks it and starts it. Never during a contact, and never while sending is on. In Settings, This program you can turn the looking off.
-3. **The program has an icon** in the Start menu and in its folder.
+There is an installer now, and the program can update itself. The decoder is the same as in 0.4.1.
 
-**Do you have version 0.4.1 or older?** That one cannot update itself. Close it, get the new one by hand once, and choose the folder
-where the old one is. Then your settings and your log stay.
+- `armchaircopy-setup.exe` puts the program in the Start menu, and needs no administrator. If you remove it later, Windows asks whether
+  your settings and your log should go too. The single file `armchaircopy.exe` is still there if you would rather not install anything.
+- Once a day the program looks on GitHub for a newer version, and tells you at the top of the screen. Nothing is fetched until you
+  click **Update**, and it does not update during a contact or while sending is on. You can turn the looking off in Settings, This program.
+- The program has an icon, in the Start menu and in its folder.
 
-**How safe is an update?** It catches a broken or changed download. It does not help when somebody gets into the GitHub account of this project.
-[More about that](../SECURITY.md#what-an-update-checks).
+Coming from 0.4.1 or older? That version cannot update itself, so you do this one by hand. Close it, run the installer, and choose the
+folder where the old one is. Your settings and your log stay.
 
-**Not tried:** an update from the real GitHub, because that needs two published versions. It was tried with a pretend one inside
-the PC, in tests and in a real window. So was the way back when a new version does not start. The installer was tried on Windows 11. The decoder did not change.
+A download is checked before it is put in place, and a broken or changed one is thrown away. [What that check can and cannot do](../SECURITY.md#what-an-update-checks).
+If a new version does not start on your PC, the old one comes back by itself.
+
+This is the first version that can update, so we could only run the update against a stand-in for GitHub. The first real one will
+be the update to the next version.
 
 ## Version 0.4.1
 
@@ -31,12 +33,14 @@ Version 0.4.0 was never published, so what was made for it is here too.
 | 53 of quiet 30 m | 130 | **132** |
 | 45 others that were kept apart | 1235 | **1252** |
 
-- **How:** it mends messages with more damage, and it adds up the two call signs of a conversation over several periods.
-- **Wrong messages:** in 316 periods played backwards, where every message is wrong, 3 before and none now. None in a test does not mean never.
-- **What it costs:** 0.3 to 0.6 second more for a period became 0.6 to 1 second, on a fast PC. On one core of it, one full period went from 2.2 to 3.1 seconds.
-- **Not solved:** now and then an old message is shown as new.
-- **Not tried:** a slow PC, live sound for certain, and a radio.
-- Without the deep decode you see the same messages as before.
+It does that by mending messages with more damage, and by adding up the two call signs of a conversation over several periods.
+It also makes fewer mistakes: in 316 recordings played backwards, where anything it reads is wrong, it gave 3 messages before and
+none now. One fault is still there: now and then an old message is shown as new.
+
+It costs time. On a fast PC the deep decode took 0.3 to 0.6 second more for a period, and now 0.6 to 1 second. On one core of that PC,
+one full period went from 2.2 to 3.1 seconds. We have not timed it on a slow PC.
+
+Without the deep decode you see the same messages as before.
 
 **The program opens with all messages.** In Settings, Look you can choose another list. The keys up and down now choose a message there too.
 
@@ -50,4 +54,4 @@ Version 0.4.0 was never published, so what was made for it is here too.
 6. **Who hears me:** a button that opens the map of PSK Reporter in your browser.
 7. **A strange call sign or locator is doubted.** If it cannot exist, it takes more to believe the message.
 
-These were tried in tests and never by hand on a real station. [What was tried, and what was not](tested.md).
+How all of this was tested is in the [test notes](tested.md).

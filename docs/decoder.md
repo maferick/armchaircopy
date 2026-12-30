@@ -81,7 +81,7 @@ In the program it takes 0.6 to 1 second extra on a fast PC. The likeliest places
 | A stricter limit against wrong messages | We took one for the deep decode: it costs 0.3% of the messages. Still stricter does not help, because some wrong ones look very sure |
 | A lower limit again, now that the program checks whether a call sign and locator can exist | Nothing more in 162 real periods, 2 more in the 45 kept apart, and twice as many wrong ones in sound played backwards. That was before the deeper repair. Left out |
 
-**Not tried:** a small neural network in the error repair, from which we expect little, and two receivers or antennas together, which may help with fading.
+Two ideas we left alone: a small neural network in the error repair, from which we expect little, and two receivers or antennas together, which may help with fading.
 
 ## Why messages are still missed
 
