@@ -18,7 +18,7 @@
 <text x="334" y="313" font-size="21" fill="#1f2428" text-anchor="end">0.3 with the deep decode</text>
 <rect x="350" y="288" width="490.7" height="34" fill="#003f63"/>
 <text x="852.688" y="313" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">1370</text>
-<text x="334" y="359" font-size="21" fill="#1f2428" text-anchor="end">0.4 with the deep decode</text>
+<text x="334" y="359" font-size="21" fill="#1f2428" text-anchor="end">0.4.1 with the deep decode</text>
 <rect x="350" y="334" width="500.0" height="34" fill="#003f63"/>
 <text x="862" y="359" font-size="21" fill="#1f2428" text-anchor="start" font-weight="600">1396</text>
 <text x="28" y="416" font-size="18" fill="#57606a" text-anchor="start">Our own trial, 38 periods of a busy 20 m band. Reference program: WSJT-X 3.0.2.</text>

@@ -38,7 +38,7 @@ On a real band a signal fades, and all of this is about 2 dB worse.
 
 ## What helped
 
-![Messages read in the same 38 busy periods: reference program (3.0.2) normal 1093, its newer mode 1188, Armchair Copy 0.1.0 1234, 0.3 1302, 0.3 with the deep decode 1370, 0.4 with it 1396](graph-messages.svg)
+![Messages read in the same 38 busy periods: reference program (3.0.2) normal 1093, its newer mode 1188, Armchair Copy 0.1.0 1234, 0.3 1302, 0.3 with the deep decode 1370, 0.4.1 with it 1396](graph-messages.svg)
 
 *Newer mode* is a setting of the reference program that uses more of the processor. Its 3.3 beta read 1093 and 1181.
 
@@ -55,9 +55,9 @@ loud it is there. The program also looks again where a station was taken out. To
 - *Follow the phase.* A tone is a wave, and the phase is where that wave is in its swing. Who follows it through the whole message can add up all 79 tones as one.
 - *Add up repeats.* A station that calls three times says the same thing three times. In the trial, a made-up station at -25 dB was never read
   from one sending. After three, 67% was.
-- *The call signs only* (since version 0.4.0). In a conversation the messages change, but the two call signs stay. So those are added up too. In made-up
+- *The call signs only* (since version 0.4.1). In a conversation the messages change, but the two call signs stay. So those are added up too. In made-up
   conversations the third message was read in 192 of 360 cases, and now in 268.
-- *A deeper repair* (since version 0.4.0). It dares to turn over four doubtful bits in place of two, but only where the check sum comes out right. It guesses more, so
+- *A deeper repair* (since version 0.4.1). It dares to turn over four doubtful bits in place of two, but only where the check sum comes out right. It guesses more, so
   it also asks for more proof: for kinds of messages that are seldom sent, and when only the deeper way finds the message.
 
 **Can it exist?** (in the program, since version 0.4.0) By chance a call sign mostly does not fit its locator, and for real stations it nearly always does. So the program checks that, with a small map of the land. In 316 new periods played backwards the

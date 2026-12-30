@@ -16,7 +16,7 @@ All pictures are made with pretend stations and a made-up locator, so the distan
 [searching the settings](screenshots/settings-search.png), [the radio](screenshots/settings-radio.png), and
 [everything else](screenshots).
 
-It speaks English and [Dutch](screenshots/main-dutch.png). The [guide](docs/guide.md) ([in het Nederlands](docs/gids.md)) is also in its menu.
+It speaks English and [Dutch](screenshots/main-dutch.png). The [guide](docs/guide.md) ([in het Nederlands](docs/gids.md)) is also in its menu. [What is new](docs/new.md) in this version.
 
 ## Install
 
@@ -94,4 +94,5 @@ How well it reads messages, with the numbers and graphs, is on [the page about t
 
 The program is under the [MIT licence](LICENSE). It is written from the published descriptions of these modes and after
 reading WSJT-X, without its code. A few lists that every such program needs are the same.
+Did you find a weakness in it? [How to tell it](SECURITY.md).
 [Whose work is in it](THIRD-PARTY-NOTICES.md), and [where things come from, speed and building](docs/for-builders.md).
