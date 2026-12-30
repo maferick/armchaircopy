@@ -22,6 +22,7 @@ use armchaircopy::radio::{KeyBy, RadioSettings, Split};
 use armchaircopy::sound::bell::Bell;
 use armchaircopy::sound::shackpatch::{LineId, Net, Pc, PcLine, Setup, Station, ToShackPatch, View as StationView};
 use armchaircopy::mode::{Mode, Wide};
+use armchaircopy::update::Looking;
 use armchaircopy::time::{Ms, parse};
 use armchaircopy::tones::sound_of;
 
@@ -104,7 +105,7 @@ struct Studio {
 impl Studio {
     fn new(folder: &Path, language: Language) -> Studio {
         // Never run, so it touches no sound and no network. The settings file is never written.
-        let engine = Engine::new(Options { config: folder.join("no-such-settings.json"), test: true, test_port: 47_000, exe: None, spot_server: None, wspr_server: None });
+        let engine = Engine::new(Options { config: folder.join("no-such-settings.json"), test: true, test_port: 47_000, exe: None, spot_server: None, wspr_server: None, update_server: None });
         let start = parse("20261228", "140500").expect("a real time");
         let mut window = Window::new(engine);
         window.stopped_at = Some(start);
@@ -259,6 +260,15 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     s.set(Config { look: Look::Dark, ..s.window.engine.config() });
     s.window.list = List::Callers;
     s.picture("calling-now")?;
+    let c = s.window.engine.config();
+    s.set(Config { updates: Looking { newest: Some("9.9.9".into()), ..Looking::default() }, ..c.clone() });
+    s.picture("new-version")?;
+    s.window.view = View::Settings;
+    s.window.draft.find = "newer version".into();
+    s.picture("settings-new-version")?;
+    s.window.view = View::Main;
+    s.window.draft.find.clear();
+    s.set(c);
     s.window.list = List::All;
     // The same evening with the deep decode.
     let mut d = Studio::new(folder, language);
@@ -527,6 +537,8 @@ mod tests {
             "list-holds",
             "cq-for-others",
             "calling-now",
+            "new-version",
+            "settings-new-version",
             "deep-messages",
             "deep-setting",
             "log-form",

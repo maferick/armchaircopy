@@ -45,7 +45,7 @@ pub fn run(wav: PathBuf, drawing: u64) -> Result<()> {
     std::fs::create_dir_all(&folder)?;
     let path = folder.join("armchaircopy.json");
     Config { call: "PA0BWL".into(), locator: "AA00aa".into(), look: Look::Dark, ..Config::default() }.save(&path)?;
-    let engine = Engine::new(Options { config: path, test: true, test_port: 47_000, exe: None, spot_server: None, wspr_server: None });
+    let engine = Engine::new(Options { config: path, test: true, test_port: 47_000, exe: None, spot_server: None, wspr_server: None, update_server: None });
     let ctx = Context::default();
     theme::apply(&ctx, Look::Dark, 1.0);
     engine.run();

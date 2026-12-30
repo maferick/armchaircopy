@@ -329,7 +329,7 @@ actionKeyboard_shortcuts | Keyboard shortcuts | A list of the keys | {B} | Setti
 actionSpecial_mouse_commands | Special mouse commands | What the mouse can do | {B} | The same list
 actionAbout actionCopyright_Notice okButton | About, Copyright notice | The version and the licence | {B} | Settings, This program
 actionOnline_User_Guide actionLocal_User_Guide | User Guide | How everything works | {B} | The menu, Guide. It is in the program itself, in two languages
-actionRelease_Notes | Release Notes | What is new | {N} | There is only one version yet
+actionRelease_Notes | Release Notes | What is new | {B} | Settings, This program, Newer versions: opens the page of this version in your browser
 download_samples_action | Download Samples | Gets recordings to try the program with | {B} | The menu, Listen to an example: one of FT8 and one of FT4
 actionShort_list_of_add_on_prefixes_and_suffixes | Type 1 prefixes and suffixes | For call signs in JT65 and older | {B} | Not a list to look at: type the call sign as it is, and the program sends it in the right way
 actionFT8_DXpedition_Mode_User_Guide actionSuperFox_User_Guide actionQSG_FST4 actionQSG_Q65 actionQSG_X250_M3 actionQuick_Start_Guide_to_WSJT_X_2_7_and_QMAP | Other guides | Papers about that program itself | {N} | They are about another program

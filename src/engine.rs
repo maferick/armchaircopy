@@ -36,6 +36,8 @@ use crate::sound::{Running, Said, Source, ToRate, start};
 use crate::spots::{Receiver as Hearer, SERVER, Spots};
 use crate::station::{Event, Second, Station, four};
 use crate::time::{Ms, clock, date, now};
+use crate::update::release::Feed;
+use crate::update::{self, Looking, Updates};
 use crate::{places, worked, wsprnet};
 
 /// Half of a message can be enough, less is not.
@@ -117,6 +119,8 @@ pub struct Options {
     pub spot_server: Option<String>,
     /// The same for WSPRnet.
     pub wspr_server: Option<String>,
+    /// A pretend GitHub on this PC, for newer versions of the program.
+    pub update_server: Option<String>,
 }
 
 pub struct Engine {
@@ -179,6 +183,7 @@ pub struct Engine {
     pub attention: AtomicBool,
     pub front: AtomicBool,
     pub close: AtomicBool,
+    pub updates: Updates,
     /// Called when there is something new to show.
     pub on_change: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
@@ -230,7 +235,7 @@ pub fn begin_copy(folder: &Path, copy: &str) -> Result<()> {
     }
     let (c, _) = Config::load(&settings_of(folder, ""));
     let telling = Telling { name: format!("Armchair Copy {copy}"), ..Telling::default() };
-    Config { call: c.call, locator: c.locator, operator: c.operator, region: c.region, look: c.look, size: c.size, language: c.language, first_list: c.first_list, bell: c.bell, marks: c.marks, telling, ..Config::default() }.save(&to)
+    Config { call: c.call, locator: c.locator, operator: c.operator, region: c.region, look: c.look, size: c.size, language: c.language, first_list: c.first_list, updates: Looking { on: c.updates.on, ..Looking::default() }, bell: c.bell, marks: c.marks, telling, ..Config::default() }.save(&to)
 }
 
 impl Engine {
@@ -249,6 +254,11 @@ impl Engine {
             station.compare_again();
         }
         station.lotw = worked::load_lotw(folder);
+        let feed = match &o.update_server {
+            Some(url) => Feed::pretend(url),
+            None => (!o.test).then_some(Feed::GitHub),
+        };
+        let updates = Updates::new(feed, o.exe.clone().or_else(|| std::env::current_exe().ok()));
         Arc::new(Engine {
             station: Mutex::new(station),
             config: Mutex::new(config),
@@ -289,6 +299,7 @@ impl Engine {
             attention: AtomicBool::new(false),
             front: AtomicBool::new(false),
             close: AtomicBool::new(false),
+            updates,
             on_change: OnceLock::new(),
         })
     }
@@ -313,9 +324,20 @@ impl Engine {
             let me = self.clone();
             std::thread::spawn(move || me.ask_the_time());
         }
+        let me = self.clone();
+        std::thread::spawn(move || update::run(&me));
         self.keep_links(true);
         self.listening.store(self.config().listen_at_start, Relaxed);
         self.start_source();
+    }
+
+    pub fn is_stopping(&self) -> bool {
+        self.stop.load(Relaxed)
+    }
+
+    /// Where the settings are.
+    pub fn settings_file(&self) -> &Path {
+        &self.path
     }
 
     /// Ends all threads. Sending is off at once.
@@ -504,7 +526,7 @@ impl Engine {
         was != needed
     }
 
-    fn changed(&self) {
+    pub fn changed(&self) {
         if let Some(f) = self.on_change.get() {
             f();
         }

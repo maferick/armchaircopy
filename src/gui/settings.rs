@@ -32,6 +32,7 @@ use armchaircopy::worked::{self, Kind};
 use super::files::Pick;
 use super::menu::{EXAMPLE, KEYS};
 use super::theme::*;
+use super::update::versions;
 use super::words::{rich, tr};
 use super::{Do, View, Window, field_line, files, lamps, slow, small, special};
 
@@ -83,7 +84,7 @@ const fn g(page: Page, title: &'static str, words: &'static str, show: Show) -> 
     Group { page, title, words, show }
 }
 
-const GROUPS: [Group; 56] = [
+const GROUPS: [Group; 57] = [
     g(Page::Station, "Your station", "my call sign grid locator iaru region", Window::your_station),
     g(Page::Station, "Somebody else at the radio", "operator op call guest", operator),
     g(Page::Station, "Several sets of settings", "configurations switch clone copy rename delete reset portable contest", sets),
@@ -138,6 +139,7 @@ const GROUPS: [Group; 56] = [
     g(Page::Look, "Waterfall", "palette gain zero flatten start hz bins speed spectrum cumulative current n avg timestamp", waterfall),
     g(Page::Program, "A second radio", "rig name second copy instance two radios", copies),
     g(Page::Program, "Clock", "time server ntp sync dt", Window::clock),
+    g(Page::Program, "Newer versions", "update upgrade release new version download github check automatic privacy", versions),
     g(Page::Program, "Keys", "keyboard shortcuts mouse commands", keys),
     g(Page::Program, "About", "version licence help user guide manual", about),
 ];

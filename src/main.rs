@@ -32,6 +32,9 @@ struct Cli {
     /// With --measure: act as if drawing one screen takes this many milliseconds, as without a graphics card.
     #[arg(long, default_value_t = 0)]
     drawing_costs: u64,
+    /// For a test: a pretend GitHub on this PC, such as http://127.0.0.1:8123, to get newer versions from.
+    #[arg(long, hide = true)]
+    update_server: Option<String>,
     /// The program starts itself with this, to have somebody watch the transmitter.
     #[arg(long, hide = true)]
     radio_guard: Option<String>,
@@ -66,6 +69,14 @@ fn lock(config: &std::path::Path) -> std::io::Result<std::fs::File> {
     std::fs::OpenOptions::new().write(true).create(true).truncate(false).share_mode(0).custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0).open(config.with_extension("lock"))
 }
 
+/// The installer looks whether this is there, and then asks the user to close the program first. It goes with the program.
+fn be_seen_by_the_installer() {
+    use windows::Win32::System::Threading::CreateMutexW;
+    use windows::core::w;
+    // SAFETY: the name is a constant. Windows closes the handle at the end of the program.
+    let _ = unsafe { CreateMutexW(None, false, w!("ArmchairCopyIsOpen")) };
+}
+
 const SHARING_VIOLATION: i32 = 32;
 
 fn main() -> anyhow::Result<()> {
@@ -96,7 +107,20 @@ fn main() -> anyhow::Result<()> {
         show_error("Armchair Copy is open already. For a second radio, look in Settings, This program, A second radio.");
         return Ok(());
     }
-    let Err(e) = gui::run(Options { config, test: cli.test, test_port: 47_000, exe: None, spot_server: None, wspr_server: None }, cli.opengl) else { return Ok(()) };
+    be_seen_by_the_installer();
+    let options = Options { config, test: cli.test, test_port: 47_000, exe: None, spot_server: None, wspr_server: None, update_server: cli.update_server };
+    let e = match gui::run(options, cli.opengl) {
+        Ok(None) => return Ok(()),
+        Ok(Some(new)) => {
+            // The new version needs the settings.
+            drop(held);
+            if let Err(e) = new.go() {
+                show_error(&format!("The update failed.\n\nDetails: {e:#}"));
+            }
+            return Ok(());
+        }
+        Err(e) => e,
+    };
     if cli.test {
         // Whoever runs the test reads this. A box would wait for somebody to click it.
         return Err(e);

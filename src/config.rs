@@ -22,6 +22,7 @@ use crate::sound::device::Side;
 use crate::packing72::is_power;
 use crate::sound::shackpatch::{LineId, Saved, new_id};
 use crate::time::{Ms, now};
+use crate::update::Looking;
 use crate::worked::{self, Counting, Mark};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -337,6 +338,8 @@ pub struct Config {
     /// The sound when somebody calls.
     pub bell: Bell,
     pub ask_time_server: bool,
+    /// Whether there is a newer version of the program.
+    pub updates: Looking,
     pub look: Look,
     /// How large everything on the screen is. 1 is normal.
     pub size: f32,
@@ -408,7 +411,7 @@ pub const HIGHEST_SEND_HZ: f32 = 2900.0;
 pub const LOWEST_BEACON_HZ: f32 = 1405.0;
 pub const HIGHEST_BEACON_HZ: f32 = 1589.0;
 /// These belong to this PC and not to one set of settings.
-const COMMON: [&str; 8] = ["id", "station", "line", "look", "size", "language", "bell", "others"];
+const COMMON: [&str; 9] = ["updates", "id", "station", "line", "look", "size", "language", "bell", "others"];
 
 impl Default for Config {
     fn default() -> Self {
@@ -476,6 +479,7 @@ impl Default for Config {
             radio_goes_back: false,
             bell: Bell::default(),
             ask_time_server: true,
+            updates: Looking::default(),
             look: Look::Windows,
             size: 1.0,
             text_size: 15.0,

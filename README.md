@@ -20,14 +20,23 @@ It speaks English and [Dutch](screenshots/main-dutch.png). The [guide](docs/guid
 
 ## Install
 
-1. Go to the [Releases page](https://github.com/maferick/armchaircopy/releases) and download `armchaircopy.exe`. That one file is the
-   whole program. *(Nothing there yet? Then the first version is not out.)*
-2. Make a folder for it, for example `Armchair Copy` in your Documents, and put the file in there.
-3. Double-click it. The first time, Windows may say **"Windows protected your PC"**. That is because we did not buy a signature.
-   Click **More info**, and then **Run anyway**.
+1. Go to the [Releases page](https://github.com/maferick/armchaircopy/releases) and download **`armchaircopy-setup.exe`**.
+   *(Not there yet? Then no version with an installer is out. The single file below may be there.)*
+2. Double-click it. Windows may say **"Windows protected your PC"**, because we did not buy a signature. Click **More info**, and
+   then **Run anyway**.
+3. Click through the questions. It needs no administrator, and installs only for you. The program is then in the Start menu.
 
-You need Windows 11, or 10 (not tried). The settings and the log come in the same folder. **To remove the program**, delete that folder. Save
-`armchaircopy-log.adi` first: that is your log.
+**Would you rather not install anything?** Download `armchaircopy.exe`. That one file is the whole program. Put it in a folder of its own, for
+example in your Documents, and double-click it there. Windows may give the same warning.
+
+**A newer version:** the program looks once a day on GitHub, and says so at the top. [One click on Update](screenshots/new-version.png)
+fetches it, checks it and starts it. It never does that by itself, nor during a contact. You can turn the looking off in Settings, This
+program. Version 0.4.1 and older cannot do this: get the new one by hand once, and put it in the same folder.
+
+**To remove it:** Windows Settings, Apps. It asks first whether your settings and your log may go too, and keeps them if you say No. Do you have the
+single file? Then delete its folder, but save `armchaircopy-log.adi` first: that is your log.
+
+You need Windows 11, or 10 (not tried). The settings and the log are in the folder of the program.
 
 ## Start
 
@@ -43,7 +52,7 @@ needs Hamlib, a free library. Is that missing or damaged? Then the first start a
 
 ## Coming from another FT8 program?
 
-**246 of the 307 options of WSJT-X 2.7 are in.** What its version 3 added was not counted. [The whole list](OPTIONS.md) says where each one is. The
+**247 of the 308 options of WSJT-X 2.7 are in.** What its version 3 added was not counted. [The whole list](OPTIONS.md) says where each one is. The
 daily ones are on the main screen; the others are in Settings, with a field that also knows the words used there, such as
 "watchdog". Nearly all the keys from there work here too.
 
@@ -85,7 +94,7 @@ Only an idea so far: larger steps for the waterfall.
   recordings. The deep decode (an experiment, off by default) too, on one fast PC. Whole contacts between copies of this program. The
   radio, with pretend radios.
 - **Tried once, only listening:** live sound of a web receiver, brought by ShackPatch from another PC on the same home network. Messages came in and were read.
-- **Not tried:** sending anything on the air, or through ShackPatch to another PC. A radio of our own, a real sound device or a graphics card. The deep decode on a slow PC, or for certain with live sound. The real GridTracker,
+- **Not tried:** an update from the real GitHub. Sending anything on the air, or through ShackPatch to another PC. A radio of our own, a real sound device or a graphics card. The deep decode on a slow PC, or for certain with live sound. The real GridTracker,
   JTAlert, Log4OM, PSK Reporter and WSPRnet.
 
 How well it reads messages, with the numbers and graphs, is on [the page about the decoder](docs/decoder.md). [All tests](docs/tested.md) are on a page too.

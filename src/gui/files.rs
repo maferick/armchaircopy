@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 
 use armchaircopy::engine::{Engine, begin_copy};
+use armchaircopy::update::not_after_update;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Pick {
@@ -84,7 +85,7 @@ pub fn open_copy(engine: &Engine, name: &str) -> anyhow::Result<()> {
     if engine.is_test() {
         c.arg("--test");
     }
-    c.spawn()?;
+    not_after_update(&mut c).spawn()?;
     Ok(())
 }
 

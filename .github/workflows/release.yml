@@ -1,10 +1,11 @@
 # Makes a draft release from a tag like v0.1.0. A person looks at the draft and publishes it: until then nobody
-# else sees it. docs/for-builders.md has the steps.
+# else sees it. docs/for-builders.md has the steps. Started by hand, it builds the same files and makes no draft.
 name: Release
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,6 +21,7 @@ jobs:
       - name: Get the newest Rust
         run: rustup update stable --no-self-update; rustup default stable
       - name: Check that the tag is the version in Cargo.toml
+        if: github.ref_type == 'tag'
         shell: pwsh
         run: |
           $package = (cargo metadata --no-deps --locked --format-version 1 | ConvertFrom-Json).packages | Where-Object name -eq 'armchaircopy'
@@ -46,13 +48,37 @@ jobs:
           python tools/build.py
           if ($LASTEXITCODE) { throw 'The build failed.' }
           Copy-Item THIRD-PARTY-NOTICES.md dist
-          $sum = (Get-FileHash dist/armchaircopy.exe).Hash.ToLower()
-          [IO.File]::WriteAllText("$PWD/dist/SHA256SUMS.txt", "$sum  armchaircopy.exe`n")
+          # Inno Setup is on GitHub's PC already.
+          python tools/installer.py
+          if ($LASTEXITCODE) { throw 'The installer was not made.' }
+      # On this PC of GitHub, which is thrown away after it.
+      - name: Try the installer
+        shell: pwsh
+        run: |
+          $place = "$env:LOCALAPPDATA\Programs\Armchair Copy"
+          $list = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E1B4A53-7C2D-4F0E-9B5A-3D8C1F27A640}_is1'
+          $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          $done = Start-Process dist/armchaircopy-setup.exe $quiet -Wait -PassThru
+          if ($done.ExitCode) { throw "The installer ended with $($done.ExitCode)." }
+          if ((Get-FileHash "$place\armchaircopy.exe").Hash -ne (Get-FileHash dist/armchaircopy.exe).Hash) { throw 'That is another program.' }
+          $said = Get-ItemProperty $list
+          if ($said.InstallLocation.TrimEnd('\') -ne $place) { throw "Windows was told $($said.InstallLocation)." }
+          if ("armchaircopy $($said.DisplayVersion)" -ne (& "$place\armchaircopy.exe" --version)) { throw "Windows was told $($said.DisplayVersion)." }
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Programs'))\Armchair Copy.lnk")) { throw 'It is not in the Start menu.' }
+          # Without anybody to ask, the log stays.
+          Set-Content "$place\armchaircopy-log.adi" 'a log'
+          $done = Start-Process "$place\unins000.exe" $quiet -Wait -PassThru
+          if ($done.ExitCode) { throw "Removing it ended with $($done.ExitCode)." }
+          for ($i = 0; (Test-Path "$place\armchaircopy.exe") -and $i -lt 30; $i++) { Start-Sleep 1 }
+          if ((Test-Path "$place\armchaircopy.exe") -or (Test-Path $list)) { throw 'It is still there.' }
+          if (-not (Test-Path "$place\armchaircopy-log.adi")) { throw 'The log is gone.' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release
           path: |
+            dist/armchaircopy-setup.exe
             dist/armchaircopy.exe
+            dist/new.md
             dist/SHA256SUMS.txt
             dist/THIRD-PARTY-NOTICES.md
           if-no-files-found: error
@@ -60,6 +86,7 @@ jobs:
   # The only job that may write, and it runs nothing but this.
   draft:
     needs: build
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -67,12 +94,12 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release
-      - name: Check the program and make the draft
+      - name: Check both files and make the draft
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           sha256sum --check SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-            --title "Armchair Copy ${GITHUB_REF_NAME#v}" --generate-notes \
-            armchaircopy.exe SHA256SUMS.txt THIRD-PARTY-NOTICES.md
+            --title "Armchair Copy ${GITHUB_REF_NAME#v}" --notes-file new.md \
+            armchaircopy-setup.exe armchaircopy.exe SHA256SUMS.txt THIRD-PARTY-NOTICES.md

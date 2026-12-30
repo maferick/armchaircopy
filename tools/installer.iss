@@ -1,0 +1,119 @@
+; The installer, for Inno Setup 6. tools/installer.py runs it.
+;
+; It installs for this user only, so it needs no administrator. The program keeps its settings and log next to itself,
+; in a folder where the user may write. Updating is done by the program, see src/update/mod.rs.
+
+#ifndef AppVersion
+  #error Run tools/installer.py, which gives the version.
+#endif
+
+[Setup]
+; Never change this number: Windows and the program know the installed one by it.
+AppId={{6E1B4A53-7C2D-4F0E-9B5A-3D8C1F27A640}
+AppName=Armchair Copy
+AppVersion={#AppVersion}
+AppPublisherURL=https://github.com/maferick/armchaircopy
+AppUpdatesURL=https://github.com/maferick/armchaircopy/releases
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+DefaultDirName={autopf}\Armchair Copy
+; Who has the single file already may choose that folder, and keeps the settings and the log.
+DirExistsWarning=no
+DisableProgramGroupPage=yes
+; The program has this open as long as it runs. Then the installer asks the user to close it, and never does so itself.
+AppMutex=ArmchairCopyIsOpen
+CloseApplications=no
+UninstallDisplayIcon={app}\armchaircopy.exe
+UninstallDisplayName=Armchair Copy
+VersionInfoVersion={#AppVersion}
+WizardStyle=modern
+ShowLanguageDialog=no
+SourceDir=..
+OutputDir=dist
+OutputBaseFilename=armchaircopy-setup
+
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "nl"; MessagesFile: "compiler:Languages\Dutch.isl"
+
+[CustomMessages]
+en.AskRemove=Also remove your settings, your log and the recordings?%n%nThey are in %1%n%nYour log has all your contacts, and cannot be brought back. Click No to keep everything.
+nl.AskRemove=Ook je instellingen, je log en de opnamen verwijderen?%n%nZe staan in %1%n%nIn je log staan al je verbindingen, en die is niet terug te halen. Klik op Nee om alles te houden.
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
+
+[Files]
+Source: "dist\armchaircopy.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+
+[InstallDelete]
+; Left by an update that was cut off.
+Type: files; Name: "{app}\armchaircopy.new.exe"
+Type: files; Name: "{app}\armchaircopy.old.exe"
+
+[Icons]
+Name: "{autoprograms}\Armchair Copy"; Filename: "{app}\armchaircopy.exe"
+Name: "{autodesktop}\Armchair Copy"; Filename: "{app}\armchaircopy.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\armchaircopy.exe"; Description: "{cm:LaunchProgram,Armchair Copy}"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+; What the program fetched or left, and nothing of the user.
+Type: files; Name: "{app}\armchaircopy.new.exe"
+Type: files; Name: "{app}\armchaircopy.old.exe"
+Type: files; Name: "{app}\armchaircopy*.lock"
+Type: files; Name: "{app}\armchaircopy*.part"
+Type: filesandordirs; Name: "{app}\hamlib-w64-4.7.2"
+Type: dirifempty; Name: "{app}"
+
+[Code]
+{ Removes the recordings in every folder in Place with a name like Names, and such a folder itself if nothing else is
+  in it. The user may have chosen a folder with other things, so only files that the program made are named here. }
+procedure RemoveRecordings(Place, Names: String);
+var
+  Found: TFindRec;
+begin
+  if FindFirst(Place + '\' + Names, Found) then
+  try
+    repeat
+      if (Found.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (Found.Name <> '.') and (Found.Name <> '..') then
+      begin
+        DelTree(Place + '\' + Found.Name + '\??????_??????.wav', False, True, False);
+        RemoveDir(Place + '\' + Found.Name);
+      end;
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+procedure RemoveAllOfTheUser(Place: String);
+begin
+  DelTree(Place + '\armchaircopy*.json', False, True, False);
+  DelTree(Place + '\armchaircopy-log*.adi', False, True, False);
+  DelTree(Place + '\armchaircopy*-messages*.txt', False, True, False);
+  DeleteFile(Place + '\cty.dat');
+  DeleteFile(Place + '\lotw-user-activity.csv');
+  RemoveRecordings(Place, 'recordings*');
+  RemoveRecordings(Place, 'sent*');
+  { These have names of their own. }
+  DelTree(Place + '\samples', True, True, True);
+end;
+
+{ Before the program goes, so that an empty folder goes too. Without an answer everything stays. }
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+var
+  Place: String;
+begin
+  if (Step = usUninstall) and not UninstallSilent then
+  begin
+    Place := ExpandConstant('{app}');
+    if SuppressibleMsgBox(FmtMessage(CustomMessage('AskRemove'), [Place]), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+      RemoveAllOfTheUser(Place);
+  end;
+end;

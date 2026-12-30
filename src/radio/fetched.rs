@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 /// The one that this program was tried with. Its makers publish the same number for the zip file.
 pub const URL: &str = "https://github.com/Hamlib/Hamlib/releases/download/4.7.2/hamlib-w64-4.7.2.zip";
 const ZIP: &str = "8553bc6c5c6032e8debf99c017e98f58fed7e07e7c25d04815dc3e8bbe3304c7";
-const FOLDER: &str = "hamlib-w64-4.7.2";
+pub const FOLDER: &str = "hamlib-w64-4.7.2";
 /// What rigctld needs to start.
 const FILES: [(&str, &str); 5] = [
     ("rigctld.exe", "09ead63195c7209b27297495e0eb729f00ac300c876ccb1d0261f12ff653631a"),

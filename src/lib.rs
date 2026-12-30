@@ -30,6 +30,7 @@ pub mod spots;
 pub mod station;
 pub mod time;
 pub mod tones;
+pub mod update;
 pub mod waterfall;
 pub mod worked;
 pub mod wsprnet;

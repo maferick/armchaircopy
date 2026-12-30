@@ -2,13 +2,13 @@
 
 This is every option of WSJT-X 2.7.0, and what Armchair Copy does with it. *There* is always that program, and *here* is Armchair Copy. Its version 3 has many more buttons and settings. Those are not in this list, and not counted.
 
-**246 of the 307 options are in.** Another 5 have no meaning here.
+**247 of the 308 options are in.** Another 4 have no meaning here.
 
 | State | Options | Meaning |
 |---|---|---|
-| Built | 246 | It is in the program |
+| Built | 247 | It is in the program |
 | Not yet | 17 | It is not there yet |
-| Not applicable | 5 | It has no meaning in this program |
+| Not applicable | 4 | It has no meaning in this program |
 | Left out | 44 | We chose not to have it. The reason is named |
 
 Built means that it is in the program. The tests use recordings, a pretend radio, and pretend programs and websites on the same PC. Nothing was tried yet with a real radio, with GridTracker, JTAlert or Log4OM, or with PSK Reporter itself.
@@ -386,7 +386,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Special mouse commands | What the mouse can do | Built | The same list |
 | About, Copyright notice | The version and the licence | Built | Settings, This program |
 | User Guide | How everything works | Built | The menu, Guide. It is in the program itself, in two languages |
-| Release Notes | What is new | Not applicable | There is only one version yet |
+| Release Notes | What is new | Built | Settings, This program, Newer versions: opens the page of this version in your browser |
 | Download Samples | Gets recordings to try the program with | Built | The menu, Listen to an example: one of FT8 and one of FT4 |
 | Type 1 prefixes and suffixes | For call signs in JT65 and older | Built | Not a list to look at: type the call sign as it is, and the program sends it in the right way |
 | Other guides | Papers about that program itself | Not applicable | They are about another program |

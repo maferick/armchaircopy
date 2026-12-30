@@ -222,18 +222,7 @@ pub fn apply(ctx: &egui::Context, look: Look, size: f32) {
     set_look(ctx, look, size);
 }
 
-/// A piece of waterfall with one signal in it, drawn rather than shipped as a file.
 pub fn icon() -> IconData {
     const N: usize = 64;
-    let mut rgba = Vec::with_capacity(N * N * 4);
-    for i in 0..N * N {
-        let (x, y) = ((i % N) as f32 - 31.5, (i / N) as f32 - 31.5);
-        // Eight tones, as in FT8, each a short stripe.
-        let tone = [3, 1, 4, 0, 6, 5, 2, 7][i / N / 8] as f32;
-        let on = (x - (tone - 3.5) * 5.5).abs() < 3.5 && x.hypot(y) < 26.0;
-        let c = if on { RING } else { hex(0x14252F) };
-        let alpha = ((31.5 - x.hypot(y)).clamp(0.0, 1.0) * 255.0) as u8;
-        rgba.extend([c.r(), c.g(), c.b(), alpha]);
-    }
-    IconData { rgba, width: N as u32, height: N as u32 }
+    IconData { rgba: super::emblem::draw(N), width: N as u32, height: N as u32 }
 }

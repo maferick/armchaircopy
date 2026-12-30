@@ -109,6 +109,14 @@ Click **Slow** at the top for JT65, JT9, JT4 and WSPR. They read weaker signals 
 
 Sending in WSPR goes off when nobody touched the program for an hour. With a radio that is linked, the program can take another band in every period. Only choose bands that your antenna is made for.
 
+## A newer version
+
+- Once a day the program looks on GitHub whether there is a newer version. If so, a line at the top says it, but never during a contact.
+- **See what is new** opens the page of that version in your browser. **Later** hides the line until the next start.
+- **Update** fetches the new version, checks it and starts it. Your settings and your log stay. Turn sending off first.
+- Does the new version not start? Then the old one comes back after a minute at most.
+- In Settings, This program you can turn this off, or look right now. Only GitHub is asked. It sees your internet address and not your call sign.
+
 ## Two radios
 
 In Settings, This program you can make a **copy for a second radio**. It opens in a window of its own, with its own radio, sound and settings. Both copies use the same log.

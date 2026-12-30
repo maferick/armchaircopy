@@ -1,5 +1,22 @@
 # What is new
 
+## Version 0.5.0
+
+1. **An installer.** `armchaircopy-setup.exe` puts the program in the Start menu, and needs no administrator. Windows can remove it again, and
+   your log stays unless you say otherwise. The single file `armchaircopy.exe` is still there for who does not want to install.
+2. **The program can update itself.** It looks once a day on GitHub whether there is a newer version, and says so at the top. Only when you click **Update** it
+   fetches it, checks it and starts it. Never during a contact, and never while sending is on. In Settings, This program you can turn the looking off.
+3. **The program has an icon** in the Start menu and in its folder.
+
+**Do you have version 0.4.1 or older?** That one cannot update itself. Close it, get the new one by hand once, and choose the folder
+where the old one is. Then your settings and your log stay.
+
+**How safe is an update?** It catches a broken or changed download. It does not help when somebody gets into the GitHub account of this project.
+[More about that](../SECURITY.md#what-an-update-checks).
+
+**Not tried:** an update from the real GitHub, because that needs two published versions. It was tried in tests, with a pretend one inside
+the PC. The decoder did not change.
+
 ## Version 0.4.1
 
 Version 0.4.0 was never published, so what was made for it is here too.

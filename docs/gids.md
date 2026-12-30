@@ -109,6 +109,14 @@ Klik bovenaan op **Langzaam** voor JT65, JT9, JT4 en WSPR. Die lezen zwakkere si
 
 Zenden in WSPR gaat uit als een uur lang niemand het programma heeft aangeraakt. Is de radio gekoppeld, dan kan het programma elke periode een andere band nemen. Kies alleen banden waar je antenne voor gemaakt is.
 
+## Een nieuwere versie
+
+- Een keer per dag kijkt het programma op GitHub of er een nieuwere versie is. Zo ja, dan staat dat bovenaan, maar nooit tijdens een verbinding.
+- **Bekijk wat er nieuw is** opent de pagina van die versie in je browser. **Later** verbergt de regel tot de volgende start.
+- **Bijwerken** haalt de nieuwe versie op, controleert hem en start hem. Je instellingen en je log blijven. Zet eerst het zenden uit.
+- Start de nieuwe versie niet? Dan komt de oude na hooguit een minuut terug.
+- In Instellingen, Dit programma kun je dit uitzetten, of nu meteen kijken. Alleen GitHub wordt iets gevraagd. Dat ziet je internetadres en niet je roepnaam.
+
 ## Twee radio's
 
 In Instellingen, Dit programma maak je een **kopie voor een tweede radio**. Die opent in een eigen venster, met een eigen radio, geluid en instellingen. Beide kopieën gebruiken hetzelfde log.

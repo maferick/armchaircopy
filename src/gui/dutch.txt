@@ -1,3 +1,62 @@
+# Newer versions
+Newer versions
+Nieuwere versies
+Look once a day whether there is a newer version
+Kijk een keer per dag of er een nieuwere versie is
+It then asks GitHub, where this program is published, and nothing else. GitHub sees the internet address of your connection and the version of this program, and not your call sign. Nothing is fetched until you click Update.
+Dan vraagt het GitHub, waar dit programma gepubliceerd is, en verder niets. GitHub ziet het internetadres van je verbinding en de versie van dit programma, en niet je roepnaam. Er wordt niets opgehaald tot je op Bijwerken klikt.
+Look now
+Kijk nu
+Looking...
+Aan het kijken...
+This is the newest version.
+Dit is de nieuwste versie.
+GitHub does not answer now.
+GitHub antwoordt nu niet.
+Version {} is out.
+Versie {} is er.
+See what is new
+Bekijk wat er nieuw is
+Opens the page of this version in your browser
+Opent de pagina van deze versie in je browser
+Update
+Bijwerken
+Later
+Later
+Fetches it, checks it, and starts it. That takes a moment. Your settings and your log stay.
+Haalt hem op, controleert hem en start hem. Dat duurt even. Je instellingen en je log blijven.
+Close
+Sluiten
+Download page
+Downloadpagina
+Getting version {}...
+Versie {} ophalen...
+Getting version {}: {}%
+Versie {} ophalen: {}%
+Checking version {}...
+Versie {} controleren...
+Starting version {}...
+Versie {} starten...
+Armchair Copy is now version {}.
+Armchair Copy is nu versie {}.
+First finish the contact and turn sending off. Then click Update again.
+Maak eerst de verbinding af en zet zenden uit. Klik dan weer op Bijwerken.
+GitHub does not answer now. Try it again later.
+GitHub antwoordt nu niet. Probeer het later nog eens.
+That version is not there any more.
+Die versie is er niet meer.
+That version has no program with a check sum, so it was not fetched.
+Bij die versie hoort geen programma met een controlegetal, dus het is niet opgehaald.
+The new version did not come in whole. Nothing changed. Try it again later.
+De nieuwe versie kwam niet heel binnen. Er is niets veranderd. Probeer het later nog eens.
+What came in is not what it should be, so it was thrown away. Nothing changed.
+Wat binnenkwam is niet wat het moet zijn, dus het is weggegooid. Er is niets veranderd.
+The new version does not run on this PC. Nothing changed.
+De nieuwe versie werkt niet op deze pc. Er is niets veranderd.
+The program cannot write in its own folder, so it cannot update itself. Fetch the new version yourself.
+Het programma kan niet in zijn eigen map schrijven, dus het kan zichzelf niet bijwerken. Haal de nieuwe versie zelf op.
+Version {} did not start on this PC, so the old one is back.
+Versie {} startte niet op deze pc, dus de oude is terug.
 # The list at the start
 The list the program opens with
 De lijst waarmee het programma begint

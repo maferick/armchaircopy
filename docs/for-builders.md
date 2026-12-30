@@ -10,6 +10,7 @@ The other tests make their own recordings.
 `cargo build --release --locked`, `cargo test`, and `cargo test -p with-shackpatch both_ways` for
 the test with ShackPatch (two minutes). `python tools/build.py` makes the program to hand out. `--pictures <folder>`
 draws the screens and `--measure <WAV file>` measures the speed, both without a window.
+`python tools/installer.py` makes the installer from `tools/installer.iss`, the check sums, and the text of the release page. It needs Inno Setup 6.
 
 `python tools/options.py` makes [the list of options](../OPTIONS.md), and `python tools/notices.py` the list of other
 people's work. `python tools/graphs.py` makes the graphs of [the page about the decoder](decoder.md). All have `--check`.
@@ -51,9 +52,20 @@ fast. The test `the_short_way_to_the_path_gives_the_same` compares the two.
 
 ## A new version
 
-Put the number in `Cargo.toml`, let `cargo build` put it in `Cargo.lock`, and commit. Then push a tag with that number, such as
-`v0.1.0`. GitHub tests and builds the program and makes a **draft** on the Releases page. Look at it and publish it yourself: until then
+Put the number in `Cargo.toml`, let `cargo build` put it in `Cargo.lock`, write what is new in `docs/new.md`, and commit. Then push a tag with that number, such as
+`v0.1.0`. GitHub tests and builds the program and its installer, and makes a **draft** on the Releases page. To see first whether that works, start
+the same workflow by hand on the Actions page: then there is no draft. Look at it and publish it yourself: until then
 nobody sees it. Hamlib is not on GitHub's PC, so the tests with radios are left out there on purpose (`ARMCHAIR_NO_HAMLIB=1`). Run them here first.
+
+**Publish it as the latest one, and not as a pre-release.** Every program out there finds it within a day. It needs `armchaircopy.exe` and
+`SHA256SUMS.txt` with these names, so never take one of them away or change it afterwards.
+
+## How it updates itself
+
+The top of `src/update/mod.rs` tells the steps. It goes the same way for the installed program and for the single file: the program itself is
+replaced, and the installer has no part in it. What it protects against and what not is in [SECURITY.md](../SECURITY.md#what-an-update-checks).
+`tests/update.rs` has a pretend GitHub. To try it by hand in a real window, build a program with a higher number and run
+`python tools/pretend_release.py <that program>`. Then start the older one, in a folder of its own, with `--update-server http://127.0.0.1:8123`.
 
 ## Speed
 

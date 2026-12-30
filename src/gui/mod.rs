@@ -3,6 +3,7 @@
 mod callers;
 mod contact;
 mod directed;
+mod emblem;
 mod files;
 mod guide;
 mod heard;
@@ -17,6 +18,7 @@ mod settings;
 mod slow;
 mod special;
 mod theme;
+mod update;
 mod waterfall;
 mod welcome;
 mod words;
@@ -41,6 +43,7 @@ use armchaircopy::mode::Mode;
 use armchaircopy::places::{self, is_unusual, read_short};
 use armchaircopy::station::Station;
 use armchaircopy::time::{self, Ms};
+use armchaircopy::update::HandOver;
 use settings::Page;
 use theme::*;
 use words::{rich, tr};
@@ -121,6 +124,8 @@ pub struct Window {
     /// For pictures: the time stands still.
     stopped_at: Option<Ms>,
     pace: pace::Pace,
+    /// How often it was drawn, up to a few times.
+    turns: u8,
 }
 
 /// A bar across the window.
@@ -194,6 +199,7 @@ impl Window {
             sure: None,
             stopped_at: None,
             pace: pace::Pace::default(),
+            turns: 0,
         }
     }
 
@@ -445,6 +451,7 @@ impl Window {
 
     /// Things that need the user's attention.
     fn banners(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
+        self.update_line(ui, s, config);
         let c = pal(ui.ctx());
         if let Some([what, how]) = s.clock_warning(self.now()) {
             notice(ui, |ui| {
@@ -695,6 +702,7 @@ impl Window {
 impl eframe::App for Window {
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
         self.paced(ui);
+        self.follow_update(ui);
         // Another program asked for something.
         if self.engine.attention.swap(false, Relaxed) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
@@ -709,7 +717,8 @@ impl eframe::App for Window {
     }
 }
 
-pub fn run(o: Options, opengl: bool) -> Result<()> {
+/// Until the window closes. Then a newer version may wait to take over.
+pub fn run(o: Options, opengl: bool) -> Result<Option<HandOver>> {
     let engine = Engine::new(o);
     let (look, size) = (engine.config().look, engine.config().size);
     let copy = engine.copy_name();
@@ -740,7 +749,8 @@ pub fn run(o: Options, opengl: bool) -> Result<()> {
     engine.shut_down();
     // The threads get a moment to say goodbye to ShackPatch.
     std::thread::sleep(Duration::from_millis(100));
-    result.map_err(|e| anyhow!("cannot open the window: {e}"))
+    result.map_err(|e| anyhow!("cannot open the window: {e}"))?;
+    Ok(engine.updates.hand_over(engine.settings_file()))
 }
 
 #[cfg(test)]
@@ -764,7 +774,7 @@ mod tests {
 
         fn opens_with(list: List) -> Hands {
             let config = std::env::temp_dir().join("armchaircopy-hands-never-written.json");
-            let engine = Engine::new(Options { config, test: true, test_port: 47_000, exe: None, spot_server: None, wspr_server: None });
+            let engine = Engine::new(Options { config, test: true, test_port: 47_000, exe: None, spot_server: None, wspr_server: None, update_server: None });
             let ctx = Context::default();
             theme::apply(&ctx, armchaircopy::config::Look::Dark, 1.0);
             engine.pretend(Config { call: "PA0BWL".into(), locator: "AA00".into(), dial: 14_074_000, first_list: list, ..Config::default() });
@@ -1094,6 +1104,42 @@ mod tests {
         h.frame(vec![]);
         h.key(Modifiers::NONE, Key::Enter);
         assert_eq!(h.window.engine.lock().sequence.with().map(|w| w.call.clone()).as_deref(), Some("W9XYZ"));
+    }
+
+    #[test]
+    fn a_newer_version_waits_for_a_click_and_for_the_contact() {
+        use armchaircopy::update::{Stage, Why};
+        let mut h = Hands::new();
+        let stage = |h: &Hands| h.window.engine.updates.state.lock().unwrap().stage.clone();
+        // The buttons stand at the right of the line at the top.
+        let click_all = |h: &mut Hands| (0..60).for_each(|i| h.click(890.0 - 4.0 * i as f32, 82.0));
+        click_all(&mut h);
+        assert_eq!(stage(&h), Stage::Idle);
+        h.window.engine.change(|c| c.updates.newest = Some("99.0.0".into()));
+        (0..9).for_each(|_| h.frame(vec![]));
+        assert_eq!(stage(&h), Stage::Idle, "nothing happens by itself");
+        // Not a word about it during a contact.
+        h.window.engine.lock().call("K1ABC", None, time::now());
+        click_all(&mut h);
+        assert_eq!(stage(&h), Stage::Idle);
+        assert!(!h.window.engine.updates.state.lock().unwrap().later);
+        h.window.engine.lock().stop(time::now());
+        h.window.engine.lock().events.clear();
+        // From the right: Later comes first, and then the line is gone until the next start.
+        click_all(&mut h);
+        assert!(h.window.engine.updates.state.lock().unwrap().later && stage(&h) == Stage::Idle);
+        h.window.engine.updates.state.lock().unwrap().later = false;
+        (0..45).rev().for_each(|i| {
+            if stage(&h) == Stage::Idle {
+                h.click(890.0 - 4.0 * i as f32, 82.0);
+            }
+        });
+        assert_eq!(stage(&h), Stage::Asking);
+        h.window.engine.updates.set_stage(Stage::Refused(Why::Busy));
+        click_all(&mut h);
+        assert_eq!(stage(&h), Stage::Idle);
+        let opened = std::mem::take(&mut *h.window.engine.pages.lock().unwrap());
+        assert!(opened.iter().all(|p| p == "https://github.com/maferick/armchaircopy/releases/tag/v99.0.0"), "{opened:?}");
     }
 
     #[test]

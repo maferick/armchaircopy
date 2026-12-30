@@ -262,6 +262,12 @@ What else was learned there is in `docs/for-builders.md`, with the usual frequen
 - **Natural Earth**, version 5.1.2: public domain, https://www.naturalearthdata.com. From its maps we worked out which
   locator squares have land, and how far each country goes. See `tools/land.py`.
 
+## The installer
+
+- **Inno Setup**: `armchaircopy-setup.exe` is made with it, and has a part of it inside. Copyright (C) 1997-2026 Jordan Russell. Portions
+  Copyright (C) 2000-2026 Martijn Laan. All rights reserved. Free to use, see https://jrsoftware.org/files/is/license.txt. It is not in
+  `armchaircopy.exe`.
+
 ## A crate with a condition of its own
 
 **{mpl['name']} {mpl['version']}** is under the Mozilla Public License 2.0. It is used
