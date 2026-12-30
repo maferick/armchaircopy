@@ -347,7 +347,7 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     s.picture("settings-hamlib")?;
     // The user wants the sound of a caller on the interface of the radio.
     let c = s.window.engine.config();
-    s.set(Config { bell: Bell { device: "USB Audio CODEC".into(), ..Bell::default() }, ..c });
+    s.set(Config { bell: Bell { on: true, device: "USB Audio CODEC".into(), ..Bell::default() }, ..c });
     s.window.draft.find = "bell".into();
     s.picture("settings-bell-silent")?;
 
