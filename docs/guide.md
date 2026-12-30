@@ -114,7 +114,8 @@ Sending in WSPR goes off when nobody touched the program for an hour. With a rad
 - Once a day the program looks on GitHub whether there is a newer version. If so, a line at the top says it, but never during a contact.
 - **See what is new** opens the page of that version in your browser. **Later** hides the line until the next start.
 - **Update** fetches the new version, checks it and starts it. Your settings and your log stay. Turn sending off first.
-- Does the new version not start? Then the old one comes back after a minute at most.
+- Does the new version not start? Then the old one is back after about a minute.
+- On some USB sticks and network folders it cannot update itself. It says so, and a button opens the page to fetch the new one from.
 - In Settings, This program you can turn this off, or look right now. Only GitHub is asked. It sees your internet address and not your call sign.
 
 ## Two radios

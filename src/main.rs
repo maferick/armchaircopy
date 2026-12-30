@@ -7,9 +7,14 @@ use std::path::PathBuf;
 use clap::Parser;
 use armchaircopy::engine::{Options, begin_copy, is_copy_name, settings_of};
 
+#[cfg(not(feature = "trial"))]
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+#[cfg(feature = "trial")]
+const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), " trial");
+
 /// An FT8 program for Windows, made for PA0BWL.
 #[derive(Parser)]
-#[command(version)]
+#[command(version = VERSION)]
 struct Cli {
     /// Settings file to use instead of armchaircopy.json next to the program.
     #[arg(long)]
@@ -32,8 +37,9 @@ struct Cli {
     /// With --measure: act as if drawing one screen takes this many milliseconds, as without a graphics card.
     #[arg(long, default_value_t = 0)]
     drawing_costs: u64,
-    /// For a test: a pretend GitHub on this PC, such as http://127.0.0.1:8123, to get newer versions from.
-    #[arg(long, hide = true)]
+    /// A pretend GitHub on this PC, such as http://127.0.0.1:8123, to get newer versions from.
+    #[cfg(feature = "trial")]
+    #[arg(long)]
     update_server: Option<String>,
     /// The program starts itself with this, to have somebody watch the transmitter.
     #[arg(long, hide = true)]
@@ -62,23 +68,6 @@ fn show_error(text: &str) {
     }
 }
 
-/// Keeps a second program away from the same settings and the same radio. It goes with the program.
-fn lock(config: &std::path::Path) -> std::io::Result<std::fs::File> {
-    use std::os::windows::fs::OpenOptionsExt;
-    use windows::Win32::Storage::FileSystem::FILE_FLAG_DELETE_ON_CLOSE;
-    std::fs::OpenOptions::new().write(true).create(true).truncate(false).share_mode(0).custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0).open(config.with_extension("lock"))
-}
-
-/// The installer looks whether this is there, and then asks the user to close the program first. It goes with the program.
-fn be_seen_by_the_installer() {
-    use windows::Win32::System::Threading::CreateMutexW;
-    use windows::core::w;
-    // SAFETY: the name is a constant. Windows closes the handle at the end of the program.
-    let _ = unsafe { CreateMutexW(None, false, w!("ArmchairCopyIsOpen")) };
-}
-
-const SHARING_VIOLATION: i32 = 32;
-
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     if let Some(work) = cli.radio_guard {
@@ -101,37 +90,10 @@ fn main() -> anyhow::Result<()> {
             settings_of(&folder, &name)
         }
     };
-    let held = lock(&config);
-    if held.as_ref().is_err_and(|e| e.raw_os_error() == Some(SHARING_VIOLATION)) {
-        anyhow::ensure!(!cli.test, "it is open already");
-        show_error("Armchair Copy is open already. For a second radio, look in Settings, This program, A second radio.");
-        return Ok(());
-    }
-    be_seen_by_the_installer();
-    let options = Options { config, test: cli.test, test_port: 47_000, exe: None, spot_server: None, wspr_server: None, update_server: cli.update_server };
-    let e = match gui::run(options, cli.opengl) {
-        Ok(None) => return Ok(()),
-        Ok(Some(new)) => {
-            // The new version needs the settings.
-            drop(held);
-            if let Err(e) = new.go() {
-                show_error(&format!("The update failed.\n\nDetails: {e:#}"));
-            }
-            return Ok(());
-        }
-        Err(e) => e,
-    };
-    if cli.test {
-        // Whoever runs the test reads this. A box would wait for somebody to click it.
-        return Err(e);
-    }
-    if !cli.opengl {
-        // The next one needs it.
-        drop(held);
-        // A process can set up its windows only once, so the second try is a new one.
-        let again = std::process::Command::new(std::env::current_exe()?).args(std::env::args_os().skip(1)).arg("--opengl").status()?;
-        std::process::exit(again.code().unwrap_or(1));
-    }
-    show_error(&format!("The program could not open its window.\n\nUpdating the graphics driver usually helps.\n\nDetails: {e:#}"));
-    Err(e)
+    #[cfg(feature = "trial")]
+    let update_server = cli.update_server;
+    #[cfg(not(feature = "trial"))]
+    let update_server = None;
+    let options = Options { config: config.clone(), test: cli.test, test_port: 47_000, exe: None, spot_server: None, wspr_server: None, update_server };
+    armchaircopy::start::open(&config, cli.test, cli.opengl, || gui::run(options, cli.opengl), show_error)
 }

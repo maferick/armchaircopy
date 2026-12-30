@@ -9,7 +9,6 @@ pub mod fetched;
 pub mod hamlib;
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -172,13 +171,9 @@ impl Radio {
     /// `exe` is this program, and `rigctld` is Hamlib's.
     pub fn start(settings: &RadioSettings, exe: PathBuf, rigctld: PathBuf, on_change: Arc<dyn Fn() + Send + Sync>) -> Result<Radio> {
         let work = serde_json::to_string(&guard::Work { settings: settings.clone(), rigctld })?;
-        let mut child = Command::new(exe)
-            .args(["--radio-guard", &work])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .creation_flags(hamlib::NO_WINDOW)
-            .spawn()
+        let mut guard = Command::new(exe);
+        guard.args(["--radio-guard", &work]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        let mut child = crate::update::start_outliving(&mut guard, hamlib::NO_WINDOW)
             .context("cannot start the guard of the radio")?;
         let trouble = Some("Looking for the radio.".to_string());
         let shared = Arc::new(Mutex::new(Shared { view: RadioView { trouble, ..RadioView::default() }, tuning: 0 }));

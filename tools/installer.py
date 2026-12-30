@@ -48,6 +48,9 @@ def main():
     says = subprocess.run([DIST / files[0], "--version"], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
     if says != f"armchaircopy {version()}":
         sys.exit(f"dist/armchaircopy.exe is {says}. Run tools/build.py first.")
+    # Only a trial build knows this. With --version it opens no window.
+    if subprocess.run([DIST / files[0], "--update-server", "http://127.0.0.1:9", "--version"], capture_output=True).returncode == 0:
+        sys.exit("dist/armchaircopy.exe takes newer versions from elsewhere. That is only for trial builds.")
     if "--only-sums" not in sys.argv:
         files.insert(0, "armchaircopy-setup.exe")
         (DIST / files[0]).unlink(missing_ok=True)

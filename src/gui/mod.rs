@@ -44,6 +44,7 @@ use armchaircopy::places::{self, is_unusual, read_short};
 use armchaircopy::station::Station;
 use armchaircopy::time::{self, Ms};
 use armchaircopy::update::HandOver;
+use armchaircopy::update::release::TRIAL;
 use settings::Page;
 use theme::*;
 use words::{rich, tr};
@@ -724,7 +725,7 @@ pub fn run(o: Options, opengl: bool) -> Result<Option<HandOver>> {
     let copy = engine.copy_name();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title(if copy.is_empty() { "Armchair Copy".into() } else { format!("Armchair Copy - {copy}") })
+            .with_title(if copy.is_empty() { "Armchair Copy".into() } else { format!("Armchair Copy - {copy}") } + TRIAL)
             .with_app_id("armchaircopy")
             .with_icon(theme::icon())
             .with_inner_size([1240.0, 800.0])

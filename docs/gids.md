@@ -114,7 +114,8 @@ Zenden in WSPR gaat uit als een uur lang niemand het programma heeft aangeraakt.
 - Een keer per dag kijkt het programma op GitHub of er een nieuwere versie is. Zo ja, dan staat dat bovenaan, maar nooit tijdens een verbinding.
 - **Bekijk wat er nieuw is** opent de pagina van die versie in je browser. **Later** verbergt de regel tot de volgende start.
 - **Bijwerken** haalt de nieuwe versie op, controleert hem en start hem. Je instellingen en je log blijven. Zet eerst het zenden uit.
-- Start de nieuwe versie niet? Dan komt de oude na hooguit een minuut terug.
+- Start de nieuwe versie niet? Dan is de oude na ongeveer een minuut terug.
+- Op sommige USB-sticks en netwerkmappen kan het zichzelf niet bijwerken. Dat zegt het dan, met een knop naar de pagina om de nieuwe op te halen.
 - In Instellingen, Dit programma kun je dit uitzetten, of nu meteen kijken. Alleen GitHub wordt iets gevraagd. Dat ziet je internetadres en niet je roepnaam.
 
 ## Twee radio's

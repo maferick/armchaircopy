@@ -1,10 +1,10 @@
 """A pretend GitHub on this PC, to try an update by hand before anything is published.
 
-    python tools/pretend_release.py dist/armchaircopy.exe
-    python tools/pretend_release.py dist/armchaircopy.exe --wrong-sum
+    python tools/pretend_release.py dist/trial/armchaircopy-0.5.1-trial.exe
+    python tools/pretend_release.py dist/trial/armchaircopy-0.5.1-trial.exe --wrong-sum
 
-Start an older version from a folder of its own with: armchaircopy.exe --update-server http://127.0.0.1:8123
-The program must be newer than the one that you start. It is only there for this PC itself.
+Put an older trial build in a folder of its own, and start it with --update-server http://127.0.0.1:8123. Only trial builds know
+that (python tools/build.py --trial), and they only take a trial build. The page is only there for this PC itself.
 """
 
 import argparse

@@ -48,7 +48,7 @@ jobs:
           python tools/build.py
           if ($LASTEXITCODE) { throw 'The build failed.' }
           Copy-Item THIRD-PARTY-NOTICES.md dist
-          # Inno Setup is on GitHub's PC already.
+          # Inno Setup is on GitHub's PC already. This also refuses a trial build, which could take newer versions from elsewhere.
           python tools/installer.py
           if ($LASTEXITCODE) { throw 'The installer was not made.' }
       # On this PC of GitHub, which is thrown away after it.

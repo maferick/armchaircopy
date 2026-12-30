@@ -27,6 +27,7 @@ pub mod secret;
 pub mod sending;
 pub mod sound;
 pub mod spots;
+pub mod start;
 pub mod station;
 pub mod time;
 pub mod tones;

@@ -21,13 +21,15 @@ fn reason(why: Why) -> String {
         Why::WrongSum => "What came in is not what it should be, so it was thrown away. Nothing changed.".into(),
         Why::DoesNotRun => "The new version does not run on this PC. Nothing changed.".into(),
         Why::Locked => "The program cannot write in its own folder, so it cannot update itself. Fetch the new version yourself.".into(),
+        Why::NoSecondName => "The disk or the network folder that the program is on cannot keep the old version during an update. That is so with some USB sticks. Fetch the new version yourself.".into(),
+        Why::OtherCopy => "Another copy of the program is getting the new version now, or is still an older version. Close that copy, and click Update again.".into(),
         Why::CameBack(v) => format!("Version {v} did not start on this PC, so the old one is back."),
     }
 }
 
 /// A new page is no help for these.
 fn page_helps(why: Why) -> bool {
-    !matches!(why, Why::Busy | Why::NoAnswer)
+    !matches!(why, Why::Busy | Why::NoAnswer | Why::OtherCopy)
 }
 
 impl Window {

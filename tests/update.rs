@@ -3,9 +3,10 @@
 
 use std::fs;
 use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
+use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -13,9 +14,9 @@ use std::time::{Duration, Instant};
 use sha2::{Digest, Sha256};
 
 use armchaircopy::config::Config;
-use armchaircopy::engine::{Engine, Options};
+use armchaircopy::engine::{Engine, Options, settings_of};
 use armchaircopy::time::{Ms, now};
-use armchaircopy::update::release::Version;
+use armchaircopy::update::release::{TRIAL, Version};
 use armchaircopy::update::{Looked, Looking, Stage, Why};
 
 const MARK: &str = "\nA PRETEND PROGRAM: ";
@@ -32,14 +33,18 @@ fn main() {
         return;
     }
     type Test = fn(&[u8]);
-    let tests: [(&str, Test); 7] = [
+    let tests: [(&str, Test); 11] = [
         ("a newer version is found, and the same one is not", found),
-        ("nothing is asked when the user does not want it, or twice a day", asked),
+        ("nothing is asked against the wish of the user, twice a day, or during a contact", asked),
         ("what is not right is not put in place", refused),
         ("not during a contact, and not while sending is on", busy),
         ("an update, and the old program is gone after it", updated),
         ("a new version without a window, and the old one is back", came_back),
+        ("a user who clicks again gets the old one back too", clicked_again),
         ("another copy did the update already", done_already),
+        ("another copy is busy with it, or older still", other_copy),
+        ("one copy runs the new version, and the other cannot", two_copies),
+        ("sent on to another address, a good one and a wrong one", sent_on),
     ];
     for (name, test) in tests {
         test(&bytes);
@@ -48,49 +53,94 @@ fn main() {
     println!("test result: ok. {} passed; 0 failed", tests.len());
 }
 
-/// What a pretend program does when it starts.
+/// What a pretend program does when it starts. It goes the same way as the real one, and only its window is pretended.
+/// The first argument is the pretend GitHub, and the second the name of a second copy or nothing.
 fn behave(version: &str, how: &str) {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args == ["--version"] {
-        return println!("armchaircopy {version}");
+        return println!("armchaircopy {version}{TRIAL}");
     }
     let folder = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
+    if args == ["helper"] {
+        // Nobody can remove this file as long as it runs.
+        let _held = fs::OpenOptions::new().write(true).create(true).truncate(true).share_mode(0).open(folder.join("helper.txt"));
+        return std::thread::sleep(Duration::from_secs(12));
+    }
     let note = |text: String| {
         let mut f = fs::OpenOptions::new().append(true).create(true).open(folder.join("notes.txt")).unwrap();
         writeln!(f, "{text}").unwrap();
     };
-    match how {
-        "dies" => {
-            // It left the settings in a form that the old one does not know.
-            fs::write(folder.join("armchaircopy.json"), "{\"call\":\"K1ABC\"}").unwrap();
-            std::process::exit(3)
+    let settings = settings_of(&folder, &args[1]);
+    // A box waits until somebody clicks it.
+    let tell = |text: &str| {
+        note(format!("box: {text}"));
+        std::thread::sleep(Duration::from_secs(60));
+    };
+    let window = || {
+        let mut helper = Command::new(std::env::current_exe()?);
+        helper.arg("helper");
+        let started = || until("the helper", || fs::remove_file(folder.join("helper.txt")).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound));
+        match how {
+            "dies" => {
+                // It left the settings in a form that the old one does not know.
+                fs::write(&settings, "{\"call\":\"K1ABC\"}")?;
+                std::process::exit(3)
+            }
+            "hangs" => {
+                note("hangs".into());
+                std::thread::sleep(Duration::from_secs(60));
+            }
+            "no-window" => {
+                note(format!("no window, second try {}", args.contains(&"--opengl".to_string())));
+                anyhow::bail!("no window");
+            }
+            "with-helper" => {
+                helper.spawn()?;
+                started();
+                std::thread::sleep(Duration::from_secs(60));
+            }
+            "with-guard" => {
+                armchaircopy::update::start_outliving(&mut helper, 0)?;
+                started();
+                std::thread::sleep(Duration::from_secs(60));
+            }
+            "fussy" if !args[1].is_empty() => anyhow::bail!("not with these settings"),
+            _ => {}
         }
-        "hangs" => std::thread::sleep(Duration::from_secs(60)),
-        _ => {}
-    }
-    let e = engine(&folder, Some(args[0].clone()));
-    let state = e.updates.state.lock().unwrap().clone();
-    note(format!("{how} starts, updated {}, stage {:?}", state.updated, state.stage));
-    e.updates.is_up();
-    if how == "good" || state.stage != Stage::Idle {
-        // Time to clean up what the old one left.
-        until("the end of the old program", || !folder.join("armchaircopy.old.exe").exists());
+        let e = engine(&settings, Some(args[0].clone()));
+        let state = e.updates.state.lock().unwrap().clone();
+        note(format!("{how}{} starts, updated {}, stage {:?}", args[1], state.updated, state.stage));
+        e.updates.is_up();
+        let there = |name: &str| folder.join(name).exists();
+        if how != "old" || state.stage != Stage::Idle {
+            // Time to clean up what the old one left. With a second copy it may have to stay longer.
+            match how {
+                "fussy" => until("the word to stop", || there("stop")),
+                _ => until("the end of the old program", || !there("armchaircopy.old.exe")),
+            }
+            e.shut_down();
+            note(format!("{how}{} ends", args[1]));
+            return Ok(None);
+        }
+        if !args[1].is_empty() {
+            until("the word to go", || there("go"));
+        }
+        e.updates.install();
+        until("the update", || e.close.load(Relaxed));
         e.shut_down();
-        return note(format!("{how} ends"));
+        let mut new = e.updates.hand_over(&settings).unwrap();
+        new.patience = Duration::from_secs(4);
+        Ok(Some(new))
+    };
+    let opengl = args.last().is_some_and(|a| a == "--opengl");
+    if armchaircopy::start::open(&settings, false, opengl, window, tell).is_err() {
+        std::process::exit(1);
     }
-    e.updates.install();
-    until("the update", || e.close.load(Relaxed));
-    e.shut_down();
-    let mut new = e.updates.hand_over(e.settings_file()).unwrap();
-    drop(e);
-    new.patience = Duration::from_secs(4);
-    let went = new.go().unwrap();
-    note(format!("handed over: {went}"));
 }
 
-fn engine(folder: &Path, server: Option<String>) -> Arc<Engine> {
-    let exe = Some(folder.join("armchaircopy.exe"));
-    let e = Engine::new(Options { config: folder.join("armchaircopy.json"), test: true, test_port: 47_000, exe, spot_server: None, wspr_server: None, update_server: server });
+fn engine(settings: &Path, server: Option<String>) -> Arc<Engine> {
+    let exe = Some(settings.with_file_name("armchaircopy.exe"));
+    let e = Engine::new(Options { config: settings.into(), test: true, test_port: 47_000, exe, spot_server: None, wspr_server: None, update_server: server });
     e.run();
     e
 }
@@ -118,13 +168,13 @@ struct Published {
     sums: Option<String>,
     /// Ends after so many bytes of the program.
     cut: Option<usize>,
-    /// Says that the program is somewhere else.
-    away: bool,
+    /// Says that the files are at another address, at the same port.
+    away: Option<&'static str>,
 }
 
 impl Published {
     fn new(version: &str, program: Vec<u8>) -> Published {
-        Published { tag: format!("v{version}"), draft: false, before: false, program, sums: None, cut: None, away: false }
+        Published { tag: format!("v{version}"), draft: false, before: false, program, sums: None, cut: None, away: None }
     }
 
     fn list(&self) -> String {
@@ -141,48 +191,67 @@ impl Published {
     }
 }
 
+/// What was asked there, with all its lines.
+type Asked = Arc<Mutex<Vec<String>>>;
+
 struct Pretend {
     url: String,
     has: Arc<Mutex<Option<Published>>>,
-    /// Every question, with all its lines.
-    asked: Arc<Mutex<Vec<String>>>,
+    asked: Asked,
+    /// The same, at two other addresses of this PC. The program may go to the first one, and not to the other.
+    there: Asked,
+    elsewhere: Asked,
 }
 
+/// The one where GitHub sends us on to is this in a test. The other one is just as real, and answers too.
+const THERE: &str = "127.0.0.2";
+const ELSEWHERE: &str = "127.0.0.3";
+
 fn pretend(p: Option<Published>) -> Pretend {
-    let door = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", door.local_addr().unwrap());
-    let (has, asked) = (Arc::new(Mutex::new(p)), Arc::new(Mutex::new(vec![])));
-    let (h, a) = (has.clone(), asked.clone());
-    std::thread::spawn(move || {
-        for mut s in door.incoming().flatten() {
-            let (mut text, mut b) = (vec![], [0; 4000]);
-            while !text.windows(4).any(|w| w == b"\r\n\r\n") {
-                match s.read(&mut b) {
-                    Ok(n) if n > 0 => text.extend_from_slice(&b[..n]),
-                    _ => break,
-                }
+    let doors = || {
+        let one = TcpListener::bind("127.0.0.1:0").ok()?;
+        let port = one.local_addr().ok()?.port();
+        Some((one, TcpListener::bind((THERE, port)).ok()?, TcpListener::bind((ELSEWHERE, port)).ok()?, port))
+    };
+    let (one, there, elsewhere, port) = (0..20).find_map(|_| doors()).unwrap();
+    let has = Arc::new(Mutex::new(p));
+    let serve = |door: TcpListener, main: bool| {
+        let (has, asked) = (has.clone(), Asked::default());
+        let theirs = asked.clone();
+        std::thread::spawn(move || {
+            for mut s in door.incoming().flatten() {
+                answer(&mut s, has.lock().unwrap().clone(), &theirs, main, port);
             }
-            let text = String::from_utf8_lossy(&text).into_owned();
-            a.lock().unwrap().push(text.clone());
-            let path = text.split(' ').nth(1).unwrap_or_default().to_string();
-            let p: Option<Published> = h.lock().unwrap().clone();
-            let there = |x: &str| p.as_ref().is_some_and(|p| path == format!("/releases/download/{}/{x}", p.tag));
-            if p.as_ref().is_some_and(|p| p.away) && there("armchaircopy.exe") {
-                // Nobody lives there. It should not even be tried.
-                let _ = s.write_all(b"HTTP/1.1 302 X\r\nLocation: http://127.0.0.1:9/armchaircopy.exe\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                continue;
-            }
-            let (code, body, cut) = match &p {
-                Some(p) if path == "/releases/latest" => (200, p.answer().into_bytes(), None),
-                Some(p) if there("SHA256SUMS.txt") => (200, p.list().into_bytes(), None),
-                Some(p) if there("armchaircopy.exe") => (200, p.program.clone(), p.cut),
-                _ => (404, b"{}".to_vec(), None),
-            };
-            let _ = s.write_all(format!("HTTP/1.1 {code} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes());
-            let _ = s.write_all(&body[..cut.unwrap_or(body.len())]);
+        });
+        asked
+    };
+    Pretend { url: format!("http://127.0.0.1:{port}"), asked: serve(one, true), there: serve(there, false), elsewhere: serve(elsewhere, false), has }
+}
+
+fn answer(s: &mut TcpStream, p: Option<Published>, asked: &Asked, main: bool, port: u16) {
+    let (mut text, mut b) = (vec![], [0; 4000]);
+    while !text.windows(4).any(|w| w == b"\r\n\r\n") {
+        match s.read(&mut b) {
+            Ok(n) if n > 0 => text.extend_from_slice(&b[..n]),
+            _ => break,
         }
-    });
-    Pretend { url, has, asked }
+    }
+    let text = String::from_utf8_lossy(&text).into_owned();
+    asked.lock().unwrap().push(text.clone());
+    let path = text.split(' ').nth(1).unwrap_or_default().to_string();
+    let is = |x: &str| p.as_ref().is_some_and(|p| path == format!("/releases/download/{}/{x}", p.tag));
+    if let Some(host) = p.as_ref().and_then(|p| p.away).filter(|_| main && path != "/releases/latest") {
+        let _ = s.write_all(format!("HTTP/1.1 302 X\r\nLocation: http://{host}:{port}{path}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes());
+        return;
+    }
+    let (code, body, cut) = match &p {
+        Some(p) if main && path == "/releases/latest" => (200, p.answer().into_bytes(), None),
+        Some(p) if is("SHA256SUMS.txt") => (200, p.list().into_bytes(), None),
+        Some(p) if is("armchaircopy.exe") => (200, p.program.clone(), p.cut),
+        _ => (404, b"{}".to_vec(), None),
+    };
+    let _ = s.write_all(format!("HTTP/1.1 {code} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes());
+    let _ = s.write_all(&body[..cut.unwrap_or(body.len())]);
 }
 
 impl Pretend {
@@ -207,7 +276,7 @@ fn folder(name: &str, own: &[u8], change: impl FnOnce(&mut Config)) -> PathBuf {
 fn found(own: &[u8]) {
     let folder = folder("found", own, |_| {});
     let server = pretend(None);
-    let e = engine(&folder, Some(server.url.clone()));
+    let e = engine(&settings_of(&folder, ""), Some(server.url.clone()));
     let look = |p: Option<Published>| {
         *server.has.lock().unwrap() = p;
         e.updates.look();
@@ -236,10 +305,11 @@ fn found(own: &[u8]) {
 }
 
 fn asked(own: &[u8]) {
-    let count = |name: &str, up: bool, change: fn(&mut Config)| {
+    let count = |name: &str, up: bool, change: fn(&mut Config), before: fn(&Engine)| {
         let folder = folder(name, own, change);
         let server = pretend(Some(Published::new("99.0.0", vec![0; 2 << 20])));
-        let e = engine(&folder, Some(server.url.clone()));
+        let e = engine(&settings_of(&folder, ""), Some(server.url.clone()));
+        before(&e);
         if up {
             e.updates.is_up();
         }
@@ -255,11 +325,13 @@ fn asked(own: &[u8]) {
     let nothing = (0, None);
     std::thread::scope(|s| {
         let all = [
-            (s.spawn(|| count("day", true, |c| c.updates.last = now() - DAY)), found),
-            (s.spawn(|| count("today", true, |c| c.updates.last = now() - DAY / 2)), nothing.clone()),
-            (s.spawn(|| count("off", true, |c| c.updates = Looking { on: false, last: 0, newest: None })), nothing.clone()),
-            (s.spawn(|| count("first", true, |c| (c.updates.last, c.locator) = (0, String::new()))), nothing.clone()),
-            (s.spawn(|| count("window", false, |c| c.updates.last = 0)), nothing),
+            (s.spawn(|| count("day", true, |c| c.updates.last = now() - DAY, |_| ())), found),
+            (s.spawn(|| count("today", true, |c| c.updates.last = now() - DAY / 2, |_| ())), nothing.clone()),
+            (s.spawn(|| count("off", true, |c| c.updates = Looking { on: false, last: 0, newest: None }, |_| ())), nothing.clone()),
+            (s.spawn(|| count("first", true, |c| (c.updates.last, c.locator) = (0, String::new()), |_| ())), nothing.clone()),
+            (s.spawn(|| count("sending", true, |c| c.updates.last = 0, |e| e.lock().set_sending(true, now()))), nothing.clone()),
+            (s.spawn(|| count("contact", true, |c| c.updates.last = 0, |e| e.lock().call("K1ABC", None, now()))), nothing.clone()),
+            (s.spawn(|| count("window", false, |c| c.updates.last = 0, |_| ())), nothing),
         ];
         for (t, right) in all {
             assert_eq!(t.join().unwrap(), right);
@@ -271,7 +343,7 @@ fn refused(own: &[u8]) {
     let folder = folder("refused", own, |_| {});
     let before = fs::read(folder.join("armchaircopy.exe")).unwrap();
     let server = pretend(None);
-    let e = engine(&folder, Some(server.url.clone()));
+    let e = engine(&settings_of(&folder, ""), Some(server.url.clone()));
     let good = Published::new("99.0.0", program(own, "99.0.0", "good"));
     let mut changed = good.program.clone();
     changed[own.len() / 2] ^= 1;
@@ -282,7 +354,6 @@ fn refused(own: &[u8]) {
         ("a wrong check sum", Some(Published { sums: Some(good.list()), program: changed, ..good.clone() }), Why::WrongSum),
         ("no check sum", Some(Published { sums: Some("nothing".into()), ..good.clone() }), Why::NotWhole),
         ("a broken download", Some(Published { cut: Some(good.program.len() / 3), ..good.clone() }), Why::CutOff),
-        ("a program somewhere else", Some(Published { away: true, ..good.clone() }), Why::CutOff),
         ("something far too small", Some(Published { program: b"small".into(), ..good.clone() }), Why::NotWhole),
         ("no program at all", Some(Published::new("99.0.0", vec![7; 2 << 20])), Why::DoesNotRun),
         ("a program that says another version", Some(Published { program: program(own, "98.0.0", "good"), ..good.clone() }), Why::DoesNotRun),
@@ -302,7 +373,7 @@ fn refused(own: &[u8]) {
 fn busy(own: &[u8]) {
     let folder = folder("busy", own, |_| {});
     let server = pretend(Some(Published::new("99.0.0", program(own, "99.0.0", "good"))));
-    let e = engine(&folder, Some(server.url.clone()));
+    let e = engine(&settings_of(&folder, ""), Some(server.url.clone()));
     let refused = || {
         e.updates.install();
         until("no", || e.updates.state.lock().unwrap().stage == Stage::Refused(Why::Busy));
@@ -325,13 +396,69 @@ fn busy(own: &[u8]) {
     fs::remove_dir_all(folder).unwrap();
 }
 
+/// GitHub sends every download on to another address. One of these is allowed, and the other is not.
+fn sent_on(own: &[u8]) {
+    let folder = folder("sent-on", own, |_| {});
+    let server = pretend(Some(Published { away: Some(ELSEWHERE), ..Published::new("99.0.0", program(own, "99.0.0", "good")) }));
+    let e = engine(&settings_of(&folder, ""), Some(server.url.clone()));
+    let install = || {
+        e.updates.install();
+        until("an end", || matches!(e.updates.state.lock().unwrap().stage, Stage::Refused(_) | Stage::Restarting));
+        e.updates.state.lock().unwrap().stage.clone()
+    };
+    assert_eq!(install(), Stage::Refused(Why::NoAnswer));
+    assert_eq!(server.elsewhere.lock().unwrap().len(), 0, "nobody went there");
+    // Not because nobody is there: it does answer.
+    let mut s = TcpStream::connect(server.url.replace("http://127.0.0.1", ELSEWHERE)).unwrap();
+    s.write_all(b"GET /releases/download/v99.0.0/SHA256SUMS.txt HTTP/1.1\r\n\r\n").unwrap();
+    let mut text = String::new();
+    s.read_to_string(&mut text).unwrap();
+    assert!(text.starts_with("HTTP/1.1 200") && text.contains("armchaircopy.exe") && server.elsewhere.lock().unwrap().len() == 1);
+    // The other one is as good as GitHub's own.
+    server.has.lock().unwrap().as_mut().unwrap().away = Some(THERE);
+    assert_eq!(install(), Stage::Restarting);
+    let there = server.there.lock().unwrap().clone();
+    assert!(there.len() == 2 && there[0].contains("SHA256SUMS.txt") && there[1].contains("armchaircopy.exe"));
+    e.shut_down();
+    // It holds the new program.
+    drop(e.updates.hand_over(e.settings_file()));
+    fs::remove_dir_all(folder).unwrap();
+}
+
+fn other_copy(own: &[u8]) {
+    let folder = folder("other", own, |_| {});
+    let server = pretend(Some(Published::new("99.0.0", program(own, "99.0.0", "good"))));
+    let e = engine(&settings_of(&folder, ""), Some(server.url.clone()));
+    // A copy that fetches it now, and one that still runs an older version than this.
+    for name in ["armchaircopy.new.exe", "armchaircopy.old.exe"] {
+        until("the start", || !folder.join("armchaircopy.new.exe").exists());
+        let theirs = fs::OpenOptions::new().write(true).create(true).truncate(true).share_mode(0).open(folder.join(name)).unwrap();
+        e.updates.install();
+        until("no", || matches!(e.updates.state.lock().unwrap().stage, Stage::Refused(_)));
+        assert_eq!(e.updates.state.lock().unwrap().stage, Stage::Refused(Why::OtherCopy), "{name}");
+        drop(theirs);
+        fs::remove_file(folder.join(name)).unwrap();
+        e.updates.set_stage(Stage::Idle);
+    }
+    e.shut_down();
+    fs::remove_dir_all(folder).unwrap();
+}
+
+fn start(folder: &Path, server: &Pretend, copy: &str) -> Child {
+    Command::new(folder.join("armchaircopy.exe")).args([&server.url, copy]).spawn().unwrap()
+}
+
+fn notes(folder: &Path) -> Vec<String> {
+    fs::read_to_string(folder.join("notes.txt")).unwrap_or_default().lines().map(String::from).collect()
+}
+
 /// Starts the old program in this folder and waits until it is over. Gives what the programs wrote down.
 fn whole(folder: &Path, server: &Pretend, last: &str) -> Vec<String> {
-    let mut old = Command::new(folder.join("armchaircopy.exe")).arg(&server.url).spawn().unwrap();
-    assert!(old.wait().unwrap().success());
-    let notes = || fs::read_to_string(folder.join("notes.txt")).unwrap_or_default();
-    until(last, || notes().contains(last));
-    notes().lines().map(String::from).collect()
+    assert!(start(folder, server, "").wait().unwrap().success());
+    until(last, || notes(folder).iter().any(|n| n == last));
+    let mut all = notes(folder);
+    all.sort();
+    all
 }
 
 fn remove(folder: &Path) {
@@ -339,13 +466,14 @@ fn remove(folder: &Path) {
     until("an empty folder", || fs::remove_dir_all(folder).is_ok() || !folder.exists());
 }
 
+const OLD: &str = "old starts, updated false, stage Idle";
+const BACK: &str = "old starts, updated false, stage Refused(CameBack(Version([99, 0, 0])))";
+
 fn updated(own: &[u8]) {
     let folder = folder("updated", own, |_| {});
     let new = program(own, "99.0.0", "good");
-    let server = pretend(Some(Published::new("99.0.0", new.clone())));
-    let mut notes = whole(&folder, &server, "good ends");
-    notes.sort();
-    assert_eq!(notes, ["good ends", "good starts, updated true, stage Idle", "handed over: true", "old starts, updated false, stage Idle"]);
+    let server = pretend(Some(Published { away: Some(THERE), ..Published::new("99.0.0", new.clone()) }));
+    assert_eq!(whole(&folder, &server, "good ends"), ["good ends", "good starts, updated true, stage Idle", OLD]);
     assert!(fs::read(folder.join("armchaircopy.exe")).unwrap() == new);
     assert!(!folder.join("armchaircopy.old.exe").exists() && !folder.join("armchaircopy.new.exe").exists());
     let (c, _) = Config::load(&folder.join("armchaircopy.json"));
@@ -353,30 +481,90 @@ fn updated(own: &[u8]) {
     remove(&folder);
 }
 
+/// In every way in which a window can stay away. Nobody clicks anything, and no box may wait for that.
 fn came_back(own: &[u8]) {
-    for how in ["dies", "hangs"] {
+    let one = |how: &'static str, more: &[&str]| {
         let folder = folder(how, own, |_| {});
         let old = fs::read(folder.join("armchaircopy.exe")).unwrap();
         let server = pretend(Some(Published::new("99.0.0", program(own, "99.0.0", how))));
-        let mut notes = whole(&folder, &server, "old ends");
-        notes.sort();
-        let back = "old starts, updated false, stage Refused(CameBack(Version([99, 0, 0])))";
-        assert_eq!(notes, ["handed over: false", "old ends", "old starts, updated false, stage Idle", back], "{how}");
+        let mut right = [more, &["old ends", OLD, BACK]].concat();
+        right.sort();
+        assert_eq!(whole(&folder, &server, "old ends"), right, "{how}");
         assert!(fs::read(folder.join("armchaircopy.exe")).unwrap() == old, "{how}");
         assert!(!folder.join("armchaircopy.old.exe").exists() && !folder.join("armchaircopy.new.exe").exists());
         assert_eq!(Config::load(&folder.join("armchaircopy.json")).0.call, "PA0BWL");
+        // What it started is ended with it, except the guard of the radio: that one ends when it is done.
+        let helper = folder.join("helper.txt");
+        match how {
+            "with-helper" => fs::remove_file(helper).unwrap(),
+            "with-guard" => assert!(fs::remove_file(helper).is_err()),
+            _ => assert!(!helper.exists()),
+        }
         remove(&folder);
-    }
+    };
+    std::thread::scope(|s| {
+        s.spawn(|| one("dies", &[]));
+        s.spawn(|| one("hangs", &["hangs"]));
+        s.spawn(|| one("no-window", &["no window, second try false", "no window, second try true"]));
+        s.spawn(|| one("with-helper", &[]));
+        s.spawn(|| one("with-guard", &[]));
+    });
+}
+
+/// The user sees nothing for a while, and clicks the icon again. That one shows a box, which nobody clicks away.
+fn clicked_again(own: &[u8]) {
+    let folder = folder("clicked", own, |_| {});
+    let old = fs::read(folder.join("armchaircopy.exe")).unwrap();
+    let server = pretend(Some(Published::new("99.0.0", program(own, "99.0.0", "hangs"))));
+    let mut first = start(&folder, &server, "");
+    let noted = |text: &str| notes(&folder).iter().any(|n| n.starts_with(text));
+    until("the new one", || noted("hangs"));
+    let mut second = start(&folder, &server, "");
+    until("the box", || noted("box: Armchair Copy is open already."));
+    until("the old one", || noted("old ends"));
+    assert!(first.wait().unwrap().success() && second.try_wait().unwrap().is_none(), "the box is still there");
+    assert!(noted(BACK) && fs::read(folder.join("armchaircopy.exe")).unwrap() == old);
+    second.kill().unwrap();
+    second.wait().unwrap();
+    remove(&folder);
+}
+
+/// One copy runs the new version well. The second one does not come up with it, and gets the old one back. The first goes on.
+fn two_copies(own: &[u8]) {
+    let folder = folder("two", own, |_| {});
+    fs::copy(folder.join("armchaircopy.json"), settings_of(&folder, "Hall")).unwrap();
+    let old = fs::read(folder.join("armchaircopy.exe")).unwrap();
+    let new = program(own, "99.0.0", "fussy");
+    let server = pretend(Some(Published::new("99.0.0", new.clone())));
+    let noted = |text: &str| notes(&folder).iter().any(|n| n == text);
+    let mut second = start(&folder, &server, "Hall");
+    until("the second copy", || noted("oldHall starts, updated false, stage Idle"));
+    let mut first = start(&folder, &server, "");
+    until("the new one", || noted("fussy starts, updated true, stage Idle"));
+    assert!(first.wait().unwrap().success() && fs::read(folder.join("armchaircopy.exe")).unwrap() == new);
+    let fetched = server.questions();
+    fs::write(folder.join("go"), "").unwrap();
+    until("the second copy again", || noted("oldHall ends"));
+    assert!(second.wait().unwrap().success() && noted("oldHall starts, updated false, stage Refused(CameBack(Version([99, 0, 0])))"));
+    assert_eq!(server.questions(), fetched + 1, "it is not fetched twice");
+    assert!(fs::read(folder.join("armchaircopy.exe")).unwrap() == old && !noted("fussy ends"));
+    fs::write(folder.join("stop"), "").unwrap();
+    until("the first copy", || noted("fussy ends"));
+    assert!(!notes(&folder).iter().any(|n| n.starts_with("box")));
+    remove(&folder);
 }
 
 fn done_already(own: &[u8]) {
     let folder = folder("already", own, |_| {});
     let new = program(own, "99.0.0", "good");
     let server = pretend(Some(Published::new("99.0.0", new.clone())));
-    let e = engine(&folder, Some(server.url.clone()));
+    let e = engine(&settings_of(&folder, ""), Some(server.url.clone()));
     fs::write(folder.join("armchaircopy.exe"), &new).unwrap();
     e.updates.install();
     until("the update", || e.close.load(Relaxed));
+    // In the moment before the window closes, sending cannot be turned on any more.
+    e.lock().set_sending(true, now());
+    assert!(!e.lock().switch.is_on() && e.lock().note.as_ref().unwrap().1.contains("new version"));
     // Only asked for the version, and fetched nothing.
     assert_eq!(server.questions(), 1);
     assert!(e.updates.hand_over(e.settings_file()).is_some());

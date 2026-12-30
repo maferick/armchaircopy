@@ -94,11 +94,15 @@ pub fn read_sums(text: &[u8]) -> Option<[u8; 32]> {
     Some(out)
 }
 
+/// What a trial build says after its version, so that it never passes for a version that was published.
+pub const TRIAL: &str = if cfg!(feature = "trial") { " trial" } else { "" };
+
 /// Where new versions come from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Feed {
     GitHub,
-    /// For a test: a pretend GitHub on this PC, at this port.
+    /// For a test: a pretend GitHub on this PC, at this port. As the real one, it may send us on to one other host for the files:
+    /// the same port at 127.0.0.2, which is this PC as well.
     Pretend(u16),
 }
 
@@ -133,7 +137,7 @@ impl Feed {
     }
 
     /// Takes an address apart if it is one that we may go to, also when GitHub sends us on: https, and a host of GitHub.
-    /// A pretend one may only point to itself.
+    /// A pretend one has its own two.
     pub fn allowed(self, url: &str) -> Option<Address> {
         if url.len() > 8000 || !url.bytes().all(|b| b.is_ascii_graphic()) || url.contains('\\') {
             return None;
@@ -144,8 +148,8 @@ impl Feed {
         let path = path.split('#').next().filter(|p| p.starts_with('/'))?.to_string();
         let place = place.to_ascii_lowercase();
         if let Feed::Pretend(port) = self {
-            let same = scheme.eq_ignore_ascii_case("http") && place == format!("127.0.0.1:{port}");
-            return same.then(|| Address { https: false, host: "127.0.0.1".into(), port, path });
+            let host = place.strip_suffix(&format!(":{port}")).filter(|h| ["127.0.0.1", "127.0.0.2"].contains(h))?;
+            return scheme.eq_ignore_ascii_case("http").then(|| Address { https: false, host: host.into(), port, path });
         }
         let host = place.strip_suffix(":443").unwrap_or(&place);
         let plain = host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');

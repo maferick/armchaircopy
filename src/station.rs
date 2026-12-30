@@ -96,6 +96,8 @@ pub struct Station {
     /// A text of the user, that goes out once instead of the next message.
     pub free: Option<String>,
     pub switch: Switch,
+    /// The program ends now, for a newer version. Nothing can be sent any more.
+    pub leaving: bool,
     /// False while another program asks for something: that does not count as somebody being there.
     pub by_hand: bool,
     pub output: Box<dyn Output>,
@@ -153,6 +155,7 @@ impl Station {
             proof_key: None,
             free: None,
             switch: Switch::default(),
+            leaving: false,
             by_hand: true,
             output,
             worked: Worked::new(&log.entries, &countries, c.counting),
@@ -901,6 +904,9 @@ impl Station {
     fn why_not(&self, now: Ms) -> Option<String> {
         if !is_whole_call(&self.set.call) {
             return Some("your call sign is not filled in yet".into());
+        }
+        if self.leaving {
+            return Some("the new version starts now".into());
         }
         match self.clock.verdict(now) {
             Verdict::Off(_) => Some("the clock of this PC is wrong".into()),

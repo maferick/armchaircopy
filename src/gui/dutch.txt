@@ -55,6 +55,12 @@ The new version does not run on this PC. Nothing changed.
 De nieuwe versie werkt niet op deze pc. Er is niets veranderd.
 The program cannot write in its own folder, so it cannot update itself. Fetch the new version yourself.
 Het programma kan niet in zijn eigen map schrijven, dus het kan zichzelf niet bijwerken. Haal de nieuwe versie zelf op.
+The disk or the network folder that the program is on cannot keep the old version during an update. That is so with some USB sticks. Fetch the new version yourself.
+De schijf of de netwerkmap waar het programma op staat kan de oude versie niet bewaren tijdens het bijwerken. Dat is zo bij sommige USB-sticks. Haal de nieuwe versie zelf op.
+Another copy of the program is getting the new version now, or is still an older version. Close that copy, and click Update again.
+Een andere kopie van het programma haalt de nieuwe versie nu op, of is nog een oudere versie. Sluit die kopie, en klik weer op Bijwerken.
+This is a trial build, only for testing. It was never published.
+Dit is een proefversie, alleen om te testen. Hij is nooit gepubliceerd.
 Version {} did not start on this PC, so the old one is back.
 Versie {} startte niet op deze pc, dus de oude is terug.
 # The list at the start
@@ -1800,6 +1806,8 @@ The radio should transmit now, for one second and without sound.
 De radio hoort nu te zenden, een seconde lang en zonder geluid.
 Not tried: {}.
 Niet geprobeerd: {}.
+the new version starts now
+de nieuwe versie start nu
 the clock of this PC is wrong
 de klok van deze pc loopt niet gelijk
 your call sign is not filled in yet

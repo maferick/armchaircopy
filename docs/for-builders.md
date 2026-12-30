@@ -64,8 +64,12 @@ nobody sees it. Hamlib is not on GitHub's PC, so the tests with radios are left 
 
 The top of `src/update/mod.rs` tells the steps. It goes the same way for the installed program and for the single file: the program itself is
 replaced, and the installer has no part in it. What it protects against and what not is in [SECURITY.md](../SECURITY.md#what-an-update-checks).
-`tests/update.rs` has a pretend GitHub. To try it by hand in a real window, build a program with a higher number and run
-`python tools/pretend_release.py <that program>`. Then start the older one, in a folder of its own, with `--update-server http://127.0.0.1:8123`.
+`tests/update.rs` has a pretend GitHub, and its programs go the same way as the real one, through `src/start.rs`. Only the window is pretended.
+
+**To try it by hand in a real window** you need two trial builds: `python tools/build.py --trial`, and once more with a higher number in `Cargo.toml`. Run
+`python tools/pretend_release.py` with the newer one, and start the older one, in a folder of its own, with `--update-server http://127.0.0.1:8123`.
+Only a trial build knows that option (the feature `trial`), says so in Settings, and takes only other trial builds. The published program fetches
+from the releases of this project and nowhere else, and `tools/installer.py` and a test refuse one that does not.
 
 ## Speed
 

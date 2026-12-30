@@ -33,6 +33,7 @@ use super::files::Pick;
 use super::menu::{EXAMPLE, KEYS};
 use super::theme::*;
 use super::update::versions;
+use armchaircopy::update::release::TRIAL;
 use super::words::{rich, tr};
 use super::{Do, View, Window, field_line, files, lamps, slow, small, special};
 
@@ -1449,6 +1450,9 @@ fn keys(_: &mut Window, ui: &mut Ui, _: &Station, _: &mut Config) {
 
 fn about(w: &mut Window, ui: &mut Ui, _: &Station, _: &mut Config) {
     muted(ui, format!("Armchair Copy {}, made for PA0BWL. MIT licence.", env!("CARGO_PKG_VERSION")));
+    if !TRIAL.is_empty() {
+        small(ui, "This is a trial build, only for testing. It was never published.", pal(ui.ctx()).warn_text);
+    }
     if ui.button(tr("Read the guide")).clicked() {
         w.view = View::Guide;
     }

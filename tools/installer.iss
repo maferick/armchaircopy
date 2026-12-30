@@ -54,6 +54,7 @@ Source: "THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 ; Left by an update that was cut off.
 Type: files; Name: "{app}\armchaircopy.new.exe"
 Type: files; Name: "{app}\armchaircopy.old.exe"
+Type: files; Name: "{app}\armchaircopy.failed.exe"
 
 [Icons]
 Name: "{autoprograms}\Armchair Copy"; Filename: "{app}\armchaircopy.exe"
@@ -66,43 +67,78 @@ Filename: "{app}\armchaircopy.exe"; Description: "{cm:LaunchProgram,Armchair Cop
 ; What the program fetched or left, and nothing of the user.
 Type: files; Name: "{app}\armchaircopy.new.exe"
 Type: files; Name: "{app}\armchaircopy.old.exe"
+Type: files; Name: "{app}\armchaircopy.failed.exe"
 Type: files; Name: "{app}\armchaircopy*.lock"
 Type: files; Name: "{app}\armchaircopy*.part"
 Type: filesandordirs; Name: "{app}\hamlib-w64-4.7.2"
 Type: dirifempty; Name: "{app}"
 
 [Code]
-{ Removes the recordings in every folder in Place with a name like Names, and such a folder itself if nothing else is
-  in it. The user may have chosen a folder with other things, so only files that the program made are named here. }
-procedure RemoveRecordings(Place, Names: String);
+{ The user may have chosen a folder with other things in it. So here are only names that the program itself gives, and a folder
+  goes only when nothing else is in it. }
+
+procedure RemoveRecordings(Folder: String);
+begin
+  DelTree(Folder + '\??????_??????.wav', False, True, False);
+  RemoveDir(Folder);
+end;
+
+{ Every copy of the program has its own armchaircopy-<name>.json, and folders with the same name. }
+procedure RemoveAllRecordings(Place: String);
 var
   Found: TFindRec;
+  Copy: String;
 begin
-  if FindFirst(Place + '\' + Names, Found) then
+  if FindFirst(Place + '\armchaircopy*.json', Found) then
   try
     repeat
-      if (Found.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (Found.Name <> '.') and (Found.Name <> '..') then
-      begin
-        DelTree(Place + '\' + Found.Name + '\??????_??????.wav', False, True, False);
-        RemoveDir(Place + '\' + Found.Name);
-      end;
+      Copy := ChangeFileExt(Found.Name, '');
+      Delete(Copy, 1, Length('armchaircopy'));
+      RemoveRecordings(Place + '\recordings' + Copy);
+      RemoveRecordings(Place + '\sent' + Copy);
     until not FindNext(Found);
   finally
     FindClose(Found);
   end;
 end;
 
+{ The examples that the program can fetch, each in a folder with the name of a mode. }
+procedure RemoveSamples(Samples: String);
+var
+  Found: TFindRec;
+  Folder: String;
+begin
+  if FindFirst(Samples + '\*', Found) then
+  try
+    repeat
+      if (Found.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (Found.Name <> '.') and (Found.Name <> '..') then
+      begin
+        Folder := Samples + '\' + Found.Name;
+        DeleteFile(Folder + '\210703_133430.wav');
+        DeleteFile(Folder + '\000000_000002.wav');
+        DeleteFile(Folder + '\130610_2343.wav');
+        DeleteFile(Folder + '\130418_1742.wav');
+        DeleteFile(Folder + '\DF2ZC_070926_040700.WAV');
+        DeleteFile(Folder + '\150426_0918.wav');
+        RemoveDir(Folder);
+      end;
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+  RemoveDir(Samples);
+end;
+
 procedure RemoveAllOfTheUser(Place: String);
 begin
+  { First, because it looks at the names of the settings. }
+  RemoveAllRecordings(Place);
+  RemoveSamples(Place + '\samples');
   DelTree(Place + '\armchaircopy*.json', False, True, False);
   DelTree(Place + '\armchaircopy-log*.adi', False, True, False);
   DelTree(Place + '\armchaircopy*-messages*.txt', False, True, False);
   DeleteFile(Place + '\cty.dat');
   DeleteFile(Place + '\lotw-user-activity.csv');
-  RemoveRecordings(Place, 'recordings*');
-  RemoveRecordings(Place, 'sent*');
-  { These have names of their own. }
-  DelTree(Place + '\samples', True, True, True);
 end;
 
 { Before the program goes, so that an empty folder goes too. Without an answer everything stays. }

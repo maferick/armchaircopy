@@ -670,3 +670,17 @@ fn hamlib_is_fetched_checked_and_mended() {
     get(3);
     assert!(!std::fs::read_dir(&run.folder).unwrap().flatten().any(|f| f.file_name().to_string_lossy().contains(".part") || f.file_name().to_string_lossy().contains("unpacking")));
 }
+
+/// Newer versions come from GitHub and nowhere else. Only a trial build can be told another place.
+#[test]
+fn the_real_program_cannot_be_sent_elsewhere_for_updates() {
+    let exe = env!("CARGO_BIN_EXE_armchaircopy");
+    let run = |args: &[&str]| std::process::Command::new(exe).args(args).output().unwrap();
+    let version = String::from_utf8(run(&["--version"]).stdout).unwrap();
+    // With --version it never opens a window, whatever it thinks of the rest.
+    let told = run(&["--update-server", "http://127.0.0.1:9", "--version"]);
+    let trial = cfg!(feature = "trial");
+    assert_eq!(told.status.success(), trial, "{told:?}");
+    assert_eq!(version.trim().ends_with(" trial"), trial);
+    assert!(trial || String::from_utf8_lossy(&told.stderr).contains("--update-server"));
+}
