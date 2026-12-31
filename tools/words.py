@@ -17,7 +17,7 @@ NO_SCREEN = {"pictures.rs", "measure.rs", "painter.rs", "files.rs", "guide.rs", 
 # Names, keys, and hints that are the same in every language.
 NOT_SHOWN = re.compile(
     r"Speakers \(Realtek Audio\)|USB Audio CODEC|Armchair Copy|Armchair Copy - \{\}|armchaircopy|AA00aa|Ethernet|Wi-Fi|typed|reset|set|region|device|play|send pc|key port|box|Hz|S, Alt\+N|"
-    r"(?:Page Up, Page Down)|(?:(?:Alt|Ctrl|Shift)\+)+\S+(?:, F12)?|\.log|\.qrg\.json|70cm|23cm|\{\} (?:km|mi)|waterfall|it was made above|cannot open the window: \{\}| ppm| ms|\{\} \{\} for other modes were left out\.|\{\} in your log"
+    r"(?:Page Up, Page Down)|(?:(?:Alt|Ctrl|Shift)\+)+\S+(?:, F12)?|\.log|\.qrg\.json|70cm|23cm|\{\} (?:km|mi)|waterfall|it was made above|cannot open the window: \{\}| ppm| ms|\{\} \{\} for other modes were left out\.|\{\} in your log|this PC"
 )
 
 
@@ -31,7 +31,7 @@ def shown():
             if line.strip().startswith("//"):
                 continue
             # Of a group in the settings only the title is shown, and not the words to find it by.
-            line = re.sub(r'(g\(Page::\w+, "[^"]*").*', r"\1", line)
+            line = re.sub(r'(g\(Page::\w+, (?:"[^"]*"|[\w:]+)).*', r"\1", line)
             for m in LITERAL.finditer(IDS.sub("", line)):
                 t = re.sub(r"\{[^}]*\}", "{}", m[1].replace('\\"', '"'))
                 if re.search(r"[a-z]{2}", t) and not NOT_SHOWN.fullmatch(t):

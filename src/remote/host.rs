@@ -100,6 +100,8 @@ struct Known {
     came: u64,
     /// The clock of the remote in its last word, for the answer.
     echo: u64,
+    /// The mark of the last beat. Two in the same millisecond have to differ, or the second one looks like an old one.
+    mark: u64,
     version_ok: bool,
     /// Why it does not steer.
     no: Option<No>,
@@ -111,7 +113,7 @@ struct Known {
 
 impl Known {
     fn new(is: &Remote, key: StationKey, me: &str) -> Known {
-        Known { is: is.clone(), sessions: Sessions::new(key, me.into()), at: None, came: 0, echo: 0, version_ok: false, no: None, done: 0, stopped: 0, refused: None }
+        Known { is: is.clone(), sessions: Sessions::new(key, me.into()), at: None, came: 0, echo: 0, mark: 0, version_ok: false, no: None, done: 0, stopped: 0, refused: None }
     }
 
     /// Every number counts once, and only when it is higher than all before it.
@@ -369,8 +371,8 @@ impl Running {
         let t = clock.ms();
         let limit = set.silence_s as u64 * 1000;
         // Counted from what it heard of this PC, so that a packet that hung about somewhere does not say that somebody is
-        // there now.
-        let age = if (1..=t).contains(&h.mark) { t - h.mark } else { u64::MAX };
+        // there now. A mark can be a moment ahead of the clock.
+        let age = if (1..=t + 10).contains(&h.mark) { t.saturating_sub(h.mark) } else { u64::MAX };
         let steers = self.steering.as_ref().map(|s| (s.id.clone(), s.turn, s.began));
         let Some(k) = self.known.iter_mut().find(|k| k.is.id == id) else { return };
         k.echo = h.at.max(k.echo);
@@ -589,11 +591,12 @@ impl Running {
     /// Tells a remote how things are now.
     fn beat(&mut self, e: &Arc<Engine>, id: &str, clock: &Clock) {
         let t = clock.ms();
-        let Some(k) = self.known.iter().find(|k| k.is.id == id) else { return };
+        let Some(k) = self.known.iter_mut().find(|k| k.is.id == id) else { return };
+        k.mark = t.max(k.mark + 1);
         let (Some(at), Some(session)) = (k.at, k.sessions.current(id)) else { return };
         let steering = self.steering.as_mut().filter(|s| s.id == id);
         let set = e.remote_settings();
-        let mut b = Beat { version: e.host.version.lock().unwrap().clone(), no: k.no.clone(), mark: t, echo: k.echo, held: t.saturating_sub(k.came), now: now(), done: k.done, stopped: k.stopped, refused: k.refused.clone(), may_send: set.may_send, silence: set.silence_s, ..Beat::default() };
+        let mut b = Beat { version: e.host.version.lock().unwrap().clone(), no: k.no.clone(), mark: k.mark, echo: k.echo, held: t.saturating_sub(k.came), now: now(), done: k.done, stopped: k.stopped, refused: k.refused.clone(), may_send: set.may_send, silence: set.silence_s, ..Beat::default() };
         if let Some(s) = steering {
             (b.turn, b.no, s.beat) = (s.turn, None, t);
             let station = e.lock();
@@ -605,11 +608,14 @@ impl Running {
         }
     }
 
-    /// The last word to everybody who was there a moment ago.
+    /// The last word to everybody who was there a moment ago. After it nothing comes any more, so it goes out more than once.
     fn goodbye(&mut self, e: &Arc<Engine>, clock: &Clock, why: &No) {
         let ids: Vec<String> = self.known.iter().map(|k| k.is.id.clone()).collect();
         self.known.iter_mut().for_each(|k| k.no = Some(why.clone()));
-        ids.iter().for_each(|id| self.beat(e, id, clock));
+        for i in 0..3 {
+            std::thread::sleep(Duration::from_millis(i * 15));
+            ids.iter().for_each(|id| self.beat(e, id, clock));
+        }
     }
 
     /// How it goes, for the settings.

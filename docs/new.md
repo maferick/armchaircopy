@@ -1,5 +1,18 @@
 # What is new
 
+## Version 0.6.0
+
+**Steer your station from another PC.** The PC with the radio does the work, and a laptop somewhere else is its screen: the
+waterfall, the lists, the log and the Contacts are those of the station. You answer, call CQ, change the band and stop as always. It
+works in your home network, and through a VPN that you have.
+
+- It is off until you turn it on at the station, in Settings, **Remote control**. There you also choose whether a remote may turn sending on.
+- The laptop joins once with a code. After that it is one click: **Steer**.
+- A stop from either PC counts at once. When the line drops, the station turns sending off by itself after 15 seconds. You can set that from 5 to 60.
+- Both PCs need this version.
+
+[How to set it up](guide.md#steering-from-another-pc), and [what keeps it safe](radio-control.md#steering-from-another-pc).
+
 ## Version 0.5.4
 
 **No wrong call sign filled in.** When a weak station called somebody whom the program had not heard, it could show a call sign that it did

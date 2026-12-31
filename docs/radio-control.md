@@ -13,8 +13,8 @@ simulated radios of Icom, Yaesu, Kenwood and Elecraft types. The list at the end
 With ShackPatch there are two switches: sending here, and the transmitter there. Both are off at the start. This
 program cannot arm the other one, and there is no message on the network that could.
 
-rigctld, the program of Hamlib, has no password. So it only listens inside this PC, and a radio on another PC cannot be
-tuned from here. That would need a new part in ShackPatch, with a switch of its own.
+rigctld, the program of Hamlib, has no password. So it only listens inside this PC. To tune a
+radio on another PC, run Armchair Copy there and [steer it from here](#steering-from-another-pc).
 
 ## Getting Hamlib
 
@@ -51,6 +51,33 @@ comes back after each message, also when the program stops halfway. With VOX thi
 - If you make the radio transmit by hand, with its microphone or a key, sending goes off here, also without the extra checks.
 - If the whole PC stops, or the cable falls out, nothing can tell the radio. **Set the radio's own time limit for
   transmitting.**
+
+## Steering from another PC
+
+The station is the PC with the radio. It reads the messages, runs the contact, makes the tones and keeps the log. The other PC, the remote, is only
+its screen: it gets the picture and passes on your clicks. No sound goes over the line. [How to set it up](guide.md#steering-from-another-pc).
+
+![The laptop steers the station](../screenshots/remote-steering.png)
+
+These rules are kept at the station, because a remote can be gone at any moment.
+
+1. **Only the station allows it.** It is off at first, and a remote can never turn it on or change that page.
+2. **A code lets a remote in.** The station shows it for two minutes, and it works once. After that both have a key that no other PC has, and
+   every message between them is locked with it, also inside a VPN. The way of joining and locking is that of ShackPatch. **Remove** at the station takes the key away at once.
+3. **Sending from a remote has a tick of its own** at the station. Without it a remote can look along and prepare a contact.
+4. **Sending is off at every start** and is never saved, as always.
+5. **Silence turns sending off.** The remote says several times a second that it is there. When the station has not heard that for 15 seconds,
+   sending goes off, also halfway a message. You can set it from 5 to 60 seconds. It is off too when only one of the two directions is broken.
+6. **Stop always wins**, from either PC. The remote repeats it until the station says that it stopped, and only then shows "Sending is off".
+   What it does not know, it shows as not known.
+7. **Every command counts once.** It has a number that only goes up, so one that comes twice or too late does nothing.
+8. **One remote steers at a time.** A second one is told who does. The screen of the station itself always works.
+9. **Nothing is opened to the internet.** There is no server in between and no door in your router. The station listens only while
+   remote control is allowed, and whether the firewall lets it through is a question that Windows asks you.
+10. **The guard of the radio is there as always**, with its own limit for every message.
+11. **Both need the same version.** If not, the remote says which PC to update, and does not steer.
+
+![No line to the station](../screenshots/remote-no-line.png)
 
 ## Any radio on this PC
 

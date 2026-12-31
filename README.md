@@ -77,6 +77,7 @@ still need your other program too.
 - **A contact is in [the log](screenshots/log.png) by itself**, and the screen says so. A form first is a setting.
 - **[Contacts](screenshots/contacts.png)** lists whom you worked and whom you called, and how it went. You find an old one by its call sign.
 - **A sound when somebody calls you**, if you [turn it on](screenshots/settings-bell.png). It never goes to the device that you chose for sending.
+- **[Steer it from another PC](screenshots/remote-steering.png)**: the station does the work, and a laptop in your home network or through a VPN is its screen. [How](docs/guide.md#steering-from-another-pc).
 - **It checks the clock**, [warns](screenshots/clock-warning.png), and does not send when it is wrong.
 - **Two questions at the first start**, and one that can wait. Later there is [a search](screenshots/settings-search.png) over all settings.
 - **You see the messages before you have to answer.** As an experiment that you can turn on, it looks a second time for very weak FT8 messages. Those get [a small clock](screenshots/deep-messages.png).

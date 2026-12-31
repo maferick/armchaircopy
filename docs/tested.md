@@ -55,6 +55,9 @@ Our counts are compared with those of WSJT-X 3.0.2 and its 3.3 beta, called the 
 | **Removing the program** | On the test PC, in real windows, with made-up settings, a made-up log and a made-up recording. With No, the settings and the log stayed. With Yes they went, with the recording and the example. Two files of the user stayed, one of them between the examples. |
 | **An update in a real window** | On the test PC, on 30 December 2026, with two trial builds and a stand-in for GitHub inside that PC. One click on Update, and the new version was there: after 4 seconds in a folder of its own, and after 8 seconds in the folder where the installer had put the program. With a wrong check sum it threw the file away and stayed the old version. |
 | **The way back, in a real window** | On the same PC and day, with two trial builds that never open their window. One stops at once: the old version was back after 4 seconds. The other hangs: it was back after 65 seconds, and until then there was nothing on the screen. Both times a line said that the new one did not start, the program and the settings file were in their place, and nothing else was left. Then once more with the one that hangs, and with a second copy of it started meanwhile, with other settings. The old version came back too. The bad one stayed next to it as `armchaircopy.failed.exe` as long as that second copy ran. |
+| **Steering from another PC** (since version 0.6.0) | Two whole programs in one test, with a line between them inside one PC that can be slow, lose packets or break. A code lets one remote in; a wrong code, a used one, a removed remote, a second remote and another version are kept out. The waterfall, the messages, the log and the settings of the station arrive on the other side. With a delay of 2 seconds and one packet in ten lost it goes on working. |
+| **Safety when somebody steers from another PC** | In the same tests, with the limit set to 5 seconds. The line breaks halfway a message: sending was off after 5 seconds, and also when only one direction was broken. With Hamlib's simulated radio the guard made the radio receive, and it ended a message that was too long while the program stood still. A stop came through a line that loses more than half of its packets, and won from a command that was on its way. A command that was sent once more did nothing. |
+| **The screen of the remote** | In tests that move the mouse and press keys in the real screens. Without a line no button starts anything, and the key for sending and Esc still ask for a stop. |
 
 ShackPatch itself was **not changed**: its network code can be used as a library as it is. This program counts there
 as one PC, and a station has room for six.
@@ -64,3 +67,4 @@ as one PC, and a station has room for six.
 - The first update from GitHub, with the next version.
 - GridTracker, JTAlert and Log4OM next to it.
 - Windows 10.
+- Steering through a VPN.

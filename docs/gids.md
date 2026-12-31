@@ -120,6 +120,23 @@ Zenden in WSPR gaat uit als een uur lang niemand het programma heeft aangeraakt.
 - Op sommige USB-sticks en netwerkmappen kan het zichzelf niet bijwerken. Dat zegt het dan, met een knop naar de pagina om de nieuwe op te halen.
 - In Instellingen, Dit programma kun je dit uitzetten, of nu meteen kijken. Alleen GitHub wordt iets gevraagd. Dat ziet je internetadres en niet je roepnaam.
 
+## Besturen vanaf een andere pc
+
+De pc met de radio is het station. Een andere pc, zoals een laptop op de bank, kan daar het scherm van zijn. Op allebei staat Armchair Copy, met dezelfde versie.
+
+1. **Op het station:** Instellingen, Op afstand. Zet een vinkje bij **Sta toe dat deze pc op afstand bestuurd wordt**. Mag de laptop ook het zenden aanzetten? Zet dat vinkje dan ook.
+2. Klik daar op **Voeg een pc op afstand toe**. Er verschijnt een code van zes cijfers. Die geldt twee minuten.
+3. **Op de laptop:** Instellingen, Op afstand. Kies het station, typ de code en klik op **Doe mee**. Windows kan vragen of het programma je netwerk mag gebruiken: zeg ja.
+4. Klik op **Bestuur** met de naam van het station. Vanaf nu is die ene klik genoeg, of laat het beginnen als het programma start.
+
+Je hebt nu het scherm van het station, met de waterval, de lijsten, het log en de Verbindingen van daar. Antwoord, roep CQ, wissel van band en stop zoals altijd. Een balk bovenaan zegt welke pc je bestuurt. Klik op **Stop met besturen** om terug te gaan naar je eigen pc.
+
+- **Bij een VPN:** kies **Op dit adres** op de laptop, en typ het adres dat het station op dezelfde pagina toont. De VPN zelf zit niet in dit programma.
+- **Bij het station** blijft alles werken. Het scherm zegt wie het bestuurt, en **Stop besturen op afstand** maakt daar meteen een eind aan.
+- **Valt de verbinding weg?** Dan zegt de laptop dat, en probeert het opnieuw. Wat nu niet kan, wordt grijs. Het station zet het zenden zelf uit na 15 seconden zonder de laptop. Bij het station stel je dat in van 5 tot 60 seconden.
+- **Sommige instellingen zijn alleen bij het station:** de radio en het geluid ervan, je roepnaam, de veiligheid, andere programma's, bijwerken en het besturen op afstand zelf. De laptop houdt zijn eigen kleuren, taal en toetsen, en het geluid als iemand roept komt uit de laptop.
+- Er bestuurt één pc tegelijk. Met **Weghalen** bij het station is een laptop er meteen uit, en heeft die een nieuwe code nodig om terug te komen.
+
 ## Twee radio's
 
 In Instellingen, Dit programma maak je een **kopie voor een tweede radio**. Die opent in een eigen venster, met een eigen radio, geluid en instellingen. Beide kopieën gebruiken hetzelfde log.
@@ -137,4 +154,5 @@ GridTracker, JTAlert en Log4OM kunnen meeluisteren. Zet dat aan in Instellingen,
 - **De klok loopt niet gelijk:** deze modes hebben een klok nodig die op een seconde na gelijk loopt. Laat Windows dat doen: Instellingen, Tijd en taal, Datum en tijd, Nu synchroniseren.
 - **Niemand antwoordt:** zoek een lege plek in de waterval en probeer het daar. Klik op **Wie hoort mij** onder de verbinding: je browser opent dan de kaart van PSK Reporter, met de stations die je het laatste uur hoorden. Het duurt een paar minuten voor een station erop staat.
 - **"Kijk naar de radio" bovenaan:** de radio zegt niet dat hij ontvangt, of antwoordt niet. Ga nu naar de radio, en zet hem met de hand op ontvangen of schakel hem uit.
+- **De laptop vindt het station niet:** staat **Sta toe dat deze pc op afstand bestuurd wordt** aan bij het station, en staat de VPN aan? Kijk daar ook in Windows: Instellingen, Privacy en beveiliging, Windows-beveiliging, Firewall, Een app toestaan. Armchair Copy moet toegestaan zijn voor het netwerk dat je gebruikt.
 - **Je kunt iets niet vinden:** gebruik het zoekveld boven de instellingen. Dat kent ook de Engelse woorden die je misschien van een ander programma kent, zoals "watchdog".

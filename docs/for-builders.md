@@ -52,6 +52,26 @@ ordinary messages and a question that says when to stop, and hands over messages
 is stopped. The path of the phase is worked out with a few shapes in place of a table of 79 by 79 numbers, which is some three times as
 fast. The test `the_short_way_to_the_path_gives_the_same` compares the two.
 
+## Steering from another PC
+
+It is in `src/remote`: `host.rs` is the station and `guest.rs` the remote. The remote shows a second `Engine` that never runs. It is filled with
+what the station sends (`picture.rs`), and every click on it becomes an `Act` (`act.rs`) that goes to the station. Which settings a remote can
+change is in a list there. A setting that is on no list stays at the station.
+
+**Why UDP, and not TCP.** Over a VPN a packet can get lost or take seconds. TCP then holds up everything behind the lost one, so "stop" would
+wait for a piece of the waterfall, and nobody could tell a slow line from a dead one. With UDP every packet stands on its own. Four times a second the remote
+sends "I am here", with the time of the station that it saw last, and a stop that is under way is in every one of them, ten times a second. The
+station counts the silence from that time, so a line that only works in one direction, or brings only old packets, is silent too. What
+has to come over whole (the screen, the log, the waterfall and the commands) goes through pipes of our own (`pipe.rs`), each on its own,
+which send a lost piece again. A packet carries at most 1000 bytes of them, so it fits through a VPN.
+
+**Finding each other:** on the home network by a broadcast, port 47040. Through a VPN only the typed address is used, and nothing depends on a broadcast. Joining and
+locking come from ShackPatch's library, used as it is. What can be read without the key is only "who is there" and the answer to that, with the name and the
+version of the station.
+
+`tests/remote.rs` has two programs and the line between them, on 127.0.0.1. Each test names the rule of
+[the list](radio-control.md#steering-from-another-pc) that it is about.
+
 ## A new version
 
 Put the number in `Cargo.toml`, let `cargo build` put it in `Cargo.lock`, write what is new in `docs/new.md`, and commit. Then push a tag with that number, such as

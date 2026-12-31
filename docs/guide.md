@@ -120,6 +120,23 @@ Sending in WSPR goes off when nobody touched the program for an hour. With a rad
 - On some USB sticks and network folders it cannot update itself. It says so, and a button opens the page to fetch the new one from.
 - In Settings, This program you can turn this off, or look right now. Only GitHub is asked. It sees your internet address and not your call sign.
 
+## Steering from another PC
+
+The PC with the radio is the station. Another PC, such as a laptop on the couch, can be its screen. Both have Armchair Copy, with the same version.
+
+1. **On the station:** Settings, Remote control. Tick **Allow remote control of this PC**. May the laptop also turn sending on? Then tick that too.
+2. Click **Add a remote** there. A code of six digits appears. It is good for two minutes.
+3. **On the laptop:** Settings, Remote control. Choose the station, type the code and click **Join**. Windows may ask whether the program can use your network: say yes.
+4. Click **Steer** with the name of the station. From now on that one click is enough, or let it begin when the program starts.
+
+You now have the screen of the station, with its waterfall, lists, log and Contacts. Answer, call CQ, change the band and stop as always. A bar at the top says which PC you steer. Click **Stop steering** to go back to your own.
+
+- **Through a VPN:** choose **At this address** on the laptop, and type the address that the station shows on the same page. The VPN itself is not in this program.
+- **At the station** everything goes on working. Its screen says who steers it, and **Stop remote control** ends that at once.
+- **The line drops?** The laptop says so and tries again. It greys out what it cannot do. The station turns sending off by itself after 15 seconds without the laptop. At the station you can set that from 5 to 60 seconds.
+- **Some settings are only at the station:** the radio and its sound, your call sign, the safety, other programs, updates and remote control itself. The laptop keeps its own colours, language and keys, and the sound when somebody calls comes from the laptop.
+- One PC steers at a time. With **Remove** at the station a laptop is out at once, and needs a new code to come back.
+
 ## Two radios
 
 In Settings, This program you can make a **copy for a second radio**. It opens in a window of its own, with its own radio, sound and settings. Both copies use the same log.
@@ -137,4 +154,5 @@ GridTracker, JTAlert and Log4OM can listen along. Switch that on in Settings, Ot
 - **The clock is wrong:** these modes need a clock that is right within a second. Let Windows set it: Settings, Time and language, Date and time, Sync now.
 - **Nobody answers you:** look for an empty place in the waterfall, and try again there. Click **Who hears me** below the contact: your browser then opens the map of PSK Reporter, with the stations that heard you in the last hour. It takes some minutes before a station is on it.
 - **"Look at the radio" at the top:** the radio does not say that it receives, or does not answer. Go to the radio now, and make it receive by hand or switch it off.
+- **The laptop does not find the station:** is **Allow remote control of this PC** on at the station, and is the VPN on? Ask Windows there too: Settings, Privacy and security, Windows Security, Firewall, Allow an app. Armchair Copy has to be allowed for the network that you use.
 - **You cannot find something:** use the search at the top of the settings. It also knows the English words that you may know from another program, such as "watchdog".
