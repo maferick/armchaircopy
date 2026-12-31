@@ -153,6 +153,9 @@ struct Link {
     /// Where it may be. The first is where it was heard last.
     at: Vec<SocketAddr>,
     started: u64,
+    /// The first time of these, and when the key came that is used now.
+    knocked: u64,
+    keyed: u64,
     said_here: u64,
     /// The time of steering, since when it is asked for, and whether the station agreed.
     turn: u64,
@@ -166,6 +169,8 @@ struct Link {
     trip: u64,
     out: Out,
     into: [In; 3],
+    /// What came before the word that this PC steers: on the way one packet can pass another.
+    early: Vec<News>,
     touches: u64,
     stop: Option<(u64, Stop)>,
     on: Option<u64>,
@@ -194,6 +199,8 @@ impl Link {
             number: clock.ms(),
             clock,
             started: 0,
+            knocked: 0,
+            keyed: 0,
             said_here: 0,
             turn: 0,
             asked: 0,
@@ -203,6 +210,7 @@ impl Link {
             trip: 200,
             out: Out::default(),
             into: Default::default(),
+            early: vec![],
             touches: 1,
             stop: None,
             on: None,
@@ -220,6 +228,12 @@ impl Link {
     fn next(&mut self) -> u64 {
         self.number = self.number.max(self.beat.done) + 1;
         self.number
+    }
+
+    /// Whether another key is needed. On a slow line the first word through a new one takes a while, and yet another key
+    /// would throw away what is on its way.
+    fn needs_key(&self) -> bool {
+        self.sessions.current(&self.station.id).is_none() || self.clock.ms() > self.came.max(self.keyed) + LOST_MS + self.trip
     }
 
     fn line(&self) -> Line {
@@ -255,6 +269,7 @@ impl Link {
         (self.out, self.into, self.on) = (Out::default(), Default::default(), None);
         self.wishes.clear();
         self.sent.clear();
+        self.early.clear();
     }
 
     fn steer(&self) -> Steer {
@@ -701,11 +716,15 @@ fn hear(s: &mut State, b: &[u8], from: SocketAddr, typed: Option<SocketAddr>, cl
         }
         Some(Packet::Open(Kind::Answer, body)) => {
             if let Some(l) = &mut s.link
+                && l.needs_key()
                 && l.sessions.on_answer(body, l.clock.ns()).is_some()
             {
                 l.at.retain(|a| *a != from);
                 l.at.insert(0, from);
-                l.said_here = 0;
+                (l.said_here, l.keyed) = (0, l.clock.ms());
+                if l.came == 0 {
+                    l.trip = (l.keyed - l.knocked).min(10_000);
+                }
             }
         }
         Some(Packet::Locked(p)) => {
@@ -740,10 +759,11 @@ fn said(l: &mut Link, plain: &[u8], news: &mut Vec<News>) {
     let t = l.clock.ms();
     let beat = match Said::read(plain) {
         Some(Said::Beat(b)) => b,
-        Some(Said::Piece { pipe, turn, number, last, data }) if l.granted && turn == l.turn as u32 => {
+        Some(Said::Piece { pipe, turn, number, last, data }) if l.turn > 0 && turn == l.turn as u32 => {
             let Some(p) = l.into.get_mut(pipe as usize) else { return };
             for m in p.piece(number, last, &data) {
-                news.extend(match pipe {
+                let to = if l.granted { &mut *news } else { &mut l.early };
+                to.extend(match pipe {
                     super::host::SCREEN => wire::unpack(&m).map(News::Screen),
                     super::host::BOOKS => wire::unpack(&m).map(News::Books),
                     _ => Some(News::Rows(m)),
@@ -764,7 +784,11 @@ fn said(l: &mut Link, plain: &[u8], news: &mut Vec<News>) {
     }
     if beat.echo > 0 {
         let trip = t.saturating_sub(beat.echo + beat.held);
-        l.trip = if trip < l.trip { (l.trip + trip) / 2 } else { l.trip + (trip - l.trip) / 8 };
+        l.trip = match l.trip {
+            _ if l.came == 0 => trip,
+            was if trip < was => (was + trip) / 2,
+            was => was + (trip - was) / 8,
+        };
     }
     l.came = t;
     if l.stop.is_some_and(|(n, _)| beat.stopped >= n) {
@@ -795,6 +819,7 @@ fn said(l: &mut Link, plain: &[u8], news: &mut Vec<News>) {
         if !l.granted {
             (l.granted, l.rings) = (true, beat.rings);
             news.push(News::Granted);
+            news.append(&mut l.early);
         }
         if beat.rings > l.rings {
             l.rings = beat.rings;
@@ -871,7 +896,10 @@ fn link(e: &Arc<Engine>, s: &mut State, socket: &UdpSocket, c: &Config, news: &m
     }
     l.sessions.expire(l.clock.ns());
     let id = l.station.id.clone();
-    if (l.sessions.current(&id).is_none() || t > l.came + LOST_MS) && t >= l.started + 1500 {
+    if l.needs_key() && t >= l.started + 1500 {
+        if l.knocked <= l.keyed {
+            l.knocked = t;
+        }
         l.started = t;
         if let Some(p) = l.sessions.start(&id, l.clock.ns()) {
             for at in &l.at {
@@ -923,6 +951,8 @@ fn here(l: &mut Link, socket: &UdpSocket) {
 
 #[cfg(test)]
 mod tests {
+    use shackpatch::secure::StationKey;
+
     use super::*;
 
     #[test]
@@ -936,6 +966,40 @@ mod tests {
     fn it_says_which_pc_to_update() {
         assert!(differ("RADIO-PC", "0.6.1", "0.6.0").contains("Update the program on this PC"));
         assert!(differ("RADIO-PC", "0.6.0", "0.10.0").contains("Update the program on RADIO-PC"));
+    }
+
+    fn a_link() -> (Link, StationKey) {
+        let key = StationKey::new_random();
+        let station = Remote::new("station", "RADIO-PC", &key, None).unwrap();
+        (Link::new(&station, &Config::default(), "0.6.0").unwrap(), key)
+    }
+
+    #[test]
+    fn one_key_is_enough_on_a_slow_line() {
+        let (mut l, key) = a_link();
+        assert!(l.needs_key());
+        let ask = wire::wrap(&l.sessions.start("station", l.clock.ns()).unwrap());
+        let Some(Packet::Open(Kind::Start, body)) = wire::read(&ask) else { panic!() };
+        let answer = wire::wrap(&Sessions::new(key, "station".into()).on_start(body, 0, |_| true).unwrap().1);
+        let Some(Packet::Open(Kind::Answer, body)) = wire::read(&answer) else { panic!() };
+        assert!(l.sessions.on_answer(body, l.clock.ns()).is_some());
+        // Nothing came through it yet, and that may take as long as the way there and back.
+        l.trip = 4000;
+        l.keyed = l.clock.ms() - LOST_MS - 3000;
+        assert!(!l.needs_key());
+        l.keyed -= 1500;
+        assert!(l.needs_key());
+    }
+
+    #[test]
+    fn what_comes_before_the_word_that_it_steers_is_kept() {
+        let (mut l, _) = a_link();
+        let mut news = vec![];
+        l.turn = 7;
+        said(&mut l, &wire::piece(2, 7, 0, true, b"rows"), &mut news);
+        assert!(news.is_empty());
+        said(&mut l, &Said::Beat(Beat { version: "0.6.0".into(), turn: 7, mark: 1, ..Beat::default() }).bytes(), &mut news);
+        assert!(matches!(&news[..], [News::Granted, News::Rows(r), News::Beat(_)] if r == b"rows"));
     }
 
     #[test]

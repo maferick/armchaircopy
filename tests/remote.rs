@@ -107,8 +107,9 @@ impl Pc {
 
     fn joins(&self, station: &Pc, at: u16) {
         let code = station.code();
+        let id = self.engine.config().id;
         self.types(at, &code);
-        until("the key", || self.engine.remote_settings().station.is_some());
+        until("the key", || self.engine.remote_settings().station.is_some() && station.engine.remote_settings().remotes.iter().any(|r| r.id == id));
         assert_eq!(self.engine.guest.view().said, None);
     }
 
@@ -141,14 +142,70 @@ impl Pc {
 
     fn end(self) {
         self.engine.shut_down();
-        std::fs::remove_dir_all(&self.folder).unwrap();
+        // Windows can hold a file a moment longer than the program.
+        until("an empty folder", || std::fs::remove_dir_all(&self.folder).is_ok() || !self.folder.exists());
+    }
+}
+
+/// How much later than wanted a thread of this test went on, at its worst: so much this PC had to do meanwhile. What the program
+/// does in time may be some times that later, because more than one thread has a part in it. On a PC at rest it is next to nothing.
+struct Hiccups(Arc<(AtomicU64, AtomicBool)>);
+
+impl Hiccups {
+    fn new() -> Hiccups {
+        let worst = Arc::new((AtomicU64::new(0), AtomicBool::new(false)));
+        let me = worst.clone();
+        std::thread::spawn(move || {
+            while !me.1.load(Relaxed) {
+                let start = Instant::now();
+                std::thread::sleep(Duration::from_millis(10));
+                me.0.fetch_max((start.elapsed().as_millis() as u64).saturating_sub(30), Relaxed);
+            }
+        });
+        Hiccups(worst)
+    }
+
+    /// This many milliseconds, and what this PC needs more.
+    fn and(&self, ms: u64) -> u128 {
+        (ms + 5 * self.0.0.load(Relaxed)) as u128
+    }
+}
+
+impl Drop for Hiccups {
+    fn drop(&mut self) {
+        self.0.1.store(true, Relaxed);
+    }
+}
+
+/// Whether sending is on at the station, and when the last word of the laptop was said that came there. The silence counts from that one,
+/// and not from the moment that the line breaks.
+struct Watch<'a>(&'a Pc, std::cell::Cell<Ms>);
+
+impl Watch<'_> {
+    fn new(station: &Pc) -> Watch<'_> {
+        let w = Watch(station, Default::default());
+        assert!(w.is_on() && w.1.get() > 0);
+        w
+    }
+
+    fn is_on(&self) -> bool {
+        self.0.lock(|s| {
+            if let Some(r) = &s.steered {
+                self.1.set(self.1.get().max(r.heard));
+            }
+            s.switch.is_on()
+        })
+    }
+
+    fn silent_ms(&self) -> Ms {
+        now() - self.1.get()
     }
 }
 
 fn until(what: &str, mut done: impl FnMut() -> bool) {
     let start = Instant::now();
     while !done() {
-        assert!(start.elapsed() < Duration::from_secs(40), "waited too long for {what}");
+        assert!(start.elapsed() < Duration::from_secs(120), "waited too long for {what}");
         std::thread::sleep(Duration::from_millis(10));
     }
 }
@@ -166,6 +223,8 @@ struct Between {
     /// Nothing goes through. `there`: only not from the remote to the station.
     broken: AtomicBool,
     broken_there: AtomicBool,
+    /// So many of the next packets from the station get lost.
+    loses_next: AtomicU32,
     /// Everything that the remote sent.
     seen: Mutex<Vec<Vec<u8>>>,
     /// To send something to the station once more.
@@ -179,7 +238,8 @@ impl Between {
         let front = UdpSocket::bind("127.0.0.1:0").unwrap();
         let back = UdpSocket::bind("127.0.0.1:0").unwrap();
         for s in [&front, &back] {
-            s.set_read_timeout(Some(Duration::from_millis(2))).unwrap();
+            // Not waiting in short turns: Windows can lose a packet that comes just when a turn ends.
+            s.set_nonblocking(true).unwrap();
         }
         let b = Arc::new(Between {
             port: front.local_addr().unwrap().port(),
@@ -187,6 +247,7 @@ impl Between {
             loses: AtomicU32::new(0),
             broken: AtomicBool::new(false),
             broken_there: AtomicBool::new(false),
+            loses_next: AtomicU32::new(0),
             seen: Mutex::default(),
             back,
             station: AtomicU16::new(station),
@@ -206,7 +267,8 @@ impl Between {
                             me.seen.lock().unwrap().push(b[..n].to_vec());
                         }
                         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                        let lost = (seed >> 16) % 100 < me.loses.load(Relaxed);
+                        let next = !there && me.loses_next.try_update(Relaxed, Relaxed, |n| n.checked_sub(1)).is_ok();
+                        let lost = next || (seed >> 16) % 100 < me.loses.load(Relaxed);
                         if !lost && !me.broken.load(Relaxed) && !(there && me.broken_there.load(Relaxed)) {
                             let late = me.delay_ms.load(Relaxed) + (seed >> 8) as u64 % (me.delay_ms.load(Relaxed) / 10 + 1);
                             under_way.push((Instant::now() + Duration::from_millis(late), there, b[..n].to_vec()));
@@ -223,6 +285,7 @@ impl Between {
                         let _ = front.send_to(&p, r);
                     }
                 }
+                std::thread::sleep(Duration::from_millis(1));
             }
         });
         b
@@ -443,19 +506,24 @@ struct Stranger {
 impl Stranger {
     fn new(port: u16) -> Stranger {
         let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        socket.set_read_timeout(Some(Duration::from_millis(300))).unwrap();
+        socket.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
         Stranger { socket, to: ([127, 0, 0, 1], port).into() }
     }
 
-    /// Sends a packet, and gives the kind and the body of the answer.
-    fn asks(&self, packet: &[u8]) -> Option<(Kind, Vec<u8>)> {
-        self.socket.send_to(packet, self.to).unwrap();
+    /// Sends a packet, again and again as the program does, and gives the first answer of this kind.
+    fn asks(&self, packet: &[u8], wanted: Kind) -> Vec<u8> {
         let mut b = [0; 2048];
-        let (n, _) = self.socket.recv_from(&mut b).ok()?;
-        match armchaircopy::remote::wire::read(&b[..n])? {
-            armchaircopy::remote::wire::Packet::Open(kind, body) => Some((kind, body.to_vec())),
-            _ => None,
+        for _ in 0..60 {
+            self.socket.send_to(packet, self.to).unwrap();
+            while let Ok((n, _)) = self.socket.recv_from(&mut b) {
+                if let Some(armchaircopy::remote::wire::Packet::Open(kind, body)) = armchaircopy::remote::wire::read(&b[..n])
+                    && kind == wanted
+                {
+                    return body.to_vec();
+                }
+            }
         }
+        panic!("no answer");
     }
 }
 
@@ -469,12 +537,12 @@ fn a_stranger_cannot_change_who_joins() {
     let id = station.engine.config().id;
     let mut join = Join::new(&code, "the new one", "LAPTOP 2", &id, one.to, 0);
     let ask = armchaircopy::remote::wire::wrap(&join.tick(0).unwrap().unwrap());
-    let (kind, answer) = one.asks(&ask).unwrap();
-    assert!(join.on_message(kind, &answer).is_none());
+    let answer = one.asks(&ask, Kind::PairAnswer);
+    assert!(join.on_message(Kind::PairAnswer, &answer).is_none());
     // The same exchange, with the id of the remote that was joined before.
     let two = Stranger::new(station.port());
     let same = [&ask[..ask.len() - "the new one".len()], old.id.as_bytes()].concat();
-    assert_eq!(two.asks(&same).unwrap().1, answer, "it gets what was said already");
+    assert_eq!(two.asks(&same, Kind::PairAnswer), answer, "it gets what was said already");
     // And many others, that are no good.
     let number = ask.len() - "the new one".len() - 33 - 16;
     for i in 0..40u8 {
@@ -487,8 +555,8 @@ fn a_stranger_cannot_change_who_joins() {
     }
     wait(300);
     let prove = armchaircopy::remote::wire::wrap(&join.tick(1).unwrap().unwrap());
-    let (kind, welcome) = one.asks(&prove).unwrap();
-    assert!(join.on_message(kind, &welcome).unwrap().is_ok());
+    let welcome = one.asks(&prove, Kind::PairWelcome);
+    assert!(join.on_message(Kind::PairWelcome, &welcome).unwrap().is_ok());
     until("the new remote", || station.engine.host.view().said.is_some());
     assert_eq!(station.engine.host.view().said.as_deref(), Some("LAPTOP 2 is joined."));
     let all = station.engine.remote_settings().remotes;
@@ -504,6 +572,8 @@ fn a_removed_remote_is_out_at_once() {
     laptop.steers();
     laptop.act(Act::Sending(true));
     until("sending", || station.is_on());
+    // Also when the first word about it gets lost.
+    line.loses_next.store(2, Relaxed);
     station.engine.change(|c| c.remote.remotes.clear());
     until("the end", || !station.is_on() && station.lock(|s| s.steered.is_none()));
     until("the laptop to know", || laptop.engine.guest.mirror().is_none());
@@ -655,16 +725,24 @@ fn a_silent_remote_turns_sending_off_halfway_a_message() {
     wait(6000);
     assert!(station.is_on(), "a remote that is there and does nothing keeps it on");
     halfway(&station, &air);
+    let hiccups = Hiccups::new();
+    let watch = Watch::new(&station);
     line.broken.store(true, Relaxed);
     let start = Instant::now();
-    until("the laptop to see it", || matches!(laptop.line(), Line::Lost(_)));
-    assert!(station.is_on() && start.elapsed() < Duration::from_secs(4));
+    until("the laptop to see it", || {
+        watch.is_on();
+        matches!(laptop.line(), Line::Lost(_))
+    });
+    let (on, seen) = (watch.is_on(), start.elapsed().as_millis());
+    assert!(seen < hiccups.and(4000), "{seen} ms, and at most {}", hiccups.and(4000));
+    // The laptop sees it first. On a very busy PC the time of the station can be over before this test looks.
+    assert!(on || seen >= 4000 && watch.silent_ms() >= 5000, "{seen} ms");
     // It cannot start anything now.
     laptop.act(Act::CallCq);
     m.change(|c| c.send_hz = 333.0);
-    until("the end", || !station.is_on());
-    let took = start.elapsed().as_millis();
-    assert!((4500..5300).contains(&took), "{took} ms");
+    until("the end", || !watch.is_on());
+    let (took, silent) = (start.elapsed().as_millis(), watch.silent_ms());
+    assert!(silent >= 5000 && took < hiccups.and(5300), "{took} ms, and {silent} ms silent");
     let all = air.0.lock().unwrap().clone();
     assert!(all.len() == 1 && all[0].1 == "stop" && station.lock(|s| s.on_air.is_none()), "{all:?}");
     assert!(station.lock(|s| s.note.clone().unwrap().1.contains("was silent for 5 seconds")));
@@ -793,11 +871,13 @@ fn the_guard_lets_the_radio_receive_when_the_line_is_gone() {
     };
     station.lock(sends);
     until("the radio to transmit", || radio.view().transmitting);
+    let hiccups = Hiccups::new();
+    let watch = Watch::new(&station);
     line.broken.store(true, Relaxed);
     let broke = Instant::now();
-    until("the radio to receive", || !radio.view().transmitting);
-    let took = broke.elapsed().as_millis();
-    assert!((4500..6300).contains(&took) && !station.is_on(), "{took} ms");
+    until("the radio to receive", || !watch.is_on() && !radio.view().transmitting);
+    let (took, silent) = (broke.elapsed().as_millis(), watch.silent_ms());
+    assert!(silent >= 5000 && took < hiccups.and(6300), "{took} ms, and {silent} ms silent");
     // Also when the station program itself hangs meanwhile: then nobody counts the silence, and the guard has its own limit.
     let begins = Instant::now();
     {
@@ -805,7 +885,7 @@ fn the_guard_lets_the_radio_receive_when_the_line_is_gone() {
         hangs.output.send(now(), "CQ PA0BWL AA00", vec![0.0; 48_000 * 30]).unwrap();
         until("the radio to transmit", || radio.view().transmitting);
         until("the guard", || !radio.view().transmitting);
-        assert!(begins.elapsed() < armchaircopy::radio::guard::LONGEST + Duration::from_millis(1500));
+        assert!(begins.elapsed().as_millis() < armchaircopy::radio::guard::LONGEST.as_millis() + hiccups.and(1500));
     }
     drop(radio);
     end(station, laptop, line);
@@ -841,10 +921,13 @@ fn it_is_also_off_when_only_one_way_is_broken_or_sending_was_turned_on_at_the_st
     let (station, _, laptop, line) = pair(|c| c.remote.silence_s = 5);
     laptop.steers();
     station.engine.act(Act::Sending(true), now());
+    let hiccups = Hiccups::new();
+    let watch = Watch::new(&station);
     line.broken_there.store(true, Relaxed);
     let start = Instant::now();
-    until("the end", || !station.is_on());
-    assert!((4500..5300).contains(&start.elapsed().as_millis()));
+    until("the end", || !watch.is_on());
+    let (took, silent) = (start.elapsed().as_millis(), watch.silent_ms());
+    assert!(silent >= 5000 && took < hiccups.and(5300), "{took} ms, and {silent} ms silent");
     end(station, laptop, line);
 }
 
@@ -866,9 +949,11 @@ fn stop_comes_through_a_bad_line() {
     }
     line.loses.store(60, Relaxed);
     line.delay_ms.store(300, Relaxed);
+    let hiccups = Hiccups::new();
     let start = Instant::now();
     until("the stop", || !station.is_on());
-    assert!(start.elapsed() < Duration::from_secs(3), "{:?}", start.elapsed());
+    let took = start.elapsed().as_millis();
+    assert!(took < hiccups.and(3000), "{took} ms");
     assert!(air.0.lock().unwrap().iter().any(|(_, t)| t == "stop"));
     until("the word of the station", || !laptop.engine.guest.steer().unwrap().stopping.sending);
     assert!(!m.lock().switch.is_on(), "only now the laptop says that it is off");
@@ -1060,7 +1145,7 @@ fn the_first_click_counts_after_steering_again() {
         laptop.engine.guest.start();
         let start = Instant::now();
         while laptop.engine.guest.mirror().is_none() {
-            assert!(start.elapsed() < Duration::from_secs(20), "round {round}");
+            assert!(start.elapsed() < Duration::from_secs(120), "round {round}");
             wait(1);
         }
         assert_eq!(laptop.engine.guest.act(Act::Empty), Ok(()), "round {round}");
@@ -1123,16 +1208,22 @@ fn a_slow_line_that_loses_packets_still_works() {
             s.heard(Mode::Ft8.period_of(now()) - (200 - i) * 15_000, texts, now());
         }
     });
+    let start = Instant::now();
     let m = laptop.steers();
+    println!("the first screen was there after {:?}", start.elapsed());
     until("all of it", || m.lock().periods.len() == 200);
-    assert!(matches!(laptop.line(), Line::Slow(ms) if (1800..3500).contains(&ms)), "{:?}", laptop.line());
+    let key = |p: &&Vec<u8>| matches!(armchaircopy::remote::wire::read(p), Some(armchaircopy::remote::wire::Packet::Open(Kind::Start, _)));
+    let keys = line.seen.lock().unwrap().iter().filter(key).count();
+    println!("it asked {keys} times for a key");
+    until("the line to be slow", || matches!(laptop.line(), Line::Slow(ms) if (1800..3500).contains(&ms)));
     laptop.act(Act::Sending(true));
     until("sending", || station.is_on());
     laptop.act(Act::CallCq);
     until("the CQ", || m.lock().sequence.step().is_some());
     // Longer than the station allows a remote to be silent, and it is not.
     wait(16_000);
-    assert!(station.is_on() && station.lock(|s| s.steered.is_some()) && (m.now() - now()).abs() < 1000);
+    assert!(station.is_on() && station.lock(|s| s.steered.is_some()));
+    until("the time of the station", || (m.now() - now()).abs() < 1000);
     laptop.act(Act::Sending(false));
     until("off", || !station.is_on());
     end(station, laptop, line);

@@ -27,6 +27,8 @@ is answered as soon as your contact is done. Without a contact it is answered at
 
 **A fourth size, Compact**, in Settings, Look: everything a little smaller, so [more fits on the screen](../screenshots/main-compact.png). The larger sizes fit in a small window too: what matters least there becomes shorter or moves to a line of its own.
 
+**Sending stays on when you turn it on.** Once in a while, on a busy PC, it went off again at once, with the note that nobody had used the program for 10 minutes.
+
 ## Version 0.5.4
 
 **No wrong call sign filled in.** When a weak station called somebody whom the program had not heard, it could show a call sign that it did

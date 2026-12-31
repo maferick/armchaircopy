@@ -153,8 +153,8 @@ struct Steering {
 }
 
 impl Steering {
-    fn new(id: &str, h: &Here) -> Steering {
-        Steering { id: id.into(), turn: h.turn, began: h.at, touches: h.touches, out: Default::default(), into: In::up_to(LONGEST), sent: Sent::default(), trip: 200, beat: 0, picture: 0 }
+    fn new(id: &str, h: &Here, trip: u64) -> Steering {
+        Steering { id: id.into(), turn: h.turn, began: h.at, touches: h.touches, out: Default::default(), into: In::up_to(LONGEST), sent: Sent::default(), trip, beat: 0, picture: 0 }
     }
 }
 
@@ -274,7 +274,9 @@ impl Running {
         for k in self.known.iter_mut().filter(|k| gone.contains(&k.is.id)) {
             k.no = Some(No::Removed);
         }
-        gone.iter().for_each(|id| self.beat(e, id, clock));
+        if !gone.is_empty() {
+            self.last_word(e, clock, &gone);
+        }
         let id = &e.config().id;
         let old = std::mem::take(&mut self.known);
         let mut old: Vec<Known> = old.into_iter().filter(|k| set.remotes.contains(&k.is)).collect();
@@ -447,7 +449,7 @@ impl Running {
             None if age < limit => {
                 (k.done, k.no, k.refused) = (h.turn, None, None);
                 let heard = now() - age as i64;
-                self.steering = Some(Steering::new(id, &h));
+                self.steering = Some(Steering::new(id, &h, t.saturating_sub(h.mark + h.held)));
                 let mut s = e.lock();
                 s.steer(Steered { name: name.clone(), turn: h.turn, heard, limit_ms: limit as i64 });
                 s.say(now(), format!("{name} steers this PC now."));
@@ -646,10 +648,15 @@ impl Running {
         }
     }
 
-    /// The last word to everybody who was there a moment ago. After it nothing comes any more, so it goes out more than once.
+    /// The last word to everybody who was there a moment ago.
     fn goodbye(&mut self, e: &Arc<Engine>, clock: &Clock, why: &No) {
         let ids: Vec<String> = self.known.iter().map(|k| k.is.id.clone()).collect();
         self.known.iter_mut().for_each(|k| k.no = Some(why.clone()));
+        self.last_word(e, clock, &ids);
+    }
+
+    /// After this nothing comes any more, so it goes out more than once.
+    fn last_word(&mut self, e: &Arc<Engine>, clock: &Clock, ids: &[String]) {
         for i in 0..3 {
             std::thread::sleep(Duration::from_millis(i * 15));
             ids.iter().for_each(|id| self.beat(e, id, clock));

@@ -155,6 +155,8 @@ pub struct Engine {
     later: OnceLock<SyncSender<Later>>,
     /// The number of the second look of now. One with another number stops.
     look: AtomicU64,
+    /// For a test: who reads the periods, in the place of the usual one. It has to be there before the program runs.
+    pub reads: Mutex<Option<Box<dyn Decoder>>>,
     /// Who takes that second look. Made when it is needed: most of the time it is not.
     pub looks_again: Mutex<Option<Box<dyn LookAgain>>>,
     /// It stopped because a new period had to be decoded, and not for something that the user did.
@@ -309,6 +311,7 @@ impl Engine {
             decoding: AtomicBool::new(false),
             later: OnceLock::new(),
             look: AtomicU64::new(0),
+            reads: Mutex::default(),
             looks_again: Mutex::default(),
             in_the_way: AtomicBool::new(false),
             looking: AtomicBool::new(false),
@@ -1012,7 +1015,7 @@ impl Engine {
     }
 
     fn decode(self: Arc<Self>, jobs: Receiver<Job>) {
-        let mut decoder: Box<dyn Decoder> = best();
+        let mut decoder: Box<dyn Decoder> = self.reads.lock().unwrap().take().unwrap_or_else(best);
         for job in jobs {
             if self.stop.load(Relaxed) {
                 return;
@@ -1328,15 +1331,24 @@ impl Engine {
 
     /// The playback devices that carry sound to a radio, also in the settings of the other copies of the program.
     pub fn radios(&self) -> Vec<String> {
+        self.radios_and_all().0
+    }
+
+    /// The same, and whether these are all of them: the settings of another copy can be in use by something else for a moment.
+    fn radios_and_all(&self) -> (Vec<String>, bool) {
+        let mut whole = std::fs::read_dir(self.folder()).is_ok();
         let mut all = self.config().radios();
         for copy in self.other_copies().iter().map(String::as_str).chain([""]) {
             let file = settings_of(&self.folder(), copy);
-            let read = || serde_json::from_slice::<Config>(&std::fs::read(&file).ok()?).ok();
-            if file != self.path && let Some(c) = read() {
-                all.extend(c.radios());
+            if file == self.path {
+                continue;
+            }
+            match std::fs::read(&file) {
+                Ok(b) => all.extend(serde_json::from_slice::<Config>(&b).iter().flat_map(Config::radios)),
+                Err(e) => whole &= e.kind() == std::io::ErrorKind::NotFound,
             }
         }
-        all
+        (all, whole)
     }
 
     /// What there is to hear the sound of a caller with.
@@ -1366,7 +1378,13 @@ impl Engine {
         std::thread::spawn(move || {
             // The one before is still heard.
             let Ok(mut speaker) = me.speaker.try_lock() else { return };
-            let around = me.around(speaker.outputs());
+            // Without all of them, this sound could go out to a radio.
+            let radios = (0..10).find_map(|i| {
+                std::thread::sleep(Duration::from_millis(i * 10));
+                Some(me.radios_and_all()).filter(|(_, whole)| *whole)
+            });
+            let Some((radios, _)) = radios else { return };
+            let around = Around { radios, ..me.around(speaker.outputs()) };
             let Ok(device) = around.device_for(&me.config().bell) else { return };
             if let Err(e) = speaker.play(device, chime()) {
                 me.lock().say(now(), format!("The sound for a caller was not heard: {e:#}."));
@@ -1531,10 +1549,16 @@ impl Engine {
                 self.ask_time_now.store(true, Relaxed);
             }
             ahead = jumped;
-            let was = self.lock().on_air.clone();
-            self.lock().tick(t);
-            if self.lock().on_air != was {
-                self.changed();
+            {
+                let mut s = self.lock();
+                let was = s.on_air.clone();
+                // Not the time from before the wait for this lock: whatever was clicked meanwhile would be in the future.
+                s.tick(now());
+                let other = s.on_air != was;
+                drop(s);
+                if other {
+                    self.changed();
+                }
             }
             self.save_station();
             self.hop(t);

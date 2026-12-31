@@ -77,6 +77,10 @@ station counts the silence from that time, so a line that only works in one dire
 has to come over whole (the screen, the log, the waterfall and the commands) goes through pipes of our own (`pipe.rs`), each on its own,
 which send a lost piece again. A packet carries at most 1000 bytes of them, so it fits through a VPN.
 
+**On a slow line** the remote measures the way there and back while it gets its key, and both sides wait that long before they send something again.
+A key that was just made is kept as long as the first word through it can still be on its way. With 2 seconds in each direction the whole screen is there
+after about 13 seconds: three times there and back.
+
 **Finding each other:** on the home network by a broadcast, port 47040. Through a VPN only the typed address is used, and nothing depends on a broadcast. Joining and
 locking come from ShackPatch's library, used as it is. The station keeps the name and the id that belong to the exchange that the library found good,
 and nothing that others on the network send meanwhile changes that. What can be read without the key is only "who is there" and the answer to that, with the name and the
