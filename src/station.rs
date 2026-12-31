@@ -16,6 +16,7 @@ use crate::history::{Attempt, History, Said};
 use crate::log::{Entry, Log};
 use crate::message::{Message, Says, base, is_grid, is_whole_call, report, same_station, text_is_for};
 use crate::mode::Mode;
+use serde::{Deserialize, Serialize};
 use crate::sending::{Output, Switch, What, send};
 use crate::time::Ms;
 use crate::waterfall::Waterfall;
@@ -43,7 +44,7 @@ pub struct Period {
 }
 
 /// What goes out at this moment.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OnAir {
     pub what: String,
     pub since: Ms,
@@ -52,7 +53,7 @@ pub struct OnAir {
 }
 
 /// What came of the second look at a period.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Second {
     pub at: Ms,
     pub new: usize,
@@ -60,6 +61,29 @@ pub struct Second {
     /// It came to the end. Otherwise it took too long, or the next period began.
     pub whole: bool,
     pub out_of_time: bool,
+}
+
+/// Another PC that steers this one now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Steered {
+    pub name: String,
+    /// Every time that it begins to steer has a number of its own.
+    pub turn: u64,
+    /// When it was surely still there.
+    pub heard: Ms,
+    /// How long it may be silent.
+    pub limit_ms: Ms,
+}
+
+/// Why it does not steer any more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LetGo {
+    /// It stopped itself.
+    Left,
+    /// Somebody at this PC wanted it.
+    Here,
+    /// Nothing was heard of it for too long.
+    Silent,
 }
 
 /// Something that others want to know: programs on the network, the text file, and the reports.
@@ -117,6 +141,13 @@ pub struct Station {
     /// What happened last, for the line at the bottom.
     pub note: Option<(Ms, String)>,
     pub events: Vec<Event>,
+    pub steered: Option<Steered>,
+    /// The last one that steered, by its number, and why that is over.
+    pub let_go: Option<(u64, LetGo)>,
+    /// Counts the stops at this PC itself. What a remote wanted before one of them does not count any more.
+    pub stops: u64,
+    /// The remote that turned sending on.
+    pub sending_by: Option<String>,
     decoded: Option<Ms>,
     looked: Option<Ms>,
     /// The last period that late messages can still say something about.
@@ -129,9 +160,9 @@ pub struct Station {
     pub second: Option<Second>,
     pub on_air: Option<OnAir>,
     /// The last period of ours, and when the call sign last went out in Morse.
-    last_sent: Option<Ms>,
+    pub(crate) last_sent: Option<Ms>,
     /// Where it went.
-    sent_hz: Option<f32>,
+    pub(crate) sent_hz: Option<f32>,
     morse_at: Option<Ms>,
     morse_due: bool,
     /// Sending goes off then.
@@ -172,6 +203,10 @@ impl Station {
             painted: HashMap::new(),
             note: None,
             events: vec![],
+            steered: None,
+            let_go: None,
+            stops: 0,
+            sending_by: None,
             decoded: None,
             looked: None,
             open: None,
@@ -598,6 +633,13 @@ impl Station {
 
     /// Call this often. Sends what is due, once in every period.
     pub fn tick(&mut self, now: Ms) {
+        // First of all: who steers from somewhere else has to be there. A clock that was set back counts as well.
+        if let Some(r) = self.steered.take_if(|r| !(-1000..r.limit_ms).contains(&(now - r.heard))) {
+            let what = if self.switch.is_on() { "Sending went off" } else { "The remote control ended" };
+            self.let_go = Some((r.turn, LetGo::Silent));
+            self.set_sending(false, now);
+            self.say(now, format!("{what}: {} was silent for {} seconds.", r.name, r.limit_ms / 1000));
+        }
         if !self.is_trying() {
             self.end_attempt(now);
         }
@@ -982,6 +1024,21 @@ impl Station {
         }
     }
 
+    /// Another PC begins to steer this one.
+    pub fn steer(&mut self, by: Steered) {
+        self.steered = Some(by);
+    }
+
+    /// It does not steer any more. What it turned on goes off.
+    pub fn let_go(&mut self, why: LetGo, now: Ms) {
+        let Some(r) = self.steered.take() else { return };
+        self.let_go = Some((r.turn, why));
+        if self.sending_by.is_some() {
+            self.set_sending(false, now);
+        }
+        self.say(now, format!("{} does not steer this PC any more.", r.name));
+    }
+
     /// Going on can fail, and then the note says why. Going off also stops a message halfway.
     pub fn set_sending(&mut self, on: bool, now: Ms) {
         if on && let Some(why) = self.why_not(now) {
@@ -989,6 +1046,7 @@ impl Station {
             return;
         }
         self.switch.set(on, now);
+        self.sending_by = None;
         if on {
             self.looked = None;
         } else {

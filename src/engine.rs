@@ -27,6 +27,8 @@ use crate::pages;
 use crate::radio::fetched::{self, Hamlib};
 use crate::radio::{Keyed, Radio, RadioSettings};
 use crate::recorder::Recorder;
+use crate::remote::{RemoteSettings, act::Act, guest, guest::Guest, host, host::Host};
+use crate::radio::RadioView;
 use crate::sending::{Files, Output, Pretend};
 use crate::sound::bell::{Around, Nothing, Speaker, ThisPc, chime};
 use crate::sound::device::Recording;
@@ -35,7 +37,7 @@ use crate::sound::shackpatch::{self, Listening, Net, Saved, Setup, ToShackPatch}
 use crate::sound::wav::{self, WavFiles};
 use crate::sound::{Running, Said, Source, ToRate, start};
 use crate::spots::{Receiver as Hearer, SERVER, Spots};
-use crate::station::{Event, Second, Station, four};
+use crate::station::{Event, LetGo, Second, Station, four};
 use crate::time::{Ms, clock, date, now};
 use crate::update::release::Feed;
 use crate::update::{self, Looking, Updates};
@@ -185,6 +187,11 @@ pub struct Engine {
     pub front: AtomicBool,
     pub close: AtomicBool,
     pub updates: Updates,
+    /// For a PC that steers this one, and for steering another PC from here.
+    pub host: Host,
+    pub guest: Guest,
+    /// This is only the screen of a station somewhere else, and that is the program itself.
+    own: Option<Arc<Engine>>,
     /// Called when there is something new to show.
     pub on_change: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
@@ -267,7 +274,21 @@ impl Engine {
             None => (!o.test).then_some(Feed::GitHub),
         };
         let updates = Updates::new(feed, o.exe.clone().or_else(|| std::env::current_exe().ok()));
-        Arc::new(Engine {
+        Arc::new(Engine::with(o, config, station, updates, None))
+    }
+
+    /// The screen of the station that this PC steers. It keeps nothing and does nothing: what somebody does with it goes to
+    /// the station.
+    pub fn mirror(own: &Arc<Engine>) -> Arc<Engine> {
+        let config = Config::default();
+        let mut station = Station::new(&config, Log::in_memory(vec![]), Box::new(guest::Far::default()));
+        station.countries = own.lock().countries.clone();
+        let o = Options { config: own.path.clone(), test: own.test, test_port: 0, exe: own.exe.clone(), spot_server: None, wspr_server: None, update_server: None };
+        Arc::new(Engine::with(o, config, station, Updates::new(None, None), Some(own.clone())))
+    }
+
+    fn with(o: Options, config: Config, station: Station, updates: Updates, own: Option<Arc<Engine>>) -> Engine {
+        Engine {
             station: Mutex::new(station),
             config: Mutex::new(config),
             path: o.config,
@@ -308,8 +329,11 @@ impl Engine {
             front: AtomicBool::new(false),
             close: AtomicBool::new(false),
             updates,
+            host: Host::new(o.test),
+            guest: Guest::default(),
+            own,
             on_change: OnceLock::new(),
-        })
+        }
     }
 
     pub fn run(self: &Arc<Self>) {
@@ -334,6 +358,10 @@ impl Engine {
         }
         let me = self.clone();
         std::thread::spawn(move || update::run(&me));
+        let me = self.clone();
+        std::thread::spawn(move || host::run(&me));
+        let me = self.clone();
+        std::thread::spawn(move || guest::run(&me));
         self.keep_links(true);
         self.listening.store(self.config().listen_at_start, Relaxed);
         self.start_source();
@@ -358,6 +386,10 @@ impl Engine {
             s.history.close();
         }
         *self.running.lock().unwrap() = None;
+        if self.guest.steer().is_some() || self.config.lock().unwrap().remote.allow {
+            // The other PC hears that this one goes.
+            std::thread::sleep(Duration::from_millis(100));
+        }
         self.save_station();
         self.save(true);
         // It gets a moment to say goodbye.
@@ -374,6 +406,57 @@ impl Engine {
 
     pub fn config(&self) -> Config {
         self.config.lock().unwrap().clone()
+    }
+
+    pub fn remote_settings(&self) -> RemoteSettings {
+        self.config.lock().unwrap().remote.clone()
+    }
+
+    /// The program on this PC, if this is the screen of another one.
+    pub fn own(&self) -> Option<&Arc<Engine>> {
+        self.own.as_ref()
+    }
+
+    /// The time at the station.
+    pub fn now(&self) -> Ms {
+        self.own.as_ref().and_then(|o| o.guest.steer()).map_or_else(now, |s| s.now)
+    }
+
+    /// Does what the user wants, here or at the station that this PC steers.
+    pub fn act(self: &Arc<Self>, act: Act, now: Ms) {
+        if let Some(own) = &self.own {
+            if let Err(why) = own.guest.act(act) {
+                self.lock().say(now, why);
+            }
+            return;
+        }
+        if act.stops().is_some_and(|s| !s.tone) {
+            self.lock().stops += 1;
+        }
+        act.perform(self, now, true);
+    }
+
+    /// Somebody at this PC wants it back.
+    pub fn stop_remote(&self) {
+        let mut s = self.lock();
+        s.stops += 1;
+        s.let_go(LetGo::Here, now());
+    }
+
+    /// Somebody is here, so sending does not have to go off by itself.
+    pub fn touched(&self, now: Ms) {
+        match &self.own {
+            Some(own) => own.guest.touched(),
+            None => self.lock().switch.touched(now),
+        }
+    }
+
+    /// What the radio says, here or at the station.
+    pub fn radio_view(&self) -> Option<RadioView> {
+        match &self.own {
+            Some(own) => own.guest.around().radio,
+            None => self.radio().map(|r| r.view()),
+        }
     }
 
     /// For pictures: other settings, without saving them or doing anything with them.
@@ -547,6 +630,9 @@ impl Engine {
 
     /// Changes the settings, saves them, and does what follows from it.
     pub fn change(self: &Arc<Self>, f: impl FnOnce(&mut Config)) {
+        if let Some(own) = &self.own {
+            return guest::change(own, self, f);
+        }
         let (old, new) = {
             let mut c = self.config.lock().unwrap();
             let old = c.clone();
@@ -556,6 +642,7 @@ impl Engine {
         if old == new {
             return;
         }
+        self.guest.settings_changed();
         *self.dirty.lock().unwrap() = Some(Instant::now());
         if (old.dial, old.mode) != (new.dial, new.mode) {
             let mut dials = self.dials.lock().unwrap();
@@ -601,6 +688,9 @@ impl Engine {
     }
 
     pub fn is_listening(&self) -> bool {
+        if let Some(own) = &self.own {
+            return own.guest.around().listening;
+        }
         self.listening.load(Relaxed)
     }
 
@@ -985,6 +1075,9 @@ impl Engine {
 
     /// The decoder or the second look is at work.
     pub fn is_busy(&self) -> bool {
+        if let Some(own) = &self.own {
+            return own.guest.around().busy;
+        }
         self.decoding.load(Relaxed) || self.looking.load(Relaxed)
     }
 
@@ -1178,6 +1271,7 @@ impl Engine {
             }
             Event::Erased => say(Out::Clear),
             Event::Calls(_) => {
+                self.host.rings.fetch_add(1, Relaxed);
                 if c.bell.on {
                     self.ring();
                 }
@@ -1358,11 +1452,11 @@ impl Engine {
     }
 
     /// The user answers a station.
-    pub fn answer(self: &Arc<Self>, at: Ms, h: &Heard) {
+    pub fn answer(self: &Arc<Self>, at: Ms, h: &Heard, may_send: bool) {
         self.go_to(h.hz);
         let mut s = self.lock();
         s.answer(at, h, now());
-        if s.set.click_sends && !s.switch.is_on() && !s.recording {
+        if may_send && s.set.click_sends && !s.switch.is_on() && !s.recording {
             s.set_sending(true, now());
         }
     }

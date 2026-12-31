@@ -50,7 +50,7 @@ pub struct Said {
 }
 
 /// Something that was, or could have been, a contact.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Attempt {
     /// Its place in the file. 0: it is not there.
     pub id: i64,

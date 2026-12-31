@@ -104,7 +104,7 @@ impl Default for FoxRules {
 }
 
 /// Somebody who calls the Fox.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Hound {
     pub call: String,
     pub grid: Option<String>,
@@ -117,7 +117,7 @@ pub struct Hound {
 }
 
 /// Somebody who is being answered.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Working {
     pub hound: Hound,
     pub received: Option<i32>,
@@ -142,7 +142,7 @@ pub struct Plan {
     proof: bool,
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct Fox {
     pub me: String,
     pub grid: String,

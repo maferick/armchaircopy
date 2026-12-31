@@ -24,6 +24,7 @@ pub mod place;
 pub mod places;
 pub mod radio;
 pub mod recorder;
+pub mod remote;
 pub mod secret;
 pub mod sending;
 pub mod sound;

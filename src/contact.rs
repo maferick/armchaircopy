@@ -153,7 +153,7 @@ pub fn is_wanted(word: &str) -> bool {
 }
 
 /// What this station sends now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Step {
     Cq,
     /// The first answer to a CQ, with the locator.
@@ -166,7 +166,7 @@ pub enum Step {
 }
 
 /// A contact with one station, complete or not.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Contact {
     pub call: String,
     pub grid: Option<String>,
@@ -195,7 +195,7 @@ pub enum News {
     Busy { call: String, with: String },
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct Now {
     step: Step,
     /// None while calling CQ.
@@ -211,6 +211,7 @@ struct Now {
     hz: Option<f32>,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct Sequence {
     pub me: String,
     /// Four characters, or empty.

@@ -43,6 +43,11 @@ impl Switch {
         self.on_since = on.then_some(now);
     }
 
+    /// For the screen of a remote: as the station says that it is.
+    pub fn show(&mut self, on: bool, goes_off: Option<Ms>, now: Ms) {
+        (self.on_since, self.alone_ms) = (on.then_some(now), goes_off.map_or(Ms::MAX, |t| t - now));
+    }
+
     /// The user did something, so somebody is there.
     pub fn touched(&mut self, now: Ms) {
         if let Some(t) = &mut self.on_since {

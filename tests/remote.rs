@@ -1,0 +1,719 @@
+//! Two whole programs without their windows: a station and the PC that steers it. They only meet on 127.0.0.1, over a
+//! line that can be slow, lose packets, or break. Nothing here has a radio or makes a sound.
+//!
+//! The numbers of the rules are those of docs/radio-control.md.
+
+use std::net::{SocketAddr, UdpSocket};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use armchaircopy::config::{Config, Telling};
+use armchaircopy::contact::Heard;
+use armchaircopy::decoder::Decode;
+use armchaircopy::engine::{Engine, Options};
+use armchaircopy::log::Entry;
+use armchaircopy::mode::Mode;
+use armchaircopy::remote::act::Act;
+use armchaircopy::remote::guest::Line;
+use armchaircopy::remote::host;
+use armchaircopy::sending::Output;
+use armchaircopy::sound::bell::Speaker;
+use armchaircopy::time::{Ms, now};
+
+/// What would go to the radio: every message, and every time that it had to stop.
+#[derive(Clone, Default)]
+struct Air(Arc<Mutex<Vec<(Ms, String)>>>);
+
+impl Output for Air {
+    fn name(&self) -> String {
+        "Goes to a pretend radio.".into()
+    }
+    fn on_air(&self) -> bool {
+        true
+    }
+    fn send(&mut self, _: Ms, text: &str, _: Vec<f32>) -> anyhow::Result<()> {
+        self.0.lock().unwrap().push((now(), text.into()));
+        Ok(())
+    }
+    fn stop(&mut self) {
+        self.0.lock().unwrap().push((now(), "stop".into()));
+    }
+}
+
+struct Pc {
+    folder: PathBuf,
+    engine: Arc<Engine>,
+}
+
+static COUNT: AtomicU32 = AtomicU32::new(0);
+
+impl Pc {
+    fn new(call: &str, change: impl FnOnce(&mut Config)) -> Pc {
+        let folder = std::env::temp_dir().join(format!("armchaircopy-remote-{}-{}", std::process::id(), COUNT.fetch_add(1, Relaxed)));
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut c = Config { call: call.into(), locator: "AA00".into(), dial: 14_074_000, ..Config::default() };
+        c.telling = Telling { on: false, ..Telling::default() };
+        change(&mut c);
+        c.save(&folder.join("armchaircopy.json")).unwrap();
+        Pc::start(folder)
+    }
+
+    fn start(folder: PathBuf) -> Pc {
+        let engine = Engine::new(Options { config: folder.join("armchaircopy.json"), test: true, test_port: 47_000, exe: None, spot_server: None, wspr_server: None, update_server: None });
+        engine.run();
+        Pc { folder, engine }
+    }
+
+    /// A PC that others may steer, with a clock that is right and a pretend radio.
+    fn station(change: impl FnOnce(&mut Config)) -> (Pc, Air) {
+        let pc = Pc::new("PA0BWL", |c| {
+            (c.remote.allow, c.remote.may_send) = (true, true);
+            change(c);
+        });
+        let air = Air::default();
+        pc.lock(|s| s.output = Box::new(air.clone()));
+        (pc, air)
+    }
+
+    fn lock<T>(&self, f: impl FnOnce(&mut armchaircopy::station::Station) -> T) -> T {
+        f(&mut self.engine.lock())
+    }
+
+    fn is_on(&self) -> bool {
+        self.lock(|s| s.switch.is_on())
+    }
+
+    fn port(&self) -> u16 {
+        until("the station to listen", || self.engine.host.port.load(Relaxed) != 0);
+        self.engine.host.port.load(Relaxed)
+    }
+
+    /// Looks for the station at this address, and types the code that it shows.
+    fn types(&self, at: u16, code: &str) {
+        let g = &self.engine.guest;
+        g.look_at(&format!("127.0.0.1:{at}"));
+        until("the station to be found", || g.view().found.iter().any(|f| f.typed && f.adding));
+        let found = g.view().found.into_iter().find(|f| f.typed).unwrap();
+        g.join(&found, code);
+        until("an answer to the code", || !g.view().joining);
+    }
+
+    fn joins(&self, station: &Pc, at: u16) {
+        let code = station.code();
+        self.types(at, &code);
+        until("the key", || self.engine.remote_settings().station.is_some());
+        assert_eq!(self.engine.guest.view().said, None);
+    }
+
+    fn code(&self) -> String {
+        self.engine.host.no_add();
+        until("no code", || self.engine.host.view().code.is_none());
+        self.engine.host.add();
+        until("a code", || self.engine.host.view().code.is_some());
+        self.engine.host.view().code.unwrap().0
+    }
+
+    /// Steers, until the whole screen is there.
+    fn steers(&self) -> Arc<Engine> {
+        self.engine.guest.start();
+        until("the screen of the station", || self.engine.guest.mirror().is_some());
+        self.engine.guest.mirror().unwrap()
+    }
+
+    fn act(&self, a: Act) {
+        self.engine.guest.mirror().unwrap().act(a, now());
+    }
+
+    fn line(&self) -> Line {
+        self.engine.guest.steer().unwrap().line
+    }
+
+    fn said(&self) -> String {
+        self.engine.guest.view().said.unwrap_or_default()
+    }
+
+    fn end(self) {
+        self.engine.shut_down();
+        std::fs::remove_dir_all(&self.folder).unwrap();
+    }
+}
+
+fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !done() {
+        assert!(start.elapsed() < Duration::from_secs(40), "waited too long for {what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn wait(ms: u64) {
+    std::thread::sleep(Duration::from_millis(ms));
+}
+
+/// The network between the two, on this PC.
+struct Between {
+    port: u16,
+    delay_ms: AtomicU64,
+    /// Out of a hundred.
+    loses: AtomicU32,
+    /// Nothing goes through. `there`: only not from the remote to the station.
+    broken: AtomicBool,
+    broken_there: AtomicBool,
+    /// Everything that the remote sent.
+    seen: Mutex<Vec<Vec<u8>>>,
+    /// To send something to the station once more.
+    back: UdpSocket,
+    station: AtomicU16,
+    stop: AtomicBool,
+}
+
+impl Between {
+    fn new(station: u16) -> Arc<Between> {
+        let front = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let back = UdpSocket::bind("127.0.0.1:0").unwrap();
+        for s in [&front, &back] {
+            s.set_read_timeout(Some(Duration::from_millis(2))).unwrap();
+        }
+        let b = Arc::new(Between {
+            port: front.local_addr().unwrap().port(),
+            delay_ms: AtomicU64::new(0),
+            loses: AtomicU32::new(0),
+            broken: AtomicBool::new(false),
+            broken_there: AtomicBool::new(false),
+            seen: Mutex::default(),
+            back,
+            station: AtomicU16::new(station),
+            stop: AtomicBool::new(false),
+        });
+        let me = b.clone();
+        std::thread::spawn(move || {
+            let mut seed = 5u32;
+            let mut b = [0; 4000];
+            let mut remote: Option<SocketAddr> = None;
+            let mut under_way: Vec<(Instant, bool, Vec<u8>)> = vec![];
+            while !me.stop.load(Relaxed) {
+                for there in [true, false] {
+                    while let Ok((n, from)) = if there { front.recv_from(&mut b) } else { me.back.recv_from(&mut b) } {
+                        if there {
+                            remote = Some(from);
+                            me.seen.lock().unwrap().push(b[..n].to_vec());
+                        }
+                        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                        let lost = (seed >> 16) % 100 < me.loses.load(Relaxed);
+                        if !lost && !me.broken.load(Relaxed) && !(there && me.broken_there.load(Relaxed)) {
+                            let late = me.delay_ms.load(Relaxed) + (seed >> 8) as u64 % (me.delay_ms.load(Relaxed) / 10 + 1);
+                            under_way.push((Instant::now() + Duration::from_millis(late), there, b[..n].to_vec()));
+                        }
+                    }
+                }
+                let t = Instant::now();
+                let (come, wait): (Vec<_>, Vec<_>) = under_way.drain(..).partition(|(at, ..)| *at <= t);
+                under_way = wait;
+                for (_, there, p) in come {
+                    if there {
+                        let _ = me.back.send_to(&p, ("127.0.0.1", me.station.load(Relaxed)));
+                    } else if let Some(r) = remote {
+                        let _ = front.send_to(&p, r);
+                    }
+                }
+            }
+        });
+        b
+    }
+}
+
+impl Drop for Between {
+    fn drop(&mut self) {
+        self.stop.store(true, Relaxed);
+    }
+}
+
+/// A station, a remote that joined it, and the network between them.
+fn pair(change: impl FnOnce(&mut Config)) -> (Pc, Air, Pc, Arc<Between>) {
+    let (station, air) = Pc::station(change);
+    let line = Between::new(station.port());
+    let laptop = Pc::new("", |_| ());
+    laptop.joins(&station, line.port);
+    (station, air, laptop, line)
+}
+
+fn end(station: Pc, laptop: Pc, line: Arc<Between>) {
+    line.stop.store(true, Relaxed);
+    laptop.end();
+    station.end();
+}
+
+fn heard(text: &str) -> Heard {
+    Heard::new(Decode { text: text.into(), dt: 0.1, hz: 900.0, snr: -9.0 })
+}
+
+/// A message goes out now, and is not over yet.
+fn halfway(station: &Pc, air: &Air) {
+    station.lock(|s| {
+        s.on_air = Some(armchaircopy::station::OnAir { what: "CQ PA0BWL AA00".into(), since: now(), until: now() + 60_000, tuning: false });
+    });
+    air.0.lock().unwrap().clear();
+}
+
+#[test]
+fn the_screen_of_the_station_is_on_the_laptop() {
+    let (station, air, laptop, line) = pair(|c| (c.send_hz, c.text_size) = (700.0, 20.0));
+    let period = Mode::Ft8.period_of(now()) - 15_000;
+    station.lock(|s| {
+        s.heard(period, vec![heard("CQ K1ABC FN42"), heard("PA0BWL W9XYZ EN37")], now());
+        s.put_in_log(Entry { call: "G4ABC".into(), band: "20m".into(), mode: "FT8".into(), ..Entry::default() }).unwrap();
+        s.waterfall.push(&vec![0.01; 12_000 * 5], now());
+        s.level_db = Some(-20.0);
+    });
+    let m = laptop.steers();
+    until("everything", || {
+        let s = m.lock();
+        s.periods.len() == 1 && s.log.entries.len() == 1 && s.waterfall.rows.len() > 20 && s.level_db.is_some()
+    });
+    {
+        let s = m.lock();
+        assert_eq!(s.periods[0].heard, station.lock(|s| s.periods[0].heard.clone()));
+        assert_eq!((s.output.name().as_str(), s.output.on_air()), ("Goes to a pretend radio.", true));
+        // The settings are those of the station, and the look is that of the laptop.
+        assert_eq!((s.set.call.as_str(), s.set.send_hz, s.set.text_size), ("PA0BWL", 700.0, 15.0));
+    }
+    assert!((m.now() - now()).abs() < 300 && laptop.line() == Line::Good);
+    assert!(!laptop.engine.is_listening(), "only one of the two works");
+
+    // It does what the station does with a click there.
+    laptop.act(Act::answer(period, &heard("CQ K1ABC FN42")));
+    until("the contact", || station.lock(|s| s.sequence.with().is_some_and(|w| w.call == "K1ABC")));
+    until("the contact on the laptop", || m.lock().sequence.with().is_some_and(|w| w.call == "K1ABC"));
+    laptop.act(Act::Sending(true));
+    until("sending", || station.is_on() && m.lock().switch.is_on());
+    assert!(station.lock(|s| s.sending_by.is_some()), "the station says who it was");
+    until("a message", || air.0.lock().unwrap().iter().any(|(_, t)| t == "K1ABC PA0BWL AA00"));
+    until("the message on the laptop", || m.lock().on_air.is_some() && m.lock().periods.iter().any(|p| !p.sent.is_empty()));
+    laptop.act(Act::Stop);
+    until("the end", || station.lock(|s| s.sequence.step().is_none() && s.on_air.is_none()) && m.lock().sequence.step().is_none());
+    assert!(station.is_on(), "Stop ends the contact, as always");
+
+    laptop.act(Act::Mode(Mode::Ft4));
+    until("the mode", || station.engine.config().mode == Mode::Ft4 && m.config().mode == Mode::Ft4);
+    laptop.act(Act::Frequency(7_047_500));
+    until("the band", || station.engine.config().band == "40m" && m.config().band == "40m");
+    m.change(|c| (c.send_hz, c.text_size) = (1234.0, 17.0));
+    assert_eq!((m.config().send_hz, m.config().text_size), (1234.0, 17.0), "at once on the screen");
+    until("the place", || station.engine.config().send_hz == 1234.0);
+    assert_eq!((station.engine.config().text_size, laptop.engine.config().text_size), (20.0, 17.0));
+    m.change(|c| (c.call, c.spots) = ("K1ABC".into(), true));
+    assert!(!m.config().spots && m.config().call == "PA0BWL", "that is only at the station");
+    laptop.act(Act::Log(Some(Box::new(Entry { call: "JA1XYZ".into(), ..Entry::default() }))));
+    until("the log", || station.lock(|s| s.log.entries.len() == 2) && m.lock().log.entries.len() == 2);
+    assert!(laptop.lock(|s| s.log.entries.is_empty()), "there is one log");
+
+    // What it turned on goes off when it leaves.
+    assert!(station.is_on());
+    laptop.engine.guest.end();
+    assert!(laptop.engine.guest.mirror().is_none() && laptop.engine.guest.steer().is_none());
+    until("the end", || !station.is_on() && station.lock(|s| s.steered.is_none()));
+    until("its own sound", || laptop.engine.is_listening());
+    // Nobody on the network could read any of it.
+    let all = line.seen.lock().unwrap().concat();
+    assert!(!["K1ABC", "JA1XYZ", "send_hz", "Frequency"].iter().any(|t| all.windows(t.len()).any(|w| w == t.as_bytes())));
+    end(station, laptop, line);
+}
+
+/// Rules 1 and 9.
+#[test]
+fn nobody_can_reach_a_pc_that_does_not_allow_it() {
+    let free = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    let station = Pc::new("PA0BWL", |_| ());
+    station.engine.host.port.store(port, Relaxed);
+    wait(300);
+    // The door is not even there.
+    drop(UdpSocket::bind(("127.0.0.1", port)).expect("the program listens without being allowed"));
+    station.engine.change(|c| c.remote.allow = true);
+    until("the station to listen", || UdpSocket::bind(("127.0.0.1", port)).is_err());
+    let laptop = Pc::new("", |_| ());
+    laptop.joins(&station, port);
+    let m = laptop.steers();
+    // What a remote says about that page changes nothing.
+    let wish = serde_json::json!({"remote": {"allow": true, "may_send": true, "silence_s": 60}, "call": "K1ABC", "depth": "fast"});
+    laptop.act(Act::Set(wish.as_object().unwrap().clone()));
+    until("what it may change", || station.engine.config().depth == armchaircopy::decoder::Depth::Fast);
+    let c = station.engine.config();
+    assert!(!c.remote.may_send && c.remote.silence_s == 15 && c.call == "PA0BWL");
+    m.change(|c| c.remote.may_send = true);
+    wait(500);
+    assert!(!station.engine.config().remote.may_send);
+    // Turned off, it is over at once.
+    station.engine.change(|c| c.remote.allow = false);
+    until("the end", || laptop.engine.guest.mirror().is_none() && UdpSocket::bind(("127.0.0.1", port)).is_ok());
+    assert!(laptop.said().contains("ended the remote control"), "{}", laptop.said());
+    laptop.end();
+    station.end();
+}
+
+/// Rule 2: the code.
+#[test]
+fn a_code_lets_one_remote_in() {
+    let (station, _) = Pc::station(|_| ());
+    let (one, two) = (Pc::new("", |_| ()), Pc::new("", |_| ()));
+    let port = station.port();
+    let code = station.code();
+    assert!(code.len() == 6 && (110..=120).contains(&station.engine.host.view().code.unwrap().1));
+    let wrong = if code == "123456" { "654321" } else { "123456" };
+    one.types(port, wrong);
+    assert!(one.said().contains("not the code"), "{}", one.said());
+    assert!(one.engine.remote_settings().station.is_none() && station.engine.remote_settings().remotes.is_empty());
+    one.types(port, &code);
+    until("the key", || one.engine.remote_settings().station.is_some() && station.engine.remote_settings().remotes.len() == 1);
+    // It is used up.
+    let found = one.engine.guest.view().found[0].clone();
+    two.engine.guest.join(&found, &code);
+    until("the answer", || two.said().contains("code is over"));
+    assert!(station.engine.remote_settings().remotes.len() == 1 && station.engine.host.view().code.is_none());
+    // Three wrong ones are enough.
+    let code = station.code();
+    let wrong = if code == "123456" { "654321" } else { "123456" };
+    for _ in 0..3 {
+        two.types(port, wrong);
+    }
+    until("the end of the code", || station.engine.host.view().code.is_none());
+    two.engine.guest.join(&found, &code);
+    until("the answer", || !two.engine.guest.view().joining);
+    assert!(two.engine.remote_settings().station.is_none(), "the right one does not help any more");
+    // The key is not in the settings as it is.
+    let keys = [&station, &one].map(|p| std::fs::read_to_string(p.folder.join("armchaircopy.json")).unwrap_or_default());
+    assert!(!keys.iter().any(|k| k.contains(&code)));
+    [one, two].into_iter().for_each(Pc::end);
+    station.end();
+}
+
+/// Rule 2: a remote can be taken out.
+#[test]
+fn a_removed_remote_is_out_at_once() {
+    let (station, _, laptop, line) = pair(|_| ());
+    laptop.steers();
+    laptop.act(Act::Sending(true));
+    until("sending", || station.is_on());
+    station.engine.change(|c| c.remote.remotes.clear());
+    until("the end", || !station.is_on() && station.lock(|s| s.steered.is_none()));
+    until("the laptop to know", || laptop.engine.guest.mirror().is_none());
+    assert!(laptop.said().contains("removed this PC"), "{}", laptop.said());
+    laptop.engine.guest.start();
+    wait(3000);
+    assert!(laptop.engine.guest.mirror().is_none() && station.lock(|s| s.steered.is_none()));
+    end(station, laptop, line);
+}
+
+/// Rule 3.
+#[test]
+fn a_remote_only_turns_sending_on_with_the_tick() {
+    let (station, _, laptop, line) = pair(|c| (c.remote.may_send, c.click_sends) = (false, true));
+    let m = laptop.steers();
+    assert!(!laptop.engine.guest.steer().unwrap().may_send);
+    let note = || m.lock().note.clone().map(|n| n.1).unwrap_or_default();
+    laptop.act(Act::Sending(true));
+    until("the refusal", || note().contains("only turned on at the station PC"));
+    // It can prepare. The click that also turns sending on does not do that here.
+    laptop.act(Act::answer(now() - 20_000, &heard("CQ K1ABC FN42")));
+    until("the contact", || station.lock(|s| s.sequence.with().is_some()));
+    laptop.act(Act::Tune(true));
+    wait(300);
+    assert!(!station.is_on() && station.lock(|s| s.on_air.is_none()));
+    // Somebody at the station turns it on. From then on the remote changes nothing that goes out, but it can stop.
+    station.engine.act(Act::Sending(true), now());
+    laptop.act(Act::Frequency(7_074_000));
+    until("the refusal", || note().contains("only somebody at the station PC"));
+    m.change(|c| c.listen_hz = 800.0);
+    until("something harmless", || station.engine.config().listen_hz == 800.0);
+    m.change(|c| c.send_hz = 800.0);
+    wait(500);
+    assert!(station.is_on() && station.engine.config().band == "20m" && station.engine.config().send_hz == 1500.0);
+    until("the old place back on the screen", || m.config().send_hz == 1500.0);
+    laptop.act(Act::Sending(false));
+    until("off", || !station.is_on());
+    // With the tick it can. Without it again, what it turned on goes off.
+    station.engine.change(|c| c.remote.may_send = true);
+    until("the tick", || laptop.engine.guest.steer().unwrap().may_send);
+    laptop.act(Act::Sending(true));
+    until("on", || station.is_on());
+    station.engine.change(|c| c.remote.may_send = false);
+    until("off", || !station.is_on());
+    end(station, laptop, line);
+}
+
+/// Rule 4.
+#[test]
+fn sending_is_off_at_every_start() {
+    let (station, _, laptop, line) = pair(|_| ());
+    laptop.engine.change(|c| c.remote.at_start = true);
+    laptop.steers();
+    laptop.act(Act::Sending(true));
+    until("sending", || station.is_on());
+    let Pc { folder, engine } = station;
+    engine.shut_down();
+    assert!(!engine.lock().switch.is_on());
+    // The same station starts again, and the laptop finds it by itself.
+    let station = Pc::start(folder);
+    line.station.store(station.port(), Relaxed);
+    until("the line", || station.lock(|s| s.steered.is_some()));
+    // The laptop starts again, too. It steers at once, because it has the tick for that.
+    let Pc { folder, engine } = laptop;
+    engine.shut_down();
+    let laptop = Pc::start(folder);
+    until("the screen", || laptop.engine.guest.mirror().is_some());
+    wait(1000);
+    assert!(!station.is_on() && !laptop.engine.guest.mirror().unwrap().lock().switch.is_on() && !laptop.is_on());
+    end(station, laptop, line);
+}
+
+/// Rule 5, and what the laptop shows meanwhile.
+#[test]
+fn a_silent_remote_turns_sending_off_halfway_a_message() {
+    let (station, air, laptop, line) = pair(|c| c.remote.silence_s = 5);
+    let m = laptop.steers();
+    laptop.act(Act::Sending(true));
+    until("sending", || station.is_on() && m.lock().switch.is_on());
+    wait(6000);
+    assert!(station.is_on(), "a remote that is there and does nothing keeps it on");
+    halfway(&station, &air);
+    line.broken.store(true, Relaxed);
+    let start = Instant::now();
+    until("the laptop to see it", || matches!(laptop.line(), Line::Lost(_)));
+    assert!(station.is_on() && start.elapsed() < Duration::from_secs(4));
+    // It cannot start anything now.
+    laptop.act(Act::CallCq);
+    m.change(|c| c.send_hz = 333.0);
+    until("the end", || !station.is_on());
+    let took = start.elapsed().as_millis();
+    assert!((4500..5300).contains(&took), "{took} ms");
+    let all = air.0.lock().unwrap().clone();
+    assert!(all.len() == 1 && all[0].1 == "stop" && station.lock(|s| s.on_air.is_none()), "{all:?}");
+    assert!(station.lock(|s| s.note.clone().unwrap().1.contains("was silent for 5 seconds")));
+    // The line is back. The laptop steers again by itself, and sending stays off.
+    line.broken.store(false, Relaxed);
+    until("the line", || station.lock(|s| s.steered.is_some()) && laptop.line() == Line::Good);
+    let m = laptop.engine.guest.mirror().unwrap();
+    until("the new screen", || !m.lock().switch.is_on());
+    wait(500);
+    assert!(!station.is_on() && station.lock(|s| s.sequence.step().is_none()) && station.engine.config().send_hz == 1500.0);
+    end(station, laptop, line);
+}
+
+/// Rule 5: a remote that does not hear the station cannot see what goes on there, so that is silence too.
+#[test]
+fn it_is_also_off_when_only_one_way_is_broken_or_sending_was_turned_on_at_the_station() {
+    let (station, _, laptop, line) = pair(|c| c.remote.silence_s = 5);
+    laptop.steers();
+    station.engine.act(Act::Sending(true), now());
+    line.broken_there.store(true, Relaxed);
+    let start = Instant::now();
+    until("the end", || !station.is_on());
+    assert!((4500..5300).contains(&start.elapsed().as_millis()));
+    end(station, laptop, line);
+}
+
+/// Rule 6: from the laptop, on a line that loses more than half.
+#[test]
+fn stop_comes_through_a_bad_line() {
+    let (station, air, laptop, line) = pair(|c| c.remote.silence_s = 60);
+    let m = laptop.steers();
+    laptop.act(Act::Sending(true));
+    until("sending", || station.is_on() && m.lock().switch.is_on());
+    halfway(&station, &air);
+    line.loses.store(100, Relaxed);
+    laptop.act(Act::Sending(false));
+    for _ in 0..50 {
+        // The station did not hear it, and the laptop does not say that it did.
+        let s = laptop.engine.guest.steer().unwrap();
+        assert!(station.is_on() && s.stopping.sending && m.lock().switch.is_on());
+        wait(20);
+    }
+    line.loses.store(60, Relaxed);
+    line.delay_ms.store(300, Relaxed);
+    let start = Instant::now();
+    until("the stop", || !station.is_on());
+    assert!(start.elapsed() < Duration::from_secs(3), "{:?}", start.elapsed());
+    assert!(air.0.lock().unwrap().iter().any(|(_, t)| t == "stop"));
+    until("the word of the station", || !laptop.engine.guest.steer().unwrap().stopping.sending);
+    assert!(!m.lock().switch.is_on(), "only now the laptop says that it is off");
+    end(station, laptop, line);
+}
+
+/// Rule 6: a stop at the station counts for what is still under way from the laptop.
+#[test]
+fn a_stop_at_the_station_wins_from_what_is_under_way() {
+    let (station, _, laptop, line) = pair(|_| ());
+    laptop.steers();
+    line.delay_ms.store(700, Relaxed);
+    wait(300);
+    laptop.act(Act::Sending(true));
+    laptop.act(Act::CallCq);
+    // It has not come yet, and somebody at the station says no.
+    station.engine.act(Act::Sending(false), now());
+    wait(4000);
+    assert!(!station.is_on() && station.lock(|s| s.sequence.step().is_none()));
+    // A click after that is a new one.
+    laptop.act(Act::Sending(true));
+    until("sending", || station.is_on());
+    // And the other way around: a stop on the laptop also stops what it asked before.
+    laptop.act(Act::Sending(false));
+    until("off", || !station.is_on());
+    laptop.act(Act::Sending(true));
+    laptop.act(Act::Sending(false));
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(4) {
+        wait(10);
+    }
+    assert!(!station.is_on());
+    // Whoever sits at the station can end it with one click.
+    laptop.act(Act::Sending(true));
+    until("sending", || station.is_on());
+    station.engine.stop_remote();
+    assert!(!station.is_on() && station.lock(|s| s.steered.is_none()));
+    until("the laptop to know", || laptop.engine.guest.mirror().is_none());
+    assert!(laptop.said().contains("ended the remote control"));
+    wait(2000);
+    assert!(station.lock(|s| s.steered.is_none()), "it does not come back by itself");
+    laptop.steers();
+    assert!(!station.is_on());
+    end(station, laptop, line);
+}
+
+/// Rule 7: everything that was ever said is said again.
+#[test]
+fn an_old_command_does_nothing() {
+    let (station, _, laptop, line) = pair(|c| c.remote.silence_s = 60);
+    laptop.steers();
+    laptop.act(Act::Sending(true));
+    until("sending", || station.is_on());
+    laptop.act(Act::CallCq);
+    until("the CQ", || station.lock(|s| s.sequence.step().is_some()));
+    laptop.act(Act::Stop);
+    laptop.act(Act::Sending(false));
+    until("off", || !station.is_on() && !laptop.engine.guest.steer().unwrap().stopping.sending);
+    let again = |line: &Between| {
+        let seen = line.seen.lock().unwrap().clone();
+        for p in &seen {
+            line.back.send_to(p, ("127.0.0.1", station.port())).unwrap();
+        }
+        seen.len()
+    };
+    wait(500);
+    assert!(again(&line) > 8, "joining, the clicks and the stops");
+    wait(1000);
+    assert!(!station.is_on() && station.lock(|s| s.sequence.step().is_none()));
+    // Also when the station is a new program, that never heard any of it.
+    laptop.engine.guest.end();
+    until("the end", || station.lock(|s| s.steered.is_none()));
+    again(&line);
+    wait(1000);
+    assert!(!station.is_on() && station.lock(|s| s.steered.is_none()));
+
+    // What hangs about on the way for too long is not done either.
+    laptop.steers();
+    line.delay_ms.store(10_500, Relaxed);
+    laptop.act(Act::Sending(true));
+    wait(300);
+    line.delay_ms.store(0, Relaxed);
+    line.broken_there.store(true, Relaxed);
+    wait(12_500);
+    line.broken_there.store(false, Relaxed);
+    wait(2500);
+    assert!(!station.is_on(), "a click of thirteen seconds ago");
+    end(station, laptop, line);
+}
+
+/// Rule 8.
+#[test]
+fn one_remote_steers_at_a_time() {
+    let (station, _, one, line) = pair(|_| ());
+    let two = Pc::new("", |_| ());
+    two.joins(&station, station.port());
+    one.steers();
+    until("who steers", || station.engine.host.view().lines.iter().any(|l| l.1 == host::Line::Good));
+    two.engine.guest.start();
+    until("the answer", || two.said().contains("Only one PC can do that at a time"));
+    assert!(two.engine.guest.mirror().is_none());
+    // The station's own screen always works.
+    station.engine.act(Act::Frequency(7_074_000), now());
+    station.engine.act(Act::Sending(true), now());
+    assert!(station.is_on() && station.engine.config().band == "40m");
+    let m = one.engine.guest.mirror().unwrap();
+    until("the same on the remote", || m.config().band == "40m" && m.lock().switch.is_on());
+    one.engine.guest.end();
+    until("the end", || station.lock(|s| s.steered.is_none()));
+    assert!(station.is_on(), "it was turned on at the station, and stays on");
+    two.steers();
+    two.end();
+    end(station, one, line);
+}
+
+/// Rule 11.
+#[test]
+fn another_version_does_not_steer() {
+    let (station, _, laptop, line) = pair(|_| ());
+    for (theirs, update) in [("99.0.0", "Update the program on this PC first"), ("0.1.0", "Update the program on ")] {
+        *station.engine.host.version.lock().unwrap() = theirs.into();
+        laptop.engine.guest.start();
+        until("the answer", || laptop.said().contains(update));
+        assert!(laptop.said().contains(theirs) && laptop.engine.guest.mirror().is_none() && station.lock(|s| s.steered.is_none()));
+        wait(700);
+    }
+    *station.engine.host.version.lock().unwrap() = env!("CARGO_PKG_VERSION").into();
+    laptop.steers();
+    end(station, laptop, line);
+}
+
+/// Through a VPN far away: two seconds for every packet, and some get lost.
+#[test]
+fn a_slow_line_that_loses_packets_still_works() {
+    let (station, _, laptop, line) = pair(|_| ());
+    line.delay_ms.store(2000, Relaxed);
+    line.loses.store(10, Relaxed);
+    station.lock(|s| {
+        for i in 0..200 {
+            let texts: Vec<Heard> = (0..20).map(|k| heard(&format!("CQ K{}{}ABC FN42", k % 10, (b'A' + (i % 26) as u8) as char))).collect();
+            s.heard(Mode::Ft8.period_of(now()) - (200 - i) * 15_000, texts, now());
+        }
+    });
+    let m = laptop.steers();
+    until("all of it", || m.lock().periods.len() == 200);
+    assert!(matches!(laptop.line(), Line::Slow(ms) if (1800..3500).contains(&ms)), "{:?}", laptop.line());
+    laptop.act(Act::Sending(true));
+    until("sending", || station.is_on());
+    laptop.act(Act::CallCq);
+    until("the CQ", || m.lock().sequence.step().is_some());
+    // Longer than the station allows a remote to be silent, and it is not.
+    wait(16_000);
+    assert!(station.is_on() && station.lock(|s| s.steered.is_some()) && (m.now() - now()).abs() < 1000);
+    laptop.act(Act::Sending(false));
+    until("off", || !station.is_on());
+    end(station, laptop, line);
+}
+
+#[test]
+fn the_sound_for_a_caller_is_on_the_laptop() {
+    struct Heard(Arc<AtomicU32>);
+    impl Speaker for Heard {
+        fn outputs(&mut self) -> (Vec<String>, Option<String>) {
+            (vec!["Speakers".into()], Some("Speakers".into()))
+        }
+        fn play(&mut self, _: &str, _: Vec<f32>) -> anyhow::Result<()> {
+            self.0.fetch_add(1, Relaxed);
+            Ok(())
+        }
+    }
+    let (station, _, laptop, line) = pair(|_| ());
+    let count = Arc::new(AtomicU32::new(0));
+    *laptop.engine.speaker.lock().unwrap() = Box::new(Heard(count.clone()));
+    laptop.engine.change(|c| c.bell.on = true);
+    laptop.steers();
+    station.lock(|s| s.heard(Mode::Ft8.period_of(now()) - 15_000, vec![heard("PA0BWL W9XYZ EN37")], now()));
+    until("the sound", || count.load(Relaxed) == 1);
+    wait(800);
+    assert_eq!(count.load(Relaxed), 1);
+    end(station, laptop, line);
+}

@@ -16,6 +16,7 @@ use crate::decoder::Depth;
 use crate::mode::Mode;
 use crate::places::{self, Place, Region, band_of};
 use crate::radio::RadioSettings;
+use crate::remote::RemoteSettings;
 use crate::pages::Site;
 use crate::sound::bell::Bell;
 use crate::sound::device::Side;
@@ -342,6 +343,8 @@ pub struct Config {
     pub ask_time_server: bool,
     /// Whether there is a newer version of the program.
     pub updates: Looking,
+    /// Steering this PC from another one, or another one from here.
+    pub remote: RemoteSettings,
     pub look: Look,
     /// How large everything on the screen is. 1 is normal.
     pub size: f32,
@@ -417,7 +420,7 @@ pub const HIGHEST_SEND_HZ: f32 = 2900.0;
 pub const LOWEST_BEACON_HZ: f32 = 1405.0;
 pub const HIGHEST_BEACON_HZ: f32 = 1589.0;
 /// These belong to this PC and not to one set of settings.
-const COMMON: [&str; 9] = ["updates", "id", "station", "line", "look", "size", "language", "bell", "others"];
+const COMMON: [&str; 10] = ["updates", "remote", "id", "station", "line", "look", "size", "language", "bell", "others"];
 
 impl Default for Config {
     fn default() -> Self {
@@ -486,6 +489,7 @@ impl Default for Config {
             bell: Bell::default(),
             ask_time_server: true,
             updates: Looking::default(),
+            remote: RemoteSettings::default(),
             look: Look::Windows,
             size: 1.0,
             text_size: 15.0,
@@ -544,7 +548,7 @@ impl Config {
     }
 
     /// Whatever was in the file, the program can work with it.
-    fn repair(&mut self) {
+    pub fn repair(&mut self) {
         let fix = |v: &mut f32, from: f32, to: f32, usual: f32| *v = if v.is_finite() { v.clamp(from, to) } else { usual };
         fix(&mut self.send_hz, LOWEST_SEND_HZ, HIGHEST_SEND_HZ, 1500.0);
         fix(&mut self.listen_hz, LOWEST_SEND_HZ, HIGHEST_SEND_HZ, 1500.0);
@@ -560,6 +564,7 @@ impl Config {
         fix(&mut self.fall.to_hz, self.fall.from_hz + 500.0, 5000.0, 3000.0);
         self.fall.seconds = self.fall.seconds.clamp(15, 240);
         self.rules.tries = self.rules.tries.clamp(1, 60);
+        self.remote.silence_s = self.remote.silence_s.clamp(crate::remote::SILENCE_S.0, crate::remote::SILENCE_S.1);
         self.beacon.percent = self.beacon.percent.min(100);
         self.look_near_hz = self.look_near_hz.min(1000);
         if !is_power(self.beacon.dbm) {

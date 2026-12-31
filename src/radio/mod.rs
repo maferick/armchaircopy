@@ -141,7 +141,7 @@ impl RadioSettings {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct RadioView {
     /// In Hz. None: not known, or it is changing.
     pub frequency: Option<u64>,

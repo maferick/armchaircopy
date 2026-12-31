@@ -326,7 +326,7 @@ impl Window {
         match what {
             Do::Answer(at, h) | Do::Anyway(at, h) => {
                 self.asking = None;
-                e.answer(at, &h);
+                e.answer(at, &h, true);
             }
             Do::CallCq => e.lock().call_cq(now),
             Do::Stop => e.lock().stop(now),

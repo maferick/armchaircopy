@@ -53,6 +53,11 @@ impl ClockCheck {
         self.server = Some((now, fast));
     }
 
+    /// On the screen of a remote, the station tells what it knows about its own clock.
+    pub fn station_says(&mut self, fast: Option<f32>) {
+        *self = ClockCheck { searched: fast, ..ClockCheck::default() };
+    }
+
     /// The messages of a period, by text and lateness.
     pub fn heard<'a>(&mut self, period: Ms, messages: impl Iterator<Item = (&'a Message, f32)>) {
         for (m, dt) in messages {

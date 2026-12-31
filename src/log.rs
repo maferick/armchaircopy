@@ -7,6 +7,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
 
 use crate::contact::Contact;
 use crate::message::{base, report, same_station};
@@ -14,7 +15,7 @@ use crate::mode::Mode;
 use crate::time::{Ms, clock, date, parse};
 
 /// One line of the log.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
     pub call: String,
     pub grid: Option<String>,
@@ -225,6 +226,11 @@ impl Log {
     pub fn in_memory(entries: Vec<Entry>) -> Log {
         let worked = entries.iter().map(|e| (base(&e.call).to_string(), e.band.clone())).collect();
         Log { path: None, length: 0, entries, worked }
+    }
+
+    /// On the screen of a remote: these are the contacts of the station.
+    pub fn show(&mut self, entries: Vec<Entry>) {
+        *self = Log::in_memory(entries);
     }
 
     pub fn path(&self) -> Option<&Path> {
