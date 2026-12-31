@@ -243,7 +243,7 @@ pub fn read_rows(b: &[u8]) -> Option<(bool, Vec<Row>)> {
     let b = super::wire::unsqueeze(b)?;
     let (older, b) = b.split_first()?;
     let row = |r: &[u8]| Some(Row { at: Ms::from_le_bytes(r[..8].try_into().ok()?), levels: r[8..].iter().map(|l| l << 3 | l >> 2).collect() });
-    Some((*older == 1, b.chunks_exact(8 + BINS).filter_map(row).collect()))
+    Some((*older == 1, b.as_chunks::<{ 8 + BINS }>().0.iter().filter_map(|r| row(r)).collect()))
 }
 
 /// Puts rows in the waterfall of the remote.

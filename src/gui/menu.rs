@@ -7,6 +7,7 @@ use armchaircopy::config::Config;
 use armchaircopy::contact::{Step, Turn};
 use armchaircopy::mode::Mode;
 use armchaircopy::places::{self, band_of};
+use armchaircopy::remote::act::Act;
 use armchaircopy::station::Station;
 use armchaircopy::time::Ms;
 
@@ -57,6 +58,15 @@ pub const KEYS: [(&str, &str); 35] = [
 
 /// What the examples are.
 pub const EXAMPLE: &str = "A recording of a busy band, from the makers of these modes. The first time it is fetched from the internet.";
+
+/// A line in the menu, with its key.
+fn item(ui: &mut Ui, text: &str, key: &str, on: bool) -> bool {
+    let clicked = ui.add_enabled(on, egui::Button::new(tr(text)).shortcut_text(key)).clicked();
+    if clicked {
+        ui.close();
+    }
+    clicked
+}
 
 impl Window {
     pub fn next_recording(&mut self, all: bool) {
@@ -136,34 +146,36 @@ impl Window {
         let key = |m: Modifiers, k: Key| ui.input(|i| i.key_pressed(k) && i.modifiers.matches_exact(m));
         let (alt, shift, none) = (Modifiers::ALT, Modifiers::SHIFT, Modifiers::NONE);
         if key(alt, Key::N) {
-            self.todo.push(Do::Sending(!s.switch.is_on()));
+            self.sending_key(s);
         }
         if key(alt, Key::H) {
-            self.todo.extend([Do::Stop, Do::Sending(false)]);
+            self.want(Act::Stop);
+            self.want(Act::Sending(false));
         }
-        if key(alt, Key::M) {
+        // The sound is that of the station, while this PC steers one.
+        if key(alt, Key::M) && self.steer.is_none() {
             self.work(|e, _| e.listen(true));
         }
-        if key(alt, Key::S) {
+        if key(alt, Key::S) && self.steer.is_none() {
             self.work(|e, _| e.listen(false));
         }
         if key(alt, Key::T) {
             self.tune(s);
         }
         if key(alt, Key::D) || key(shift, Key::D) && ui.ctx().memory(|m| m.focused().is_none()) {
-            self.work(|e, _| e.decode_again());
+            self.want(Act::DecodeAgain);
         }
         if key(alt, Key::E) {
-            self.work(|e, _| e.lock().erase());
+            self.want(Act::Erase);
         }
         if key(alt, Key::Q) {
-            self.work(|e, now| e.lock().log_now(now));
+            self.want(Act::LogNow);
         }
         if key(alt, Key::C) {
             self.change(|c| c.rules.respond = c.rules.respond.next());
         }
         if key(alt, Key::G) {
-            self.work(|e, now| e.lock().choose(Step::Answer, now));
+            self.want(Act::Choose { step: Step::Answer, at_once: false });
         }
         if key(alt, Key::O) {
             self.open_settings(Page::Station);
@@ -171,7 +183,7 @@ impl Window {
         if key(alt, Key::R) || key(ctrl, Key::R) {
             let rrr = key(ctrl, Key::R);
             self.change(move |c| c.rules.rrr = rrr);
-            self.work(|e, now| e.lock().choose(Step::RogerBye, now));
+            self.want(Act::Choose { step: Step::RogerBye, at_once: false });
         }
         if key(ctrl, Key::E) {
             self.change(|c| c.rules.turn = Turn::Even);
@@ -185,7 +197,7 @@ impl Window {
         if key(ctrl, Key::L) {
             (self.view, self.extra) = (View::Main, Some(Extra::Call));
         }
-        if key(ctrl, Key::O) {
+        if key(ctrl, Key::O) && self.steer.is_none() {
             self.open_recording();
         }
         let steps = [Step::Answer, Step::Report, Step::RReport, Step::RogerBye, Step::Bye, Step::Cq];
@@ -193,10 +205,7 @@ impl Window {
             let step = steps[i];
             if key(alt, n) || key(ctrl, n) || s.set.keys_send && key(none, [Key::F1, Key::F2, Key::F3, Key::F4, Key::F5, Key::F6][i]) {
                 let at_once = key(alt, n);
-                self.work(move |e, now| {
-                    let mut s = e.lock();
-                    if at_once { s.choose_now(step, now) } else { s.choose(step, now) }
-                });
+                self.want(Act::Choose { step, at_once });
             }
         }
         if !s.set.keys_send {
@@ -208,7 +217,7 @@ impl Window {
             }
             if key(none, Key::F4) {
                 self.selected = None;
-                self.todo.push(Do::Stop);
+                self.want(Act::Stop);
             }
             if key(none, Key::F6) {
                 self.next_recording(false);
@@ -238,8 +247,7 @@ impl Window {
                 });
             }
             if key(ctrl_shift, k) {
-                let hz = s.set.dial.saturating_add_signed(way as i64 * 2000);
-                self.work(move |e, _| e.choose_frequency(hz));
+                self.want(Act::Frequency(s.set.dial.saturating_add_signed(way as i64 * 2000)));
             }
         }
         for (k, up) in [(Key::PageUp, true), (Key::PageDown, false)] {
@@ -248,7 +256,7 @@ impl Window {
                 let other = |p: &&&armchaircopy::places::Place| band_of(p.hz) != Some(&s.set.band) && (p.hz > s.set.dial) == up;
                 let next = if up { all.iter().find(other) } else { all.iter().rev().find(other) };
                 if let Some(hz) = next.map(|p| p.hz) {
-                    self.work(move |e, _| e.choose_frequency(hz));
+                    self.want(Act::Frequency(hz));
                 }
             }
         }
@@ -256,7 +264,7 @@ impl Window {
 
     pub fn tune(&mut self, s: &Station) {
         let on = !s.on_air.as_ref().is_some_and(|a| a.tuning);
-        self.work(move |e, now| e.lock().tune(on, now));
+        self.want(Act::Tune(on));
     }
 
     /// A line in the menu that asks once more before it does something that cannot be undone.
@@ -278,17 +286,13 @@ impl Window {
         let r = ui.menu_button(icon::LIST, |ui| {
             // It stays open after a click, so that a second one can say yes.
             ui.set_min_width(230.0);
-            let item = |ui: &mut Ui, text: &str, key: &str, on: bool| {
-                let clicked = ui.add_enabled(on, egui::Button::new(tr(text)).shortcut_text(key)).clicked();
-                if clicked {
-                    ui.close();
-                }
-                clicked
-            };
-            if item(ui, "Open a recording...", "Ctrl+O", true) {
+            // While this PC steers another one, the sound and the files are at that PC.
+            let own = self.steer.is_none();
+            if own && item(ui, "Open a recording...", "Ctrl+O", true) {
                 self.open_recording();
             }
             let more = !self.engine.after_the_last().is_empty();
+            if own {
             ui.menu_button(tr("Listen to an example"), |ui| {
                 for m in Mode::ALL {
                     if ui.button(tr(m.family())).on_hover_text(tr(EXAMPLE)).clicked() {
@@ -297,23 +301,42 @@ impl Window {
                     }
                 }
             });
-            if item(ui, "Next recording", "F6", more) {
+            }
+            if own && item(ui, "Next recording", "F6", more) {
                 self.next_recording(false);
             }
-            if item(ui, "All other recordings in that folder", "Shift+F6", more) {
+            if own && item(ui, "All other recordings in that folder", "Shift+F6", more) {
                 self.next_recording(true);
             }
-            if item(ui, "Decode the last period again", "Alt+D", true) {
-                self.work(|e, _| e.decode_again());
+            if item(ui, "Decode the last period again", "Alt+D", !self.is_lost()) {
+                self.want(Act::DecodeAgain);
             }
-            if item(ui, "Empty the list of messages", "Alt+E", true) {
-                self.work(|e, _| e.lock().erase());
+            if item(ui, "Empty the list of messages", "Alt+E", !self.is_lost()) {
+                self.want(Act::Erase);
             }
             ui.separator();
-            self.special_menu(ui, config);
-            if item(ui, "Put this contact in the log", "Alt+Q", s.sequence.with().is_some()) {
-                self.work(|e, now| e.lock().log_now(now));
+            ui.add_enabled_ui(!self.is_lost(), |ui| self.special_menu(ui, config));
+            if item(ui, "Put this contact in the log", "Alt+Q", s.sequence.with().is_some() && !self.is_lost()) {
+                self.want(Act::LogNow);
             }
+            if own {
+                self.files_menu(ui, config);
+            }
+            ui.separator();
+            if item(ui, "Guide", "", true) {
+                self.view = View::Guide;
+            }
+            if item(ui, "Keys", "F1", true) {
+                self.open_settings(Page::Program);
+            }
+        });
+        if r.inner.is_none() {
+            self.sure = None;
+        }
+    }
+
+    /// What there is to do with the log and the other files of this PC.
+    fn files_menu(&mut self, ui: &mut Ui, config: &Config) {
             if item(ui, "Take over another log...", "", true) {
                 self.pick_log();
             }
@@ -369,16 +392,5 @@ impl Window {
                     }
                 });
             }
-            ui.separator();
-            if item(ui, "Guide", "", true) {
-                self.view = View::Guide;
-            }
-            if item(ui, "Keys", "F1", true) {
-                self.open_settings(Page::Program);
-            }
-        });
-        if r.inner.is_none() {
-            self.sure = None;
-        }
     }
 }

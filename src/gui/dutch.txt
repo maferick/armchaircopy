@@ -2276,3 +2276,189 @@ niets erbij
 {} erbij, toen gestopt voor de volgende periode
 {} more
 {} erbij
+
+# Remote control
+Remote control
+Op afstand
+Let another PC steer this one
+Laat een andere pc deze besturen
+Steer another PC from here
+Bestuur een andere pc vanaf hier
+Allow remote control of this PC
+Sta toe dat deze pc op afstand bestuurd wordt
+Off at first. It can only be turned on here, at this PC.
+Staat eerst uit. Dit kan alleen hier aan, bij deze pc.
+A remote may also turn sending on
+Een pc op afstand mag ook het zenden aanzetten
+Without this tick a remote can look along and prepare, and the transmitter stays with this PC.
+Zonder dit vinkje kan een pc op afstand meekijken en voorbereiden, en blijft de zender bij deze pc.
+Sending goes off when the remote is silent for
+Zenden gaat uit als de pc op afstand niets laat horen gedurende
+Remotes
+Pc's op afstand
+steering now, line is good
+bestuurt nu, de verbinding is goed
+steering now, line is slow
+bestuurt nu, de verbinding is traag
+silent now
+laat nu niets horen
+there now
+nu aanwezig
+It cannot steer this PC any more. To come back, it needs a new code.
+Die kan deze pc dan niet meer besturen. Om terug te komen is een nieuwe code nodig.
+Add a remote
+Voeg een pc op afstand toe
+Code for the remote
+Code voor de andere pc
+good for two minutes, and for one remote
+geldt twee minuten, en voor één pc
+good for {} more seconds, and for one remote
+geldt nog {} seconden, en voor één pc
+Where a remote finds this PC
+Waar een andere pc deze vindt
+On your home network it finds this PC by itself. Through a VPN, type one of these addresses there.
+Op je eigen netwerk vindt die deze pc vanzelf. Typ daar bij een VPN een van deze adressen.
+home network
+eigen netwerk
+VPN
+VPN
+This PC is on no network now.
+Deze pc zit nu op geen enkel netwerk.
+On the station PC, open Settings, Remote control and click "Add a remote". Then type the code that it shows.
+Open op de pc van het station Instellingen, Op afstand en klik op "Voeg een pc op afstand toe". Typ dan de code die daar verschijnt.
+found on your network
+gevonden op je netwerk
+Looking for a PC with Armchair Copy on your network...
+Zoekt een pc met Armchair Copy op je netwerk...
+At this address
+Op dit adres
+for a VPN
+bij een VPN
+Nobody answers there now. Is remote control allowed on that PC, and is the VPN on?
+Daar antwoordt nu niemand. Is besturen op afstand op die pc toegestaan, en staat de VPN aan?
+{} shows no code now.
+{} toont nu geen code.
+Joined
+Doet mee
+To come back, you need a new code from that PC.
+Om terug te komen heb je een nieuwe code van die pc nodig.
+Leave
+Verlaat
+asking...
+vraagt het...
+Steer {}
+Bestuur {}
+Steer {} as soon as the program starts
+Bestuur {} zodra het programma start
+Stop steering
+Stop met besturen
+Stop remote control
+Stop besturen op afstand
+You are steering {}
+Je bestuurt {}
+Its radio, its log, its Contacts list.
+De radio, het log en de lijst Contacten van die pc.
+{} is steering this PC
+{} bestuurt deze pc
+Everything works here too. A stop from either side counts at once.
+Alles werkt hier ook. Een stop van een van beide kanten telt meteen.
+Line is good
+De verbinding is goed
+Line is slow: what you see is {} old
+Trage verbinding: wat je ziet is {} oud
+1 second
+1 seconde
+No line
+Geen verbinding
+No line to {}
+Geen verbinding met {}
+No line to {} for {} seconds
+Geen verbinding met {}, al {} seconden
+Trying again. {} turns sending off by itself after {} seconds of silence.
+Probeert het opnieuw. {} zet het zenden zelf uit na {} seconden stilte.
+What you see is from {}.
+Wat je ziet is van {}.
+Sending: not known
+Zenden: niet bekend
+Stopping...
+Stopt...
+Turning on...
+Gaat aan...
+This PC cannot reach {} now, so it does not say on or off.
+Deze pc kan {} nu niet bereiken, en zegt daarom niet of het aan of uit staat.
+This PC tells {} to stop, until it says that it did.
+Deze pc zegt tegen {} dat het moet stoppen, tot die zegt dat het gestopt is.
+{} did not answer yet.
+{} heeft nog niet geantwoord.
+Turned on from {}. {}
+Aangezet vanaf {}. {}
+Goes to the radio on {}.
+Gaat naar de radio op {}.
+Only somebody at {} can turn it on. There is a tick for that in its settings, Remote control.
+Alleen iemand bij {} kan dit aanzetten. Daar is een vinkje voor in de instellingen op die pc, Op afstand.
+Clock of {} is right
+Klok van {} loopt gelijk
+Clock of {} is not checked yet
+Klok van {} nog niet gecontroleerd
+The clock of {} is {} too {}. {}
+De klok van {} loopt {} {}. {}
+The other settings on this page can only be changed at {} itself.
+De andere instellingen op deze pagina kunnen alleen bij {} zelf veranderd worden.
+These settings can only be changed at {} itself.
+Deze instellingen kunnen alleen bij {} zelf veranderd worden.
+First stop steering. Then you can play a recording here.
+Stop eerst met besturen. Dan kun je hier een opname afspelen.
+There is no line to the station now.
+Er is nu geen verbinding met het station.
+Not done: this PC does not steer the station any more.
+Niet gedaan: deze pc bestuurt het station niet meer.
+Not done: it came too late at the station.
+Niet gedaan: het kwam te laat aan bij het station.
+Not done: somebody at the station stopped just before that.
+Niet gedaan: iemand bij het station stopte net daarvoor.
+Not done: sending is only turned on at the station PC.
+Niet gedaan: zenden kan alleen aan bij de pc van het station.
+Not done: sending is on, and only somebody at the station PC can change what goes out.
+Niet gedaan: het zenden staat aan, en alleen iemand bij de pc van het station kan veranderen wat er uitgaat.
+{} steers this PC now.
+{} bestuurt deze pc nu.
+{} does not steer this PC any more.
+{} bestuurt deze pc niet meer.
+{} is joined.
+{} doet nu mee.
+Not joined: {}.
+Niet gelukt: {}.
+Three wrong codes were typed. Click "Add a remote" again for a new one.
+Er zijn drie verkeerde codes getypt. Klik weer op "Voeg een pc op afstand toe" voor een nieuwe.
+The two minutes are over. Click "Add a remote" again for a new code.
+De twee minuten zijn om. Klik weer op "Voeg een pc op afstand toe" voor een nieuwe code.
+Another program on this PC uses port {}, so no remote can find this PC now.
+Een ander programma op deze pc gebruikt poort {}, dus geen andere pc kan deze nu vinden.
+That is not the code. Look again at the other PC, and type it once more.
+Dat is niet de code. Kijk nog eens op de andere pc, en typ hem opnieuw.
+Three wrong codes were typed. Click "Add a remote" on the other PC again for a new one.
+Er zijn drie verkeerde codes getypt. Klik op de andere pc weer op "Voeg een pc op afstand toe" voor een nieuwe.
+That code is over. Click "Add a remote" on the other PC again for a new one.
+Die code geldt niet meer. Klik op de andere pc weer op "Voeg een pc op afstand toe" voor een nieuwe.
+That PC cannot have more remotes.
+Die pc kan niet meer pc's op afstand hebben.
+The other PC does not answer. Look whether "Allow remote control of this PC" is on there, and whether Windows lets the program use your network.
+De andere pc antwoordt niet. Kijk of "Sta toe dat deze pc op afstand bestuurd wordt" daar aan staat, en of het programma van Windows je netwerk mag gebruiken.
+The key for that PC cannot be opened by this user of Windows. Join it once more with a code.
+De sleutel voor die pc gaat niet open voor deze gebruiker van Windows. Doe opnieuw mee met een code.
+{} steers {} now. Only one PC can do that at a time.
+{} bestuurt {} nu. Dat kan maar één pc tegelijk.
+Somebody at {} ended the remote control.
+Iemand bij {} heeft het besturen op afstand gestopt.
+{} removed this PC from its list. To steer it again, join it with a new code.
+{} heeft deze pc uit de lijst gehaald. Doe opnieuw mee met een nieuwe code om die pc weer te besturen.
+Sending went off: {} was silent for {} seconds.
+Het zenden ging uit: {} liet {} seconden niets horen.
+The remote control ended: {} was silent for {} seconds.
+Het besturen op afstand stopte: {} liet {} seconden niets horen.
+This PC left {}.
+Deze pc heeft {} verlaten.
+{} has version {}, and this PC has {}. Update the program on this PC first, because both need the same version.
+{} heeft versie {}, en deze pc heeft {}. Werk eerst het programma op deze pc bij, want beide hebben dezelfde versie nodig.
+{} has version {}, and this PC has {}. Update the program on {} first, because both need the same version.
+{} heeft versie {}, en deze pc heeft {}. Werk eerst het programma op {} bij, want beide hebben dezelfde versie nodig.

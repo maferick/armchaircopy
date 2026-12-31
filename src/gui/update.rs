@@ -35,7 +35,11 @@ fn page_helps(why: Why) -> bool {
 impl Window {
     /// One line, when there is something to say. Not during a contact, unless the user just asked for it.
     pub fn update_line(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
-        let state: State = self.engine.updates.state.lock().unwrap().clone();
+        // Both PCs need the same version, so not halfway.
+        if self.steer.is_some() {
+            return;
+        }
+        let state: State = self.own.updates.state.lock().unwrap().clone();
         let own = Version::own();
         let v = config.updates.newer();
         let to = v.unwrap_or(own);
@@ -56,7 +60,7 @@ impl Window {
                 match state.stage {
                     Stage::Refused(why) => {
                         if ui.button(tr("Close")).clicked() {
-                            self.engine.updates.set_stage(Stage::Idle);
+                            self.own.updates.set_stage(Stage::Idle);
                         }
                         if page_helps(why) && ui.button(tr("Download page")).clicked() {
                             self.open(page(v));
@@ -64,7 +68,7 @@ impl Window {
                     }
                     Stage::Idle if state.updated => {
                         if ui.button(tr("Close")).clicked() {
-                            self.engine.updates.state.lock().unwrap().updated = false;
+                            self.own.updates.state.lock().unwrap().updated = false;
                         }
                         if ui.button(tr("See what is new")).clicked() {
                             self.open(page(Some(own)));
@@ -72,10 +76,10 @@ impl Window {
                     }
                     Stage::Idle => {
                         if ui.button(tr("Later")).clicked() {
-                            self.engine.updates.state.lock().unwrap().later = true;
+                            self.own.updates.state.lock().unwrap().later = true;
                         }
                         if ui.button(tr("Update")).on_hover_text(tr("Fetches it, checks it, and starts it. That takes a moment. Your settings and your log stay.")).clicked() {
-                            self.engine.updates.install();
+                            self.own.updates.install();
                         }
                         if ui.button(tr("See what is new")).on_hover_text(tr("Opens the page of this version in your browser")).clicked() {
                             self.open(page(v));
@@ -100,7 +104,7 @@ impl Window {
             ui.ctx().request_repaint();
         } else if self.turns == 5 {
             self.turns += 1;
-            self.engine.updates.is_up();
+            self.own.updates.is_up();
             if !self.engine.is_test() {
                 armchaircopy::update::tell_windows();
             }
@@ -115,10 +119,10 @@ pub fn versions(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
         c.updates.newest = None;
     }
     muted(ui, "It then asks GitHub, where this program is published, and nothing else. GitHub sees the internet address of your connection and the version of this program, and not your call sign. Nothing is fetched until you click Update.");
-    let looked = w.engine.updates.state.lock().unwrap().looked;
+    let looked = w.own.updates.state.lock().unwrap().looked;
     ui.horizontal(|ui| {
         if ui.add_enabled(looked != Some(Looked::Busy), Button::new(tr("Look now"))).clicked() {
-            w.engine.updates.look();
+            w.own.updates.look();
         }
         let text = match looked {
             Some(Looked::Busy) => "Looking...".to_string(),

@@ -9,6 +9,7 @@ use armchaircopy::fox::{MOST_AT_ONCE, Order, code_at};
 use armchaircopy::log::Entry;
 use armchaircopy::message::report;
 use armchaircopy::mode::Mode;
+use armchaircopy::remote::act::Act;
 use armchaircopy::station::Station;
 use armchaircopy::time::{Ms, hms, moment, now};
 
@@ -17,7 +18,7 @@ use super::files::Pick;
 use super::settings::{Page, choose, muted, named, tick, typed};
 use super::theme::*;
 use super::words::{rich, tr};
-use super::{Do, Window, field_line, small};
+use super::{Window, field_line, small};
 
 const ALL: [Activity; 9] = [
     Activity::Normal,
@@ -149,9 +150,13 @@ pub fn paper(w: &mut Window, ui: &mut Ui, s: &Station, c: &mut Config) {
     muted(ui, format!("Contacts in this contest: {n}."));
 }
 
-pub fn calling(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+pub fn calling(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     muted(ui, "An expedition answers below 1000 Hz, and you call above that. Your report goes out by itself where the expedition answered you.");
     tick(ui, &mut c.hear_hounds, "Also show who else is calling, above 1000 Hz");
+    // That is something that the station PC asks.
+    if w.far().is_some() {
+        return;
+    }
     tick(ui, &mut c.proof_ask, "Check on the internet whether the expedition is the real one");
     if c.proof_ask {
         named(ui, "Address", |ui| {
@@ -270,24 +275,25 @@ impl Window {
             }
             let (all, hour) = done(s, self.now());
             small(ui, format!("Contacts as Fox: {all}. In the last hour: {hour}."), c.muted);
+            let there = !self.is_lost();
             ui.add_space(4.0);
             if !f.on {
-                if wide(ui, Kind::Main, !s.recording && !busy, "Begin with CQ".into(), "C") {
-                    self.todo.push(Do::CallCq);
+                if wide(ui, Kind::Main, !s.recording && !busy && there, "Begin with CQ".into(), "C") {
+                    self.want(Act::CallCq);
                 }
             } else {
-                if !on && wide(ui, Kind::Air, true, "Turn sending on".into(), "S") {
-                    self.todo.push(Do::Sending(true));
+                if !on && wide(ui, Kind::Air, self.may_turn_on(), "Turn sending on".into(), "S") {
+                    self.want(Act::Sending(true));
                 }
                 let next = config.fox.at_once as usize;
-                if wide(ui, Kind::Main, f.calling() > 0, format!("Answer the next {next}"), "Enter") {
-                    self.work(move |e, now| e.lock().fox_pick(next, now));
+                if wide(ui, Kind::Main, f.calling() > 0 && there, format!("Answer the next {next}"), "Enter") {
+                    self.want(Act::FoxPick(next));
                 }
                 if wide(ui, Kind::Other, true, "Stop, and forget who was next".into(), "Esc") {
-                    self.todo.push(Do::Stop);
+                    self.want(Act::Stop);
                 }
             }
-            self.fox_choices(ui, config);
+            ui.add_enabled_ui(there, |ui| self.fox_choices(ui, config));
         });
         ui.add_space(4.0);
         let mut drop = None;
@@ -315,7 +321,7 @@ impl Window {
             ui.add_space(4.0);
         }
         if let Some(call) = drop {
-            self.work(move |e, _| e.lock().fox.drop(&call));
+            self.want(Act::FoxDrop(call));
         }
     }
 
@@ -395,11 +401,7 @@ impl Window {
                 }
                 if r.clicked() || r.secondary_clicked() {
                     let (call, first) = (h.call.clone(), r.secondary_clicked());
-                    self.work(move |e, now| {
-                        let mut s = e.lock();
-                        s.switch.touched(now);
-                        s.fox.pick(&call, first);
-                    });
+                    self.want(Act::FoxTake { call, first });
                 }
             }
         });

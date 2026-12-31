@@ -23,12 +23,18 @@ use armchaircopy::radio::{KeyBy, RadioSettings, Split};
 use armchaircopy::sound::bell::Bell;
 use armchaircopy::sound::shackpatch::{LineId, Net, Pc, PcLine, Setup, Station, ToShackPatch, View as StationView};
 use armchaircopy::mode::{Mode, Wide};
+use armchaircopy::remote::guest::{Far, Found, Line, Steer, View as GuestView};
+use armchaircopy::remote::host::{Line as Seen, View as HostView};
+use armchaircopy::remote::picture::Around;
+use armchaircopy::remote::{Remote, RemoteSettings};
+use armchaircopy::station::Steered;
 use armchaircopy::update::Looking;
 use armchaircopy::time::{Ms, parse};
 use armchaircopy::tones::sound_of;
 
 use super::painter::Painter;
 use super::settings::Page;
+use super::remote::Pretend;
 use super::{Extra, List, View, Window, theme};
 
 const SIZE: [usize; 2] = [1240, 800];
@@ -76,12 +82,16 @@ impl Noise {
     }
 }
 
-/// Says what the real one says, but opens no device.
-struct Interface;
+/// Says what the real one says, but opens no device. Whether it can be heard on the air.
+struct Interface(bool);
 
 impl Output for Interface {
     fn name(&self) -> String {
         "Goes to \"USB Audio CODEC\" on this PC.".into()
+    }
+
+    fn on_air(&self) -> bool {
+        self.0
     }
 
     fn send(&mut self, _: Ms, _: &str, _: Vec<f32>) -> Result<()> {
@@ -371,7 +381,7 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     );
     s.picture("settings-join")?;
     let radio = RadioSettings { model: 3073, name: "Icom IC-7300".into(), port: "COM3".into(), key_by: KeyBy::Command, split: Split::Fake, ..RadioSettings::default() };
-    s.window.engine.lock().output = Box::new(Interface);
+    s.window.engine.lock().output = Box::new(Interface(false));
     let c = Config { source: SourceKind::Device, device: "USB Audio CODEC".into(), send_to: SendTo::Device, play_device: "USB Audio CODEC".into(), radio, ..s.window.engine.config() };
     s.set(c);
     s.window.draft.pretend = Some(StationView::default());
@@ -545,6 +555,63 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     s.picture("log")?;
     s.window.view = View::Guide;
     s.picture("guide")?;
+
+    // Remote control: the station PC, and the laptop that steers it.
+    let addresses = vec![([192, 168, 1, 20].into(), false), ([10, 8, 0, 2].into(), true)];
+    let laptop = Remote { id: "laptop".into(), name: "LAPTOP".into(), ..Remote::default() };
+    let radio_pc = Remote { id: "radio".into(), name: "RADIO-PC".into(), ..Remote::default() };
+    let mut s = Studio::new(folder, language);
+    s.window.stopped_at = Some(t + 5 * Mode::Ft8.period_ms() + 1700);
+    let allowed = RemoteSettings { allow: true, may_send: true, remotes: vec![laptop], ..RemoteSettings::default() };
+    s.set(Config { remote: allowed, ..s.window.engine.config() });
+    (s.window.view, s.window.page) = (View::Settings, Page::Remote);
+    s.window.draft.pretend = Some(StationView::default());
+    let host = HostView { code: Some(("483920".into(), 118)), lines: vec![("laptop".into(), Seen::Good)], ..HostView::default() };
+    s.window.draft.remote = Some(Pretend { host, addresses, ..Pretend::default() });
+    s.picture("remote-allow")?;
+    let mut s = Studio::new(folder, language);
+    s.window.stopped_at = Some(t + 5 * Mode::Ft8.period_ms() + 1700);
+    s.set(Config { remote: RemoteSettings { station: Some(radio_pc), ..RemoteSettings::default() }, ..s.window.engine.config() });
+    (s.window.view, s.window.page) = (View::Settings, Page::Remote);
+    let found = Found { id: "radio".into(), name: "RADIO-PC".into(), version: env!("CARGO_PKG_VERSION").into(), adding: true, address: ([192, 168, 1, 20], 47_040).into(), typed: false, at: 0 };
+    let guest = GuestView { found: vec![found], there: true, ..GuestView::default() };
+    s.window.draft.remote = Some(Pretend { guest, ..Pretend::default() });
+    (s.window.draft.loaded, s.window.draft.remote_code) = (true, "483920".into());
+    s.picture("remote-join")?;
+
+    let mut s = Studio::new(folder, language);
+    s.window.engine.lock().log = log();
+    s.window.engine.lock().compare_again();
+    for (i, signals) in BAND.iter().enumerate() {
+        s.hear(t + i as Ms * Mode::Ft8.period_ms(), signals, 0.0);
+    }
+    s.hear(t + 4 * Mode::Ft8.period_ms(), &last, 0.0);
+    let now = t + 5 * Mode::Ft8.period_ms() + 1700;
+    s.window.stopped_at = Some(now);
+    s.window.list = List::All;
+    s.window.engine.lock().set_sending(true, now);
+    s.window.engine.lock().output = Box::new(Interface(true));
+    s.window.engine.lock().steered = Some(Steered { name: "LAPTOP".into(), turn: 1, heard: now, limit_ms: 15_000 });
+    s.window.engine.lock().sending_by = Some("LAPTOP".into());
+    s.picture("remote-steered")?;
+    // The same screen on the laptop.
+    let own = s.window.own.clone();
+    let mirror = Engine::mirror(&own);
+    mirror.pretend(own.config());
+    std::mem::swap(&mut *mirror.lock(), &mut *own.lock());
+    {
+        let mut m = mirror.lock();
+        (m.steered, m.sending_by) = (None, None);
+        m.output = Box::new(Far { name: "Goes to the radio on RADIO-PC.".into(), on_air: true });
+    }
+    let around = Around { on_air: true, listening: true, ..Around::default() };
+    let steer = Steer { name: "RADIO-PC".into(), line: Line::Good, now, seen: now, stopping: Default::default(), starting: false, may_send: true, silence_s: 15 };
+    own.guest.pretend(mirror.clone(), steer.clone(), around.clone());
+    s.picture("remote-steering")?;
+    own.guest.pretend(mirror.clone(), Steer { line: Line::Slow(2000), ..steer.clone() }, around.clone());
+    s.picture("remote-slow-line")?;
+    own.guest.pretend(mirror, Steer { line: Line::Lost(6000), seen: now - 6000, ..steer }, around);
+    s.picture("remote-no-line")?;
     Ok(())
 }
 
@@ -599,6 +666,12 @@ mod tests {
             "wspr",
             "settings-wspr",
             "settings-contest",
+            "remote-allow",
+            "remote-join",
+            "remote-steering",
+            "remote-steered",
+            "remote-no-line",
+            "remote-slow-line",
         ];
         for n in names.iter().flat_map(|n| [n.to_string(), format!("{n}-dutch")]) {
             assert!(std::fs::metadata(folder.join(format!("{n}.png"))).unwrap().len() > 20_000, "{n}");

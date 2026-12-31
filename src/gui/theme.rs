@@ -27,6 +27,9 @@ pub struct Palette {
     pub red_text: Color32,
     pub notice: Color32,
     pub notice_edge: Color32,
+    /// The same bar, when something is really wrong.
+    pub bad: Color32,
+    pub bad_edge: Color32,
 }
 
 static LIGHT: Palette = Palette {
@@ -42,6 +45,8 @@ static LIGHT: Palette = Palette {
     red_text: hex(0x9E2A22),
     notice: hex(0xF6E7C4),
     notice_edge: hex(0xDCC48A),
+    bad: hex(0xF5D8D3),
+    bad_edge: hex(0xD99C93),
 };
 
 static DARK: Palette = Palette {
@@ -57,6 +62,8 @@ static DARK: Palette = Palette {
     red_text: hex(0xFF9A8E),
     notice: hex(0x3B3220),
     notice_edge: hex(0x5E4F2E),
+    bad: hex(0x3A2220),
+    bad_edge: hex(0x7A3A33),
 };
 
 pub const RING: Color32 = hex(0xB08D3C);

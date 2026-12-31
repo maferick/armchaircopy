@@ -46,7 +46,7 @@ pub struct Found {
     pub address: SocketAddr,
     /// It is at the address that the user typed. Otherwise it was found on the network.
     pub typed: bool,
-    at: u64,
+    pub at: u64,
 }
 
 /// For the page in the settings.
@@ -136,6 +136,8 @@ struct State {
     around: Around,
     /// For pictures.
     pretend: Option<Steer>,
+    /// What was asked meanwhile. It goes nowhere.
+    asked: Vec<Act>,
 }
 
 /// The line to the station while this PC steers it, or tries to.
@@ -322,8 +324,14 @@ impl Guest {
         self.state.lock().unwrap().around.clone()
     }
 
-    /// For pictures.
-    pub fn pretend(&self, steer: Steer, around: Around) {
+    /// For pictures and tests: what the screen asked for.
+    pub fn asked(&self) -> Vec<Act> {
+        std::mem::take(&mut self.state.lock().unwrap().asked)
+    }
+
+    /// For pictures and tests.
+    pub fn pretend(&self, mirror: Arc<Engine>, steer: Steer, around: Around) {
+        *self.mirror.lock().unwrap() = Some(mirror);
         let mut s = self.state.lock().unwrap();
         (s.pretend, s.around) = (Some(steer), around);
     }
@@ -341,6 +349,11 @@ impl Guest {
     /// Asks the station to do something. A stop is always taken, whatever the line is.
     pub fn act(&self, what: Act) -> Result<(), &'static str> {
         let mut s = self.state.lock().unwrap();
+        if let Some(p) = &s.pretend {
+            let lost = matches!(p.line, Line::Lost(_)) && what.stops().is_none();
+            s.asked.push(what);
+            return if lost { Err("There is no line to the station now.") } else { Ok(()) };
+        }
         let Some(l) = &mut s.link else { return Err("There is no line to the station now.") };
         if let Some(new) = what.stops() {
             let old = l.stop.map(|s| s.1).unwrap_or_default();
@@ -580,8 +593,15 @@ impl Running {
                     let mirror = guest.mirror().filter(|_| !first).unwrap_or_else(|| Engine::mirror(e));
                     let got = picture::show(&mut mirror.lock(), pieces);
                     if let Some(a) = got.around {
-                        mirror.lock().output = Box::new(Far { name: a.output.clone(), on_air: a.on_air });
-                        guest.state.lock().unwrap().around = a;
+                        let mut s = guest.state.lock().unwrap();
+                        let output = match s.link.as_ref().filter(|_| a.on_air) {
+                            Some(l) => format!("Goes to the radio on {}.", l.station.name),
+                            None => a.output.clone(),
+                        };
+                        let on_air = a.on_air;
+                        s.around = a;
+                        drop(s);
+                        mirror.lock().output = Box::new(Far { name: output, on_air });
                     }
                     let mut s = guest.state.lock().unwrap();
                     if let Some(l) = &mut s.link {

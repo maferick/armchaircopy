@@ -36,7 +36,7 @@ impl Window {
             n => format!("{n} contacts, the newest at the top"),
         };
         ui.add(Label::new(tr(many)).wrap());
-        if ui.button(tr("Take over another log...")).on_hover_text(tr("For example from another FT8 program. The other file stays as it is.")).clicked() {
+        if self.far().is_none() && ui.button(tr("Take over another log...")).on_hover_text(tr("For example from another FT8 program. The other file stays as it is.")).clicked() {
             self.pick_log();
         }
         if let Some(p) = s.log.path() {

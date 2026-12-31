@@ -15,6 +15,7 @@ mod pace;
 mod past;
 mod painter;
 pub mod pictures;
+mod remote;
 mod settings;
 mod slow;
 mod special;
@@ -42,6 +43,8 @@ use armchaircopy::engine::{Engine, Options, SILENT_DB};
 use armchaircopy::message::is_whole_call;
 use armchaircopy::mode::Mode;
 use armchaircopy::places::{self, is_unusual, read_short};
+use armchaircopy::remote::act::Act;
+use armchaircopy::remote::guest::Steer;
 use armchaircopy::station::Station;
 use armchaircopy::time::{self, Ms};
 use armchaircopy::update::HandOver;
@@ -72,18 +75,20 @@ enum Do {
     /// Unless its CQ is for others: then there is a question first.
     Answer(Ms, Heard),
     Anyway(Ms, Heard),
-    CallCq,
-    Stop,
-    Sending(bool),
+    /// Here, or at the station that this PC steers.
+    Act(Act),
     Change(Box<dyn FnOnce(&mut Config)>),
     Play(Vec<PathBuf>),
-    /// Back from a recording to the live sound.
-    Live,
     Engine(Work),
 }
 
 pub struct Window {
+    /// The program, or the screen of the station that this PC steers.
     engine: Arc<Engine>,
+    /// The program on this PC.
+    own: Arc<Engine>,
+    /// How it goes with steering, on this screen.
+    steer: Option<Steer>,
     view: View,
     page: Page,
     /// The message that was clicked, and its period.
@@ -174,7 +179,9 @@ impl Window {
         let c = engine.config();
         let welcome = c.locator.is_empty() && c.source == SourceKind::None;
         Window {
+            own: engine.clone(),
             engine,
+            steer: None,
             view: View::Main,
             page: Page::Station,
             selected: None,
@@ -219,7 +226,7 @@ impl Window {
     }
 
     fn now(&self) -> Ms {
-        self.stopped_at.unwrap_or_else(time::now)
+        self.stopped_at.unwrap_or_else(|| self.engine.now())
     }
 
     fn change(&mut self, f: impl FnOnce(&mut Config) + 'static) {
@@ -229,6 +236,11 @@ impl Window {
     /// Something for the engine to do.
     fn work(&mut self, f: impl FnOnce(&Arc<Engine>, Ms) + 'static) {
         self.todo.push(Do::Engine(Box::new(f)));
+    }
+
+    /// Something that the user wants from the station.
+    fn want(&mut self, act: Act) {
+        self.todo.push(Do::Act(act));
     }
 
     fn open_settings(&mut self, page: Page) {
@@ -248,6 +260,7 @@ impl Window {
                 self.picked(what, p);
             }
         }
+        self.follow_remote();
         let c = pal(ui.ctx());
         let bar = |x, y| egui::Frame::new().fill(c.panel).inner_margin(egui::Margin::symmetric(x, y));
         let engine = self.engine.clone();
@@ -289,6 +302,9 @@ impl Window {
                 .show_separator_line(false)
                 .frame(bar(18, 8))
                 .show(ui, |ui| self.header(ui, &s, &config));
+            if self.has_band(&s) {
+                egui::Panel::top("remote").exact_size(54.0).show_separator_line(false).frame(bar(18, 4)).show(ui, |ui| self.band(ui, &s));
+            }
             egui::Panel::bottom("footer").exact_size(40.0).frame(bar(18, 4)).show(ui, |ui| self.footer(ui, &s, &config));
             // The switch for sending is there in every view.
             egui::Panel::right("contact")
@@ -309,7 +325,7 @@ impl Window {
         }
         // Somebody is here, so sending does not have to go off by itself.
         if ui.input(|i| i.pointer.any_click() || i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))) {
-            engine.lock().switch.touched(self.now());
+            engine.touched(self.now());
         }
         for t in std::mem::take(&mut self.todo) {
             self.act(ui.ctx(), t);
@@ -326,23 +342,24 @@ impl Window {
         match what {
             Do::Answer(at, h) | Do::Anyway(at, h) => {
                 self.asking = None;
-                e.answer(at, &h, true);
+                e.act(Act::answer(at, &h), now);
             }
-            Do::CallCq => e.lock().call_cq(now),
-            Do::Stop => e.lock().stop(now),
-            Do::Sending(on) => e.lock().set_sending(on, now),
+            Do::Act(a) => {
+                if a == Act::Live {
+                    self.selected = None;
+                }
+                e.act(a, now);
+            }
             Do::Change(f) => {
                 e.change(f);
                 let c = e.config();
                 set_look(ctx, c.look, c.size);
             }
+            // The sound is that of the station.
+            Do::Play(_) if self.steer.is_some() => e.lock().say(now, "First stop steering. Then you can play a recording here."),
             Do::Play(p) => {
                 (self.selected, self.view) = (None, View::Main);
                 e.play(p);
-            }
-            Do::Live => {
-                self.selected = None;
-                e.back_to_live();
             }
             Do::Engine(f) => f(e, now),
         }
@@ -362,18 +379,27 @@ impl Window {
                 ui.label(rich(copy).font(strong(16.0)).color(c.warn_text)).on_hover_text(tr("The name of this copy of the program"));
             }
             ui.add_space(8.0);
+            let lost = self.is_lost();
             ui.scope(|ui| {
+                if lost {
+                    ui.disable();
+                }
                 ui.spacing_mut().item_spacing.x = 2.0;
                 for m in Mode::QUICK {
                     let r = ui.add(egui::Button::new(rich(m.name()).font(strong(16.0))).selected(config.mode == m));
                     if r.on_hover_text(tr(format!("Periods of {}", m.period_text()))).clicked() {
-                        self.work(move |e, _| e.choose_mode(m));
+                        self.want(Act::Mode(m));
                     }
                 }
                 self.slow_modes(ui, config);
             });
-            self.dial(ui, config);
-            if let Some(r) = self.engine.radio().map(|r| r.view()) {
+            ui.scope(|ui| {
+                if lost {
+                    ui.disable();
+                }
+                self.dial(ui, config);
+            });
+            if let Some(r) = self.engine.radio_view().filter(|_| !lost) {
                 let (text, color) = match (&r.trouble, &r.careful) {
                     (Some(_), _) => ("Radio does not answer", c.warn_text),
                     (None, Some(_)) => ("Look at the radio", c.warn_text),
@@ -428,7 +454,7 @@ impl Window {
             }
         });
         if let Some(hz) = chosen {
-            self.work(move |e, _| e.choose_frequency(hz));
+            self.want(Act::Frequency(hz));
         }
         // An expedition is always somewhere else.
         let away = matches!(config.rules.activity, Activity::Hound | Activity::Fox);
@@ -450,14 +476,15 @@ impl Window {
         let done = (now - mode.period_of(now)) as f32 / mode.period_ms() as f32;
         let mut full = rect;
         full.set_width((rect.width() * done).max(rect.height()));
-        p.rect_filled(full, 5.0, if s.on_air.is_some() { RED } else { RING });
+        p.rect_filled(full, 5.0, if s.on_air.is_some() && !self.is_lost() { RED } else { RING });
     }
 
     /// Things that need the user's attention.
     fn banners(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
         self.update_line(ui, s, config);
         let c = pal(ui.ctx());
-        if let Some([what, how]) = s.clock_warning(self.now()) {
+        if let Some([what, how]) = s.clock_warning(self.now()).filter(|_| !self.is_lost()) {
+            let what = self.far().map_or(what.clone(), |name| what.replacen("this PC", name, 1));
             notice(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(icon::CLOCK).font(body(30.0)).color(c.warn_text));
@@ -475,9 +502,9 @@ impl Window {
                     ui.label(tr("This is a recording. Nothing in it can be answered."));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui.button(tr("Back to live sound")).clicked() {
-                            self.todo.push(Do::Live);
+                            self.want(Act::Live);
                         }
-                        if ui.button(tr("Next recording")).on_hover_text(tr("The next one in the same folder")).clicked() {
+                        if self.steer.is_none() && ui.button(tr("Next recording")).on_hover_text(tr("The next one in the same folder")).clicked() {
                             self.next_recording(false);
                         }
                     });
@@ -486,6 +513,7 @@ impl Window {
             ui.add_space(4.0);
         }
         let missing = match () {
+            _ if self.steer.is_some() => s.trouble.clone(),
             _ if s.recording || self.view == View::Settings || !self.engine.is_listening() => None,
             _ if config.source == SourceKind::None || config.source == SourceKind::Device && config.device.is_empty() => {
                 Some("Choose where the sound of the radio comes from.".to_string())
@@ -497,7 +525,7 @@ impl Window {
             notice(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button(tr("Open settings")).clicked() {
+                        if self.steer.is_none() && ui.button(tr("Open settings")).clicked() {
                             let page = if config.here().is_empty() { Page::Station } else { Page::Sound };
                             self.open_settings(page);
                         }
@@ -514,9 +542,14 @@ impl Window {
         ui.horizontal_centered(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let listening = self.engine.is_listening();
+                let far = self.far().map(String::from);
+                if self.is_lost() {
+                    ui.label(rich(format!("No line to {}", far.unwrap_or_default())).color(c.red_text));
+                    return self.footer_left(ui, s, config);
+                }
                 let ear = if listening { icon::EAR } else { icon::EAR_SLASH };
                 let hint = if listening { "Listening. Click to stop, and to let go of the sound device." } else { "Not listening. Click to start." };
-                if ui.add(egui::Button::new(tr(ear)).selected(listening)).on_hover_text(tr(hint)).clicked() {
+                if far.is_none() && ui.add(egui::Button::new(tr(ear)).selected(listening)).on_hover_text(tr(hint)).clicked() {
                     self.work(move |e, _| e.listen(!listening));
                 }
                 let (text, color) = match s.level_db {
@@ -534,15 +567,28 @@ impl Window {
                 ui.add_space(16.0);
                 let clock = if s.clock_is_good(self.now()) { ("Clock is right", c.good_text) } else { ("Clock not checked yet", c.muted) };
                 if s.clock_warning(self.now()).is_none() && !s.recording {
-                    ui.label(rich(clock.0).color(clock.1));
+                    let text = match &far {
+                        Some(name) if clock.1 == c.good_text => format!("Clock of {name} is right"),
+                        Some(name) => format!("Clock of {name} is not checked yet"),
+                        None => clock.0.into(),
+                    };
+                    ui.label(rich(text).color(clock.1));
                 }
+                self.footer_left(ui, s, config);
+            });
+        });
+    }
+
+    /// The tick for the deep decode, and what there is to tell.
+    fn footer_left(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
+        let c = pal(ui.ctx());
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     // The same tick as in the settings. It has its place here, so that a note never moves it.
                     let tick = self.view == View::Main && config.mode == Mode::Ft8 && config.show_deep;
                     if tick {
                         let mut on = config.deeper;
                         let hint = "Looks a second time for very weak messages in FT8. Those get a small clock in front.";
-                        if ticks(ui, |ui| ui.checkbox(&mut on, tr("Deep decode (experimental)"))).on_hover_text(tr(hint)).changed() {
+                        if ticks(ui, |ui| ui.add_enabled(!self.is_lost(), egui::Checkbox::new(&mut on, tr("Deep decode (experimental)")))).on_hover_text(tr(hint)).changed() {
                             self.change(move |c| c.deeper = on);
                         }
                         ui.add_space(4.0);
@@ -565,14 +611,36 @@ impl Window {
                         ui.add(Label::new(rich(text).color(c.muted)).truncate());
                     }
                 });
-            });
-        });
     }
 
     fn main(&mut self, ui: &mut Ui, s: &Station, config: &Config, callers: &[Caller]) {
         let height = (ui.available_height() * 0.27).clamp(110.0, 260.0);
-        self.waterfall(ui, s, config, height);
+        let lost = self.is_lost();
+        ui.scope(|ui| {
+            if lost {
+                ui.disable();
+            }
+            self.waterfall(ui, s, config, height);
+        });
         ui.add_space(6.0);
+        if lost {
+            self.seen_until(ui);
+            ui.disable();
+        } else {
+            self.above_the_list(ui, s, config);
+        }
+        self.list_at = Some(ui.available_rect_before_wrap());
+        match self.list {
+            _ if !config.mode.has_contacts() => self.heard(ui, s, config),
+            List::Callers if s.is_fox() => self.fox_list(ui, s, config),
+            List::Callers => self.callers(ui, s, callers),
+            List::Contacts => self.past(ui, s, config),
+            _ => self.heard(ui, s, config),
+        }
+    }
+
+    /// Which list it is, and your place in the waterfall.
+    fn above_the_list(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
         ui.horizontal(|ui| {
             let contacts = config.mode.has_contacts();
             if !contacts {
@@ -619,14 +687,6 @@ impl Window {
                 }
             });
         });
-        self.list_at = Some(ui.available_rect_before_wrap());
-        match self.list {
-            _ if !config.mode.has_contacts() => self.heard(ui, s, config),
-            List::Callers if s.is_fox() => self.fox_list(ui, s, config),
-            List::Callers => self.callers(ui, s, callers),
-            List::Contacts => self.past(ui, s, config),
-            _ => self.heard(ui, s, config),
-        }
     }
 
     /// The chosen station may have called again, and then its newest message counts. Whoever calls this
@@ -658,8 +718,12 @@ impl Window {
         }
         let key = |k| ui.input(|i| i.key_pressed(k) && i.modifiers.is_none());
         if key(Key::Escape) {
-            if s.sequence.step().is_some() || s.on_air.is_some() || s.fox.on {
-                self.todo.push(Do::Stop);
+            let goes_on = s.sequence.step().is_some() || s.on_air.is_some() || s.fox.on;
+            // What was asked of the station a moment ago is not on this screen yet.
+            if goes_on || self.steer.is_some() {
+                self.want(Act::Stop);
+            }
+            if goes_on {
             } else if self.asking.is_some() {
                 // Only the question goes away.
             } else if self.view != View::Main {
@@ -670,7 +734,7 @@ impl Window {
             self.asking = None;
         }
         if key(Key::S) {
-            self.todo.push(Do::Sending(!s.switch.is_on()));
+            self.sending_key(s);
         }
         if self.view != View::Main {
             return;
@@ -681,10 +745,10 @@ impl Window {
         if s.is_fox() {
             if key(Key::Enter) && s.fox.on {
                 let next = s.set.fox.at_once as usize;
-                self.work(move |e, now| e.lock().fox_pick(next, now));
+                self.want(Act::FoxPick(next));
             }
             if key(Key::C) && !s.recording {
-                self.todo.push(Do::CallCq);
+                self.want(Act::CallCq);
             }
             return;
         }
@@ -713,7 +777,7 @@ impl Window {
                 self.todo.push(if asked { Do::Anyway(at, h) } else { Do::Answer(at, h) });
             }
             if key(Key::C) && !s.set.here().is_empty() {
-                self.todo.push(Do::CallCq);
+                self.want(Act::CallCq);
             }
         }
     }
@@ -733,14 +797,14 @@ impl eframe::App for Window {
         self.paced(ui);
         self.follow_update(ui);
         // Another program asked for something.
-        if self.engine.attention.swap(false, Relaxed) {
+        if self.own.attention.swap(false, Relaxed) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
         }
-        if self.engine.front.swap(false, Relaxed) {
+        if self.own.front.swap(false, Relaxed) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(false));
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Focus);
         }
-        if self.engine.close.swap(false, Relaxed) {
+        if self.own.close.swap(false, Relaxed) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
@@ -784,6 +848,7 @@ pub fn run(o: Options, opengl: bool) -> Result<Option<HandOver>> {
 
 #[cfg(test)]
 mod tests {
+    use armchaircopy::remote::guest::Line;
     use eframe::egui::{Context, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2};
 
     use super::*;
@@ -1065,6 +1130,83 @@ mod tests {
             h.window.draft.pretend = Some(Default::default());
             (0..4).for_each(|_| h.frame(vec![]));
             assert!(h.config() == was, "{page:?}");
+        }
+    }
+
+    /// This window on the screen of another PC, with this line.
+    fn steering(h: &mut Hands, line: Line) -> Arc<Engine> {
+        let own = h.window.own.clone();
+        let mirror = own.guest.mirror().unwrap_or_else(|| {
+            let m = Engine::mirror(&own);
+            m.pretend(own.config());
+            m.lock().follow(&own.config());
+            m
+        });
+        let now = time::now();
+        let steer = Steer { name: "RADIO-PC".into(), line, now, seen: now, stopping: Default::default(), starting: false, may_send: true, silence_s: 15 };
+        own.guest.pretend(mirror.clone(), steer, Default::default());
+        (0..3).for_each(|_| h.frame(vec![]));
+        own.guest.asked();
+        mirror
+    }
+
+    #[test]
+    fn without_a_line_only_a_stop_can_be_asked() {
+        let mut h = Hands::new();
+        let m = steering(&mut h, Line::Good);
+        assert!(Arc::ptr_eq(&h.window.engine, &m) && h.window.view == View::Main);
+        let asked = |h: &Hands| h.window.own.guest.asked();
+        h.key(Modifiers::NONE, Key::C);
+        h.key(Modifiers::NONE, Key::S);
+        assert_eq!(asked(&h), [Act::CallCq, Act::Sending(true)]);
+        // The button for sending, and the one for CQ under it.
+        h.click(1175.0, 143.0);
+        h.click(1000.0, 305.0);
+        assert_eq!(asked(&h), [Act::Sending(true), Act::CallCq]);
+        // The modes at the top.
+        h.click(340.0, 28.0);
+        assert_eq!(asked(&h), [Act::Mode(Mode::Ft4)]);
+
+        let m = steering(&mut h, Line::Lost(6000));
+        for at in [(1175.0, 143.0), (1000.0, 305.0), (340.0, 28.0), (480.0, 28.0), (400.0, 200.0), (60.0, 780.0), (935.0, 400.0), (1010.0, 400.0)] {
+            h.click(at.0, at.1);
+        }
+        assert!(asked(&h).is_empty());
+        // A key is refused, and the note says why.
+        let was = m.config();
+        h.key(Modifiers::NONE, Key::C);
+        h.key(CTRL, Key::F12);
+        assert!(m.config() == was && m.lock().note.as_ref().unwrap().1 == "There is no line to the station now.");
+        asked(&h);
+        // The key for sending always means off now, and Esc is asked for as well.
+        h.key(Modifiers::NONE, Key::S);
+        h.key(Modifiers::NONE, Key::Escape);
+        assert_eq!(asked(&h), [Act::Sending(false), Act::Stop]);
+        // When it was on, there is a button for it too.
+        m.lock().switch.set(true, time::now());
+        h.frame(vec![]);
+        h.click(950.0, 218.0);
+        assert_eq!(asked(&h), [Act::Sending(false)]);
+        // Nothing of this went to the program on this PC.
+        assert!(!h.window.own.lock().switch.is_on() && h.window.own.config().mode == Mode::Ft8);
+    }
+
+    #[test]
+    fn what_can_only_be_set_at_the_station() {
+        use remote::{Whose, whose};
+        let not: Vec<_> = settings::GROUPS.iter().filter(|g| whose(g.title) == Whose::Not).map(|g| g.title).collect();
+        println!("{not:#?}");
+        // Nothing that is missing in the settings, by a slip of the pen.
+        assert_eq!(settings::GROUPS.len() - not.len(), remote::MINE.len() + 1 + remote::THEIRS.len());
+        // Every page can be drawn on a remote, and changes nothing by itself.
+        let mut h = Hands::new();
+        let m = steering(&mut h, Line::Good);
+        let was = (m.config(), h.window.own.config());
+        for (page, ..) in Page::ALL {
+            h.window.open_settings(page);
+            h.window.draft.pretend = Some(Default::default());
+            (0..4).for_each(|_| h.frame(vec![]));
+            assert!((m.config(), h.window.own.config()) == was && h.window.own.guest.asked().is_empty(), "{page:?}");
         }
     }
 

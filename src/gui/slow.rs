@@ -6,6 +6,7 @@ use eframe::egui::{Align, Button, ComboBox, DragValue, Layout, Slider, Ui, vec2}
 use armchaircopy::config::{Beacon, Config};
 use armchaircopy::mode::Mode;
 use armchaircopy::places;
+use armchaircopy::remote::act::Act;
 use armchaircopy::station::Station;
 use armchaircopy::time::hms;
 
@@ -13,7 +14,7 @@ use super::contact::{Kind, card, wide};
 use super::settings::{muted, named, tick};
 use super::theme::*;
 use super::words::{rich, tr};
-use super::{Do, Page, Window, field_line, small};
+use super::{Page, Window, field_line, small};
 
 /// The power that WSPR can tell, in dBm.
 const POWERS: [u32; 19] = [0, 3, 7, 10, 13, 17, 20, 23, 27, 30, 33, 37, 40, 43, 47, 50, 53, 57, 60];
@@ -64,7 +65,7 @@ impl Window {
                     let on = config.mode.family() == m.family();
                     if ui.add(Button::new(rich(m.family()).font(strong(16.0))).selected(on).min_size(vec2(330.0, 26.0))).clicked() {
                         if !on {
-                            self.work(move |e, _| e.choose_mode(m));
+                            self.want(Act::Mode(m));
                         }
                         ui.close();
                     }
@@ -79,7 +80,7 @@ impl Window {
                         for m in widths {
                             let letter = m.name().chars().last().map(String::from).unwrap_or_default();
                             if ui.add(Button::new(tr(letter)).selected(m == config.mode).min_size(vec2(32.0, 28.0))).clicked() {
-                                self.work(move |e, _| e.choose_mode(m));
+                                self.want(Act::Mode(m));
                                 ui.close();
                             }
                         }
@@ -93,7 +94,8 @@ impl Window {
     /// WSPR, in the place of a contact.
     pub fn beacon(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
         let c = pal(ui.ctx());
-        let on = s.switch.is_on();
+        let lost = self.is_lost();
+        let on = s.switch.is_on() && !lost;
         let mut b = config.beacon.clone();
         card(ui, c.row, c.edge, |ui| {
             ui.label(rich("How far do you get?").font(strong(20.0)));
@@ -105,6 +107,9 @@ impl Window {
                 None => small(ui, "Fill in your call sign and locator.", c.warn_text),
             }
             ui.add_space(4.0);
+            if lost {
+                ui.disable();
+            }
             field_line(ui, |ui| {
                 ui.label(rich("Your power").color(c.muted));
                 power(ui, &mut b);
@@ -117,6 +122,7 @@ impl Window {
             ui.add_space(6.0);
             let next = s.sends_next_at(self.now());
             let text = match next {
+                _ if lost => String::new(),
                 _ if !on => "Nothing goes out, because sending is off.".into(),
                 _ if s.on_air.is_some() => String::new(),
                 Some(at) => format!("Goes out at {}.", hms(at)),
@@ -126,15 +132,15 @@ impl Window {
             ui.add_space(4.0);
             let ready = !s.recording && s.beacon_text(0).is_some();
             if !on {
-                if wide(ui, Kind::Air, ready, "Turn sending on".into(), "S") {
-                    self.todo.push(Do::Sending(true));
+                if wide(ui, Kind::Air, ready && self.may_turn_on(), "Turn sending on".into(), "S") {
+                    self.want(Act::Sending(true));
                 }
             } else if s.on_air.is_some() || s.beacon_next {
                 if wide(ui, Kind::Main, true, "Stop".into(), "Esc") {
-                    self.todo.push(Do::Stop);
+                    self.want(Act::Stop);
                 }
             } else if wide(ui, Kind::Main, ready, "Send in the next period".into(), "") {
-                self.work(|e, _| e.lock().beacon_next = true);
+                self.want(Act::BeaconNext);
             }
         });
         ui.add_space(4.0);
@@ -172,12 +178,14 @@ pub fn wspr(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     named(ui, "Your power", |ui| power(ui, b));
     ui.add_enabled_ui(exact, |ui| tick(ui, &mut b.exact, "Every second time with your locator in six characters"));
     let mut goes_off = b.alone_min > 0;
-    field_line(ui, |ui| {
+    // Whatever is there for safety is set at the station.
+    let here = w.far().is_none();
+    ui.add_enabled_ui(here, |ui| field_line(ui, |ui| {
         tick(ui, &mut goes_off, "Sending in WSPR goes off when nobody touched the program for");
         let mut min = if b.alone_min == 0 { 60 } else { b.alone_min };
         ui.add_enabled(goes_off, DragValue::new(&mut min).range(10..=1440).suffix(tr(" min")));
         b.alone_min = if goes_off { min } else { 0 };
-    });
+    }));
     tick(ui, &mut b.hop, "Another band in every period, one after the other:");
     ui.add_enabled_ui(b.hop, |ui| {
         ui.horizontal_wrapped(|ui| {
@@ -210,7 +218,7 @@ pub fn looking(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     });
     muted(ui, "Weak messages that come back are added up, period after period, until they can be read. Call signs that were heard before help too.");
     if ui.button(tr("Forget what was heard before")).clicked() {
-        w.work(|e, _| e.forget());
+        w.want(Act::Forget);
     }
 }
 

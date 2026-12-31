@@ -35,7 +35,8 @@ use super::theme::*;
 use super::update::versions;
 use armchaircopy::update::release::TRIAL;
 use super::words::{rich, tr};
-use super::{Do, View, Window, field_line, files, lamps, slow, small, special};
+use super::remote::{Whose, whose};
+use super::{Do, View, Window, field_line, files, lamps, remote, slow, small, special};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
@@ -45,6 +46,7 @@ pub enum Page {
     Contacts,
     Special,
     Radio,
+    Remote,
     Frequencies,
     Log,
     Colours,
@@ -54,13 +56,14 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [(Page, &str, &str); 12] = [
+    pub const ALL: [(Page, &str, &str); 13] = [
         (Page::Station, icon::USER, "Your station"),
         (Page::Sound, icon::EAR, "Listening"),
         (Page::Sending, icon::BROADCAST, "Sending"),
         (Page::Contacts, icon::CHATS, "Contacts"),
         (Page::Special, icon::TROPHY, "Contest, expedition"),
         (Page::Radio, icon::RADIO, "Radio"),
+        (Page::Remote, icon::LAPTOP, "Remote control"),
         (Page::Frequencies, icon::WAVE_SINE, "Frequencies"),
         (Page::Log, icon::NOTEBOOK, "Log"),
         (Page::Colours, icon::PALETTE, "What is new"),
@@ -74,9 +77,9 @@ type Show = fn(&mut Window, &mut Ui, &Station, &mut Config);
 
 /// A piece of the settings, with the words that somebody may look for besides what is on the screen.
 /// The words of WSJT-X are among them.
-struct Group {
+pub struct Group {
     page: Page,
-    title: &'static str,
+    pub title: &'static str,
     words: &'static str,
     show: Show,
 }
@@ -85,7 +88,7 @@ const fn g(page: Page, title: &'static str, words: &'static str, show: Show) -> 
     Group { page, title, words, show }
 }
 
-const GROUPS: [Group; 57] = [
+pub const GROUPS: [Group; 59] = [
     g(Page::Station, "Your station", "my call sign grid locator iaru region", Window::your_station),
     g(Page::Station, "Somebody else at the radio", "operator op call guest", operator),
     g(Page::Station, "Several sets of settings", "configurations switch clone copy rename delete reset portable contest", sets),
@@ -97,7 +100,7 @@ const GROUPS: [Group; 57] = [
     g(Page::Sound, "Slow modes", "jt65 jt9 jt4 f tol f low f high single decode averaging clear avg erase wspr hashtable auto clear deep search narrow", slow::looking),
     g(Page::Sound, "Keep recordings", "save all decoded wav directory folder", recordings),
     g(Page::Sound, "Listen to a recording", "open wav play file example download samples", Window::recording),
-    g(Page::Sending, "Where your sound goes", "audio output soundcard device pretend practice shackpatch power pwr level loudness", Window::sending),
+    g(Page::Sending, remote::SENDING, "audio output soundcard device pretend practice shackpatch power pwr level loudness", Window::sending),
     g(Page::Sending, "Your place in the waterfall", "tx frequency hold tx freq offset hz", place),
     g(Page::Sending, "Safety", "watchdog timer disable tx after 73 stop after this contact one last double-click call sets tx enable", safety),
     g(Page::Sending, "Your call sign in Morse", "cw id after 73 interval", morse),
@@ -117,6 +120,8 @@ const GROUPS: [Group; 57] = [
     g(Page::Radio, "What makes the radio transmit", "ptt method vox cat dtr rts test ptt transmit audio source rear front", Window::keying),
     g(Page::Radio, "Mode and tones", "usb data pkt mode split operation rig fake it", mode_and_split),
     g(Page::Radio, "Small things", "poll interval monitor returns to last used frequency tx delay sequencer amplifier extra radio checks experimental verify", radio_small),
+    g(Page::Remote, remote::THERE, "remote control laptop vpn network join code steer lan internet away far", remote::there),
+    g(Page::Remote, remote::HERE, "remote control laptop vpn network add code address ip lan internet allow remove silent station", remote::here),
     g(Page::Frequencies, "Where the modes are", "working frequencies table band khz mhz reset start end date load merge save as file expedition", Window::places),
     g(Page::Frequencies, "Your bands", "station information antenna offset transverter description", Window::your_bands),
     g(Page::Frequencies, "When the dial of the radio is off", "frequency calibration slope intercept ppm freqcal measure solve wwv", calibration),
@@ -176,6 +181,15 @@ pub struct Draft {
     steady: String,
     new_place: String,
     new_macro: String,
+    /// Steering another PC: which one was chosen, the address that was typed, whether that one counts, and the code.
+    pub station: Option<String>,
+    pub address: String,
+    pub by_address: Option<bool>,
+    pub remote_code: String,
+    /// Where a remote can find this PC, and whether that is through a VPN.
+    pub addresses: Vec<(std::net::Ipv4Addr, bool)>,
+    /// For pictures: how it goes with remote control.
+    pub remote: Option<remote::Pretend>,
     /// For pictures: what ShackPatch would say.
     pub pretend: Option<StationView>,
 }
@@ -275,7 +289,8 @@ impl Window {
     pub fn load(&mut self) {
         if !self.draft.loaded {
             let pretend = self.draft.pretend.take();
-            let mut d = Draft { loaded: true, find: std::mem::take(&mut self.draft.find), ..Draft::default() };
+            let mut d = Draft { loaded: true, find: std::mem::take(&mut self.draft.find), remote: self.draft.remote.take(), ..Draft::default() };
+            d.addresses = d.remote.as_ref().map_or_else(|| if pretend.is_some() { vec![] } else { remote::look_up() }, |r| r.addresses.clone());
             if pretend.is_some() {
                 d.pretend = pretend;
                 d.networks = vec![("Ethernet".into(), "10.0.0.5".into()), ("Wi-Fi".into(), "10.0.1.5".into())];
@@ -284,11 +299,11 @@ impl Window {
                 (d.hamlib, d.models) = (std::mem::take(&mut self.draft.hamlib), std::mem::take(&mut self.draft.models));
             } else {
                 (d.devices, d.outputs, d.ports) = (names(), play::names(), hamlib::ports());
-                (d.usual_output, d.radios) = (play::usual(), self.engine.radios());
+                (d.usual_output, d.radios) = (play::usual(), self.own.radios());
                 d.networks = networks().into_iter().filter(|(_, ip)| !ip.is_loopback()).map(|(n, ip)| (n, ip.to_string())).collect();
-                d.hamlibs = self.engine.hamlibs.load(Relaxed);
+                d.hamlibs = self.own.hamlibs.load(Relaxed);
                 let (to, from) = channel();
-                let engine = self.engine.clone();
+                let engine = self.own.clone();
                 // Reading all of Hamlib and asking for its radios takes a moment.
                 std::thread::spawn(move || {
                     let found = engine.hamlib();
@@ -299,7 +314,7 @@ impl Window {
                 });
                 d.looking = Some(from);
             }
-            d.copies = self.engine.other_copies();
+            d.copies = self.own.other_copies();
             self.draft = d;
         }
     }
@@ -339,8 +354,15 @@ impl Window {
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             ScrollArea::vertical().id_salt(self.page as usize).auto_shrink(false).show(ui, |ui| {
                 ui.set_max_width(ui.available_width().min(620.0));
-                let mut found = false;
-                for g in &GROUPS {
+                let (mut found, mut left_out) = (false, false);
+                let mut groups: Vec<&Group> = GROUPS.iter().collect();
+                if config.remote.allow {
+                    // On the station PC its own part comes first, and it steers no other PC until somebody wants that.
+                    let at = |t| GROUPS.iter().position(|g| g.title == t).unwrap_or(0);
+                    groups.swap(at(remote::HERE), at(remote::THERE));
+                    groups.retain(|g| g.title != remote::THERE || config.remote.station.is_some());
+                }
+                for g in groups {
                     let page = Page::ALL.iter().find(|(p, ..)| *p == g.page).map_or("", |(_, _, n)| n);
                     // The English words can be found in every language.
                     let all = format!("{page} {} {} {} {}", g.title, g.words, tr(page), tr(g.title)).to_lowercase();
@@ -348,17 +370,26 @@ impl Window {
                     if !fits {
                         continue;
                     }
+                    let whose = if self.far().is_some() { whose(g.title) } else { Whose::Mine };
+                    if whose == Whose::Not {
+                        left_out = true;
+                        continue;
+                    }
                     found = true;
+                    let name = if whose == Whose::Theirs && g.title == remote::SENDING { "Loudness" } else { g.title };
                     if wanted.is_empty() {
-                        title(ui, g.title);
+                        title(ui, name);
                     } else {
                         // Each on its own: together they can look like another text.
                         ui.add_space(12.0);
-                        ui.label(RichText::new(format!("{}: {}", tr(page), tr(g.title))).font(strong(17.0)));
+                        ui.label(RichText::new(format!("{}: {}", tr(page), tr(name))).font(strong(17.0)));
                     }
-                    ui.push_id(g.title, |ui| self.edit(ui, s, config, g.show));
+                    let known = whose == Whose::Mine || !self.is_lost();
+                    ui.push_id(g.title, |ui| ui.add_enabled_ui(known, |ui| self.edit(ui, s, config, g.show)));
                 }
-                if !found {
+                if left_out {
+                    self.rest_is_there(ui, found);
+                } else if !found {
                     ui.add_space(20.0);
                     muted(ui, "Nothing in the settings has that name. The names that WSJT-X uses can be found too.");
                 }
@@ -522,6 +553,9 @@ impl Window {
     }
 
     fn sending(&mut self, ui: &mut Ui, _: &Station, config: &mut Config) {
+        if self.far().is_some() {
+            return loudness(ui, config);
+        }
         below(
             ui,
             &mut config.send_to,
@@ -548,14 +582,7 @@ impl Window {
             }
         }
         if matches!(config.send_to, SendTo::ShackPatch | SendTo::Device) {
-            let (mut level, mut tune) = (config.level(), config.tuning_level());
-            if named(ui, "Loudness", |ui| percent(ui, &mut level)) {
-                config.set_level(level);
-            }
-            if named(ui, "Loudness of the tone", |ui| percent(ui, &mut tune)) {
-                config.set_tuning_level(tune);
-            }
-            tick(ui, &mut config.levels_by_band, "Remember the loudness for every band");
+            loudness(ui, config);
         }
         muted(ui, "Sending is always off when the program starts.");
     }
@@ -861,6 +888,17 @@ impl Window {
     }
 }
 
+fn loudness(ui: &mut Ui, config: &mut Config) {
+    let (mut level, mut tune) = (config.level(), config.tuning_level());
+    if named(ui, "Loudness", |ui| percent(ui, &mut level)) {
+        config.set_level(level);
+    }
+    if named(ui, "Loudness of the tone", |ui| percent(ui, &mut tune)) {
+        config.set_tuning_level(tune);
+    }
+    tick(ui, &mut config.levels_by_band, "Remember the loudness for every band");
+}
+
 fn port(ui: &mut Ui, id: &str, now: &mut String, none: &str, all: &[String]) {
     egui::ComboBox::from_id_salt(id).selected_text(tr(if now.is_empty() { none.to_string() } else { now.clone() })).width(110.0).show_ui(ui, |ui| {
         ui.selectable_value(now, String::new(), tr(none));
@@ -936,8 +974,10 @@ fn start(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
 fn bell(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     let warn = pal(ui.ctx()).warn_text;
     tick(ui, &mut c.bell.on, "Play a short sound when somebody calls you");
-    let radios = c.radios().into_iter().chain(w.draft.radios.iter().cloned()).collect();
-    let around = Around { outputs: w.draft.outputs.clone(), usual: w.draft.usual_output.clone(), radios, ear: c.device.clone() };
+    // The speakers are those of this PC, also while it steers another one.
+    let own = if w.far().is_some() { w.own.config() } else { c.clone() };
+    let radios = own.radios().into_iter().chain(w.draft.radios.iter().cloned()).collect();
+    let around = Around { outputs: w.draft.outputs.clone(), usual: w.draft.usual_output.clone(), radios, ear: own.device.clone() };
     ui.add_enabled_ui(c.bell.on, |ui| {
         let now = c.bell.device.clone();
         let all = around.outputs.iter().filter(|o| **o == now || !around.is_radio(o)).map(|o| (o.clone(), o.clone()));
@@ -949,7 +989,7 @@ fn bell(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
                 }
                 ui.horizontal(|ui| {
                     if ui.button(tr("Play it once")).clicked() {
-                        w.work(|e, _| e.ring());
+                        w.own.ring();
                     }
                     small(ui, "Do not do this if that device goes to a radio.", pal(ui.ctx()).muted);
                 });
@@ -1362,11 +1402,13 @@ pub fn language(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     choose(ui, &mut c.language, &[(Language::English, "English"), (Language::Dutch, "Nederlands")]);
 }
 
-fn main_screen(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+fn main_screen(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     named(ui, "Opens with", |ui| choose(ui, &mut c.first_list, &[(List::All, "All messages"), (List::Callers, "Calling now"), (List::Here, "Near you")]));
     muted(ui, "On the main screen you choose another list whenever you like. An expedition always begins with its callers.");
-    tick(ui, &mut c.fall_goes_on, "The waterfall goes on while you send");
-    muted(ui, "Without this it stands still until you are done, so that you can still see what was there.");
+    if w.far().is_none() {
+        tick(ui, &mut c.fall_goes_on, "The waterfall goes on while you send");
+        muted(ui, "Without this it stands still until you are done, so that you can still see what was there.");
+    }
     tick(ui, &mut c.show_deep, "Show the tick for the deep decode, at the bottom left");
 }
 
@@ -1381,7 +1423,7 @@ fn lists_look(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     tick(ui, &mut c.mark_grid, "Mark its locator too");
 }
 
-fn waterfall(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
+fn waterfall(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     let f = &mut c.fall;
     named(ui, "Colours", |ui| choose(ui, &mut f.colors, &[(Colors::Sea, "Sea"), (Colors::Fire, "Fire"), (Colors::Green, "Green"), (Colors::Grey, "Grey")]));
     named(ui, "Brightness", |ui| ui.add(Slider::new(&mut f.brightness, -1.0..=1.0).step_by(0.05)));
@@ -1394,7 +1436,9 @@ fn waterfall(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     });
     named(ui, "Shows the last", |ui| choose(ui, &mut f.seconds, &[(15, "15 s"), (30, "30 s"), (60, "1 min"), (120, "2 min"), (240, "4 min")]));
     named(ui, "Line with the strength", |ui| choose(ui, &mut f.curve, &[(Curve::Off, "None"), (Curve::Now, "Now"), (Curve::Average, "Average")]));
-    tick(ui, &mut f.flatten, "Make the noise even, also at the edges of the filter");
+    if w.far().is_none() {
+        tick(ui, &mut f.flatten, "Make the noise even, also at the edges of the filter");
+    }
     tick(ui, &mut f.times, "A line and the time at each period");
 }
 

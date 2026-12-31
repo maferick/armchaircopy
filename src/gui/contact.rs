@@ -16,6 +16,7 @@ use super::special::sent_and_got;
 use super::theme::*;
 use super::words::{rich, tr};
 use super::{Do, Extra, Window, field_line, small};
+use armchaircopy::remote::act::Act;
 
 pub fn card<R>(ui: &mut Ui, fill: Color32, edge: Color32, show: impl FnOnce(&mut Ui) -> R) -> R {
     let frame = egui::Frame::new().fill(fill).stroke(Stroke::new(1.0, edge)).corner_radius(8.0).inner_margin(14.0);
@@ -76,7 +77,7 @@ pub fn wide(ui: &mut Ui, kind: Kind, enabled: bool, text: String, key: &str) -> 
         Kind::Other => (None, None),
     };
     let (font, height) = if kind == Kind::Other { (strong(15.0), 34.0) } else { (strong(19.0), 52.0) };
-    let paint = |t: RichText| if let Some(i) = ink { t.color(i) } else { t };
+    let paint = |t: RichText| if let Some(i) = ink.filter(|_| enabled) { t.color(i) } else { t };
     let mut button = Button::new(paint(rich(text).font(font))).min_size(vec2(ui.available_width(), height));
     button = button.shortcut_text(paint(rich(key).font(body(13.0))));
     if let Some(f) = fill.filter(|_| enabled) {
@@ -108,6 +109,9 @@ impl Window {
     fn extras(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
         let c = pal(ui.ctx());
         ui.add_space(2.0);
+        if self.is_lost() {
+            ui.disable();
+        }
         if s.output.on_air() {
             field_line(ui, |ui| {
                 let tuning = s.on_air.as_ref().is_some_and(|a| a.tuning);
@@ -174,10 +178,7 @@ impl Window {
         if go {
             let text = std::mem::take(&mut self.typed).trim().to_string();
             self.extra = None;
-            self.work(move |e, now| {
-                let mut s = e.lock();
-                if extra == Extra::Text { _ = s.say_once(&text, now) } else { s.call(&text, None, now) }
-            });
+            self.want(if extra == Extra::Text { Act::Say(text) } else { Act::Call(text) });
         }
     }
 
@@ -241,23 +242,18 @@ impl Window {
             if !right {
                 small(ui, "A time looks like 2026-12-28 14:05:30, and the end comes after the start.", c.warn_text);
             }
-            if wide(ui, Kind::Main, right, "Put it in the log".into(), "") {
+            let there = !self.steer.as_ref().is_some_and(|s| matches!(s.line, armchaircopy::remote::guest::Line::Lost(_)));
+            if wide(ui, Kind::Main, right && there, "Put it in the log".into(), "") {
                 done = Some(true);
             }
-            if wide(ui, Kind::Other, true, "Do not log it".into(), "") {
+            if wide(ui, Kind::Other, there, "Do not log it".into(), "") {
                 done = Some(false);
             }
         });
         ui.add_space(4.0);
         let Some(keep) = done else { return };
         let Some(Form { entry: e, .. }) = self.form.take() else { return };
-        self.work(move |engine, now| {
-            let mut s = engine.lock();
-            s.to_log = None;
-            if keep && let Err(why) = s.put_in_log(e) {
-                s.say(now, format!("{why:#}."));
-            }
-        });
+        self.want(Act::Log(keep.then(|| Box::new(e))));
         if keep {
             // The same power and so on next time.
             self.change(|_| ());
@@ -323,6 +319,9 @@ impl Window {
 
     fn switch(&mut self, ui: &mut Ui, s: &Station) {
         let c = pal(ui.ctx());
+        if self.sending_unknown(ui, s).is_some() {
+            return;
+        }
         let on = s.switch.is_on();
         let (fill, edge, ink) = if on { (RED, RED, Color32::WHITE) } else { (c.row, c.edge, c.ink) };
         card(ui, fill, edge, |ui| {
@@ -336,12 +335,20 @@ impl Window {
                 };
                 ui.label(rich(title).font(strong(20.0)).color(ink));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(tr(if on { "Turn off" } else { "Turn on" })).clicked() {
-                        self.todo.push(Do::Sending(!on));
+                    let r = ui.add_enabled(on || self.may_turn_on(), Button::new(tr(if on { "Turn off" } else { "Turn on" })));
+                    if r.clicked() {
+                        self.want(Act::Sending(!on));
                     }
                 });
             });
-            small(ui, s.output.name(), if on { ink } else { c.muted });
+            let to = match &s.sending_by {
+                Some(who) if on => format!("Turned on from {who}. {}", s.output.name()),
+                _ => s.output.name(),
+            };
+            small(ui, to, if on { ink } else { c.muted });
+            if !on && !self.may_turn_on() {
+                small(ui, format!("Only somebody at {} can turn it on. There is a tick for that in its settings, Remote control.", self.far().unwrap_or_default()), c.warn_text);
+            }
             // Every key and click starts this again, so it only shows when it matters.
             let left = s.switch.goes_off().map(|t| (t - self.now()).max(0)).filter(|l| *l < 3 * 60_000);
             if s.last_one {
@@ -355,8 +362,9 @@ impl Window {
 
     fn progress(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
         let c = pal(ui.ctx());
-        let ready = !s.recording && is_whole_call(&config.call);
-        let on = s.switch.is_on();
+        let lost = self.is_lost();
+        let ready = !s.recording && is_whole_call(&config.call) && !lost;
+        let on = s.switch.is_on() && !lost;
         let Some(now) = s.sequence.step() else {
             // What was just finished, for two minutes.
             if let Some(e) = s.log.entries.last().filter(|e| (0..120_000).contains(&(self.now() - e.ended))) {
@@ -375,14 +383,19 @@ impl Window {
             if let Some((who, at, h)) = chosen {
                 card(ui, c.row, c.edge, |ui| {
                     small(ui, "Chosen", c.muted);
-                    self.who(ui, s, &who, "", Ms::MAX);
-                    small(ui, h.text.clone(), c.muted);
+                    ui.scope(|ui| {
+                        if lost {
+                            ui.disable();
+                        }
+                        self.who(ui, s, &who, "", Ms::MAX);
+                        small(ui, h.text.clone(), c.muted);
+                    });
                     ui.add_space(4.0);
                     if wide(ui, Kind::Main, ready, if hound { format!("Call {who}") } else { format!("Answer {who}") }, "Enter") {
                         self.todo.push(Do::Answer(at, h));
                     }
                     if !hound && wide(ui, Kind::Other, can_call, "Call CQ instead".into(), "C") {
-                        self.todo.push(Do::CallCq);
+                        self.want(Act::CallCq);
                     }
                 });
             } else if hound {
@@ -401,9 +414,9 @@ impl Window {
                     small(ui, "Click a station in the list to answer it, or call CQ yourself.", c.muted);
                     ui.add_space(4.0);
                     if wide(ui, Kind::Main, can_call, "Call CQ".into(), "C") {
-                        self.todo.push(Do::CallCq);
+                        self.want(Act::CallCq);
                     }
-                    self.cq_choices(ui, config);
+                    ui.add_enabled_ui(!lost, |ui| self.cq_choices(ui, config));
                 });
             }
             return;
@@ -441,8 +454,8 @@ impl Window {
                         ui.label(rich("You hear them at").color(c.muted));
                         let mut db = w.sent;
                         let value = egui::DragValue::new(&mut db).range(-30..=30).suffix(tr(" dB")).custom_formatter(|n, _| report(n as i32));
-                        if ui.add(value).on_hover_text(tr("The report that you give. Drag it, or click and type.")).changed() {
-                            self.work(move |e, _| e.lock().sequence.set_report(db));
+                        if ui.add_enabled(!lost, value).on_hover_text(tr("The report that you give. Drag it, or click and type.")).changed() {
+                            self.want(Act::Report(db));
                         }
                         ui.end_row();
                         ui.label(rich(if contest { "They gave you" } else { "They hear you at" }).color(c.muted));
@@ -471,10 +484,10 @@ impl Window {
                     ui.label(rich(mark).font(body(16.0)).color(color));
                     let font = if step == now { strong(16.0) } else { body(16.0) };
                     let text = rich(text).font(font).color(if step == now { c.ink } else { c.muted });
-                    let can = s.sequence.with().is_some() && step != now;
+                    let can = s.sequence.with().is_some() && step != now && !lost;
                     let r = ui.add(Label::new(text).truncate().sense(if can { egui::Sense::click() } else { egui::Sense::hover() }));
                     if can && r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                        self.work(move |e, now| e.lock().choose(step, now));
+                        self.want(Act::Choose { step, at_once: false });
                     }
                 });
             }
@@ -486,6 +499,7 @@ impl Window {
             let most = s.sequence.most_tries();
             let tries = s.sequence.tries();
             let text = match s.sends_next_at(self.now()) {
+                _ if lost => String::new(),
                 _ if s.sequence.is_complete() && s.to_log.is_none() => "This contact is complete and in the log.".into(),
                 _ if !s.switch.is_on() => "Nothing goes out, because sending is off.".into(),
                 _ if !config.rules.auto && tries > 0 && now != Step::Cq => "Click the message that has to go out next.".into(),
@@ -495,12 +509,12 @@ impl Window {
             };
             ui.add(Label::new(tr(text)).wrap());
             ui.add_space(4.0);
-            if !on && !s.sequence.is_complete() && wide(ui, Kind::Air, ready, "Turn sending on".into(), "S") {
-                self.todo.push(Do::Sending(true));
+            if !on && !lost && !s.sequence.is_complete() && wide(ui, Kind::Air, ready && self.may_turn_on(), "Turn sending on".into(), "S") {
+                self.want(Act::Sending(true));
             }
             let what = if now == Step::Cq { "Stop calling" } else { "Stop this contact" };
             if wide(ui, if on { Kind::Main } else { Kind::Other }, true, what.into(), "Esc") {
-                self.todo.push(Do::Stop);
+                self.want(Act::Stop);
             }
             // Without sending there is nothing to end, and the settings can say it for every contact.
             if on && !config.off_after_bye {
@@ -509,7 +523,7 @@ impl Window {
                 let hint = "The contact is finished, and then sending goes off. Only this time. For every contact, it is in Settings, Sending, Safety.";
                 ticks(ui, |ui| ui.checkbox(&mut last, tr(text)).on_hover_text(tr(hint)));
                 if last != s.last_one {
-                    self.work(move |e, _| e.lock().last_one = last);
+                    self.want(Act::LastOne(last));
                 }
             }
         });

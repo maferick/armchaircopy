@@ -3,6 +3,8 @@
 //!
 //! The numbers of the rules are those of docs/radio-control.md.
 
+mod hamlib_here;
+
 use std::net::{SocketAddr, UdpSocket};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU64, Ordering::Relaxed};
@@ -15,6 +17,7 @@ use armchaircopy::decoder::Decode;
 use armchaircopy::engine::{Engine, Options};
 use armchaircopy::log::Entry;
 use armchaircopy::mode::Mode;
+use armchaircopy::radio::{KeyBy, Keyed, PRETEND, Radio, RadioSettings};
 use armchaircopy::remote::act::Act;
 use armchaircopy::remote::guest::Line;
 use armchaircopy::remote::host;
@@ -275,7 +278,7 @@ fn the_screen_of_the_station_is_on_the_laptop() {
     {
         let s = m.lock();
         assert_eq!(s.periods[0].heard, station.lock(|s| s.periods[0].heard.clone()));
-        assert_eq!((s.output.name().as_str(), s.output.on_air()), ("Goes to a pretend radio.", true));
+        assert!(s.output.name().starts_with("Goes to the radio on ") && s.output.on_air());
         // The settings are those of the station, and the look is that of the laptop.
         assert_eq!((s.set.call.as_str(), s.set.send_hz, s.set.text_size), ("PA0BWL", 700.0, 15.0));
     }
@@ -499,6 +502,44 @@ fn a_silent_remote_turns_sending_off_halfway_a_message() {
     until("the new screen", || !m.lock().switch.is_on());
     wait(500);
     assert!(!station.is_on() && station.lock(|s| s.sequence.step().is_none()) && station.engine.config().send_hz == 1500.0);
+    end(station, laptop, line);
+}
+
+/// Rule 10: the guard is there as always, with Hamlib's own pretend radio. No serial port is opened.
+#[test]
+fn the_guard_lets_the_radio_receive_when_the_line_is_gone() {
+    let Some(rigctld) = hamlib_here::rigctld() else { return };
+    let (station, air, laptop, line) = pair(|c| c.remote.silence_s = 5);
+    let settings = RadioSettings { model: PRETEND, key_by: KeyBy::Command, ..RadioSettings::default() };
+    let start = || Arc::new(Radio::start(&settings, env!("CARGO_BIN_EXE_armchaircopy").into(), rigctld.clone(), Arc::new(|| ())).unwrap());
+    let radio = start();
+    until("the radio", || radio.view().trouble.is_none());
+    station.lock(|s| s.output = Box::new(Keyed::new(Box::new(air.clone()), radio.clone())));
+    laptop.steers();
+    laptop.act(Act::Sending(true));
+    until("sending", || station.is_on());
+    // A whole message in FT8. The line breaks as soon as the radio transmits.
+    let sends = |s: &mut armchaircopy::station::Station| {
+        s.output.send(now(), "CQ PA0BWL AA00", vec![0.0; 48_000 * 1264 / 100]).unwrap();
+        s.on_air = Some(armchaircopy::station::OnAir { what: "CQ PA0BWL AA00".into(), since: now(), until: now() + 12_640, tuning: false });
+    };
+    station.lock(sends);
+    until("the radio to transmit", || radio.view().transmitting);
+    line.broken.store(true, Relaxed);
+    let broke = Instant::now();
+    until("the radio to receive", || !radio.view().transmitting);
+    let took = broke.elapsed().as_millis();
+    assert!((4500..6300).contains(&took) && !station.is_on(), "{took} ms");
+    // Also when the station program itself hangs meanwhile: then nobody counts the silence, and the guard has its own limit.
+    let begins = Instant::now();
+    {
+        let mut hangs = station.engine.lock();
+        hangs.output.send(now(), "CQ PA0BWL AA00", vec![0.0; 48_000 * 30]).unwrap();
+        until("the radio to transmit", || radio.view().transmitting);
+        until("the guard", || !radio.view().transmitting);
+        assert!(begins.elapsed() < armchaircopy::radio::guard::LONGEST + Duration::from_millis(1500));
+    }
+    drop(radio);
     end(station, laptop, line);
 }
 

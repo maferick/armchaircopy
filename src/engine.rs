@@ -696,9 +696,13 @@ impl Engine {
 
     /// Listens, or lets go of the sound. Without listening nothing goes out either.
     pub fn listen(self: &Arc<Self>, on: bool) {
+        if self.own.is_some() {
+            return;
+        }
         self.listening.store(on, Relaxed);
         if !on {
             let mut s = self.lock();
+            s.stops += 1;
             s.stop(now());
             s.set_sending(false, now());
         }
@@ -878,6 +882,9 @@ impl Engine {
     }
 
     fn listen_to(self: &Arc<Self>, source: Option<Box<dyn Source>>, recording: bool) {
+        if self.own.is_some() {
+            return;
+        }
         *self.running.lock().unwrap() = None;
         let turn = self.turn.fetch_add(1, Relaxed) + 1;
         self.empty.store(0, Relaxed);
