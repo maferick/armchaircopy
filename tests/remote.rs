@@ -1047,6 +1047,29 @@ fn a_silent_remote_leaves_nothing_behind() {
     end(station, laptop, line);
 }
 
+/// Who steers again right after stopping sees the screen of now, and the first click there counts.
+#[test]
+fn the_first_click_counts_after_steering_again() {
+    let (station, _, laptop, line) = pair(|_| ());
+    laptop.steers();
+    for round in 0..80 {
+        // Something new for the screen, so that a piece of it is on its way at the end.
+        station.engine.change(|c| c.set_level(0.1 + round as f32 / 100.0));
+        wait(round % 40);
+        laptop.engine.guest.end();
+        laptop.engine.guest.start();
+        let start = Instant::now();
+        while laptop.engine.guest.mirror().is_none() {
+            assert!(start.elapsed() < Duration::from_secs(20), "round {round}");
+            wait(1);
+        }
+        assert_eq!(laptop.engine.guest.act(Act::Empty), Ok(()), "round {round}");
+    }
+    laptop.act(Act::CallCq);
+    until("the CQ", || station.lock(|s| s.sequence.step().is_some()));
+    end(station, laptop, line);
+}
+
 /// Rule 8.
 #[test]
 fn one_remote_steers_at_a_time() {

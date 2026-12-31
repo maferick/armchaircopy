@@ -849,6 +849,8 @@ fn link(e: &Arc<Engine>, s: &mut State, socket: &UdpSocket, c: &Config, news: &m
             Some(mut l) => {
                 l.at.extend(s.found.iter().filter(|f| f.id == station.id).map(|f| f.address));
                 s.link = Some(l);
+                // What the line before it still brought is not the screen of now, and nothing can be asked there.
+                news.retain(|n| matches!(n, News::Joined(_) | News::Moved(_)));
             }
             None => {
                 (s.wants, s.said) = (false, Some("The key for that PC cannot be opened by this user of Windows. Join it once more with a code.".into()));
