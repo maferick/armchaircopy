@@ -52,6 +52,37 @@ comes back after each message, also when the program stops halfway. With VOX thi
 - If the whole PC stops, or the cable falls out, nothing can tell the radio. **Set the radio's own time limit for
   transmitting.**
 
+## Any radio on this PC
+
+The steps are the same for every radio. Do them with a dummy load, at the lowest power.
+
+1. Connect the radio, or its interface, to the PC. Set the radio to USB, or to its data mode if it has one.
+2. In **Settings, Listening**, choose its recording device. In **Settings, Sending**, choose **To the interface on this PC** and its
+   playback device.
+3. Go to **Settings, Radio**. Is Hamlib not there yet, click **Get Hamlib** first.
+4. Open the list at *Radio* and type a part of the name of your radio. Choose its *Port*. Leave *Speed* at **Usual**, or take the
+   speed from the menu of the radio.
+5. Click **Test the link**. It says "The radio answers", and on which frequency the radio is. From then on the program reads and sets
+   the frequency.
+6. Choose **what makes the radio transmit**:
+
+| Your station | Choose |
+|---|---|
+| The radio or the interface switches by itself when it hears sound | **The sound (VOX)** |
+| One cable carries everything, as with the USB cable of a newer radio | **A command** |
+| The interface has a wire for transmitting | **RTS** or **DTR**, and at *On port* the port of that wire. Its manual says which of the two |
+
+7. Turn sending on, at the right, and click **Test transmitting**. The radio transmits for one second, without sound.
+
+**Does the radio not answer?** Choose another port, or the speed from the menu of the radio. Leave everything under *The cable* at
+**Usual**: that is right for nearly every radio.
+
+**Only VOX, and no cable for control?** Leave *Radio* at **No radio**. Steps 1 and 2 are enough. You turn the knob yourself and
+pick the band at the top of the screen.
+
+**Does another program hold the radio already?** Right under **No radio**, the list has two lines for that. The program then asks that one, at
+its address, and no port is opened here.
+
 ## An Elecraft K3 with a microHAM 2
 
 The K3 part comes from its manual and a simulated K3. The microHAM part is general: its boxes differ,
