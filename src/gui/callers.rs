@@ -108,8 +108,9 @@ impl Window {
             p.text(pos2(rect.left() + 0.64 * rect.width(), y), Align2::LEFT_CENTER, tr(format!("{ago} s ago")), body(14.0), c.muted);
         }
         // New countries and so on, if the user wants to see those.
-        let news = mark(&k.heard, &s.set).filter(|(kind, _)| !matches!(kind, Kind::Cq | Kind::CallsYou) && !kind.names().1.is_empty());
-        if let Some((_, color)) = news {
+        let marked = mark(&k.heard, k.known, &s.set).filter(|(kind, _)| !matches!(kind, Kind::Cq | Kind::CallsYou));
+        let news = marked.filter(|(kind, _)| !kind.names().1.is_empty());
+        if let Some((_, color)) = marked {
             let at = Rect::from_min_size(rect.min + vec2(0.0, 0.0), vec2(5.0, rect.height()));
             p.rect_filled(at, 3.0, color);
         }

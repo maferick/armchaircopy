@@ -127,7 +127,7 @@ calibration_intercept_spin_box | Frequency Calibration, Intercept | How far it i
 +antenna | Station Information: Antenna Description | Your antenna on each band | {B} | Settings, Frequencies
 
 # Settings, Colors | Configuration.ui
-highlighting_list_view | Decode Highlighting | Which messages get a colour, which colour, and what goes first | {B} | Settings, What is new: the same 16 kinds
+highlighting_list_view | Decode Highlighting | Which messages get a colour, which colour, and what goes first | {B} | Settings, What is new: the same 16 kinds, and one for who is already in your log
 +foreground | Foreground color | A colour for the letters too | {L} | On purpose: letters stay black or white, so they can always be read
 reset_highlighting_to_defaults_push_button | Reset Highlighting | Back to the usual colours | {B} | Settings, What is new
 highlight_by_mode_check_box | Highlight by Mode | Counts FT8 and FT4 apart | {B} | Settings, What is new
@@ -204,7 +204,7 @@ pbT2R | Rx to Tx frequency | Listens where you send | {B} | Right button in the 
 cbHoldTxFreq | Hold Tx Freq | You stay at your place, whoever you answer | {B} | Main screen, the lock
 rptSpinBox | Report | The report that you give | {B} | Main screen, with the contact
 txFirstCheckBox | Tx even/1st | Which half of the periods is yours | {B} | Settings, Contacts, and keys. After a click on a station it is always right
-cbAutoSeq | Auto Seq | Goes on by itself when the other station answers | {B} | Settings, Contacts. There a CQ of yours also goes on after a contact
+cbAutoSeq | Auto Seq | Goes on by itself when the other station answers | {B} | Settings, Contacts. There a CQ of yours also goes on after a contact, and a station that you call is called until you stop
 respondComboBox | CQ: None, First, Max Dist | Who gets an answer after your CQ | {B} | Next to "Call CQ". The strongest instead of the first
 pbBestSP | Best S+P | Answers a new country or call sign by itself | {L} | On purpose: you choose whom you answer. New ones do get a colour
 sbSerialNumber | Tx serial number | The number of your contact in a contest | {B} | Settings, Contest, expedition. It goes up by itself

@@ -596,11 +596,7 @@ impl Config {
         self.places.extend(places::usual().into_iter().filter(|p| missing.contains(&p.mode.family())));
         places::sort(&mut self.places);
         // A newer version may know more to mark.
-        for m in worked::usual() {
-            if !self.marks.iter().any(|x| x.kind == m.kind) {
-                self.marks.push(m);
-            }
-        }
+        worked::fill_up(&mut self.marks);
         match band_of(self.dial) {
             Some(b) => self.band = b.into(),
             None => self.dial = places::on_band(&self.places, self.mode, self.region, &self.band, now()).unwrap_or(14_074_000),
@@ -837,6 +833,22 @@ mod tests {
         assert!(c.switch_to("Standard"));
         assert_eq!((c.band.as_str(), c.call.as_str()), ("20m", "PA0BWL"));
         assert_eq!(c.others[0].name, "Portable");
+    }
+
+    #[test]
+    fn settings_of_an_older_version_get_what_is_new() {
+        use crate::worked::Kind;
+        let mut old = serde_json::to_value(Config { call: "PA0BWL".into(), ..Config::default() }).unwrap();
+        old["rules"].as_object_mut().unwrap().retain(|k, _| k != "keep_calling" && k != "cq_goes_on");
+        old["rules"]["tries"] = 9.into();
+        old["marks"].as_array_mut().unwrap().retain(|m| m["kind"] != "in_log");
+        old["marks"][0]["color"] = serde_json::json!([1, 2, 3]);
+        let mut c: Config = serde_json::from_value(old).unwrap();
+        c.repair();
+        assert_eq!((c.rules.keep_calling, c.rules.cq_goes_on, c.rules.tries), (true, true, 9));
+        let at = |k| c.marks.iter().position(|m| m.kind == k).unwrap();
+        assert!(at(Kind::InLog) + 1 == at(Kind::Cq) && at(Kind::InLog) > at(Kind::CallBand) && c.marks[at(Kind::InLog)].on);
+        assert_eq!(c.marks[0].color, [1, 2, 3]);
     }
 
     #[test]

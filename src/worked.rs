@@ -30,6 +30,8 @@ pub enum Kind {
     Call,
     CallBand,
     Lotw,
+    /// In the log for this band. The list on the screen looks that up itself, so no message carries it.
+    InLog,
     Cq,
     /// Marked by another program over the network. Not in the list of the user.
     Other,
@@ -38,7 +40,7 @@ pub enum Kind {
 impl Kind {
     /// Whether it says that something is not in the log yet.
     pub fn is_new(self) -> bool {
-        !matches!(self, Kind::CallsYou | Kind::Sent | Kind::Lotw | Kind::Cq | Kind::Other)
+        !matches!(self, Kind::CallsYou | Kind::Sent | Kind::Lotw | Kind::InLog | Kind::Cq | Kind::Other)
     }
 
     /// What the settings call it, and the short text next to a message.
@@ -59,6 +61,7 @@ impl Kind {
             Kind::Call => ("New station", "new"),
             Kind::CallBand => ("New station on this band", "new on band"),
             Kind::Lotw => ("Uses Logbook of the World", "LoTW"),
+            Kind::InLog => ("Already in your log", ""),
             Kind::Cq => ("Calls CQ", ""),
             Kind::Other => ("Marked by another program", ""),
         }
@@ -91,8 +94,23 @@ pub fn usual() -> Vec<Mark> {
         m(Kind::Call, false, [0x12, 0x96, 0x8A]),
         m(Kind::CallBand, false, [0x3C, 0x8C, 0x88]),
         m(Kind::Lotw, false, [0x2F, 0x6D, 0xB5]),
+        m(Kind::InLog, true, [0x8A, 0x94, 0x9A]),
         m(Kind::Cq, true, [0x3F, 0xAE, 0x5A]),
     ]
+}
+
+/// Settings of an older version do not have every line. A new one comes at its usual place: right above the line that it is
+/// usually above, but never above one that is on and that usually comes first.
+pub fn fill_up(marks: &mut Vec<Mark>) {
+    let usual = usual();
+    for (i, m) in usual.iter().enumerate() {
+        if marks.iter().any(|x| x.kind == m.kind) {
+            continue;
+        }
+        let first = marks.iter().rposition(|x| x.on && usual[..i].iter().any(|u| u.kind == x.kind)).map_or(0, |at| at + 1);
+        let below = usual[i + 1..].iter().find_map(|u| marks.iter().position(|x| x.kind == u.kind)).unwrap_or(marks.len());
+        marks.insert(first.max(below), *m);
+    }
 }
 
 /// How to compare with the log.
@@ -218,6 +236,30 @@ mod tests {
         let w = Worked::new(&log, &c, Counting { by_mode: true, fields_only: true, ..Counting::default() });
         assert!(new(&w, "K1ABC", "FN42", "20m", Mode::Ft4).contains(&Kind::Country));
         assert_eq!(new(&w, "K1ABC", "FN31", "20m", Mode::Ft8), []);
+    }
+
+    #[test]
+    fn a_new_line_comes_at_its_usual_place() {
+        let kinds = |m: &[Mark]| m.iter().map(|m| m.kind).collect::<Vec<_>>();
+        let older = || usual().into_iter().filter(|m| m.kind != Kind::InLog).collect::<Vec<_>>();
+        let mut m = older();
+        fill_up(&mut m);
+        assert_eq!(m, usual());
+        // The user has another order and other colours, and keeps those.
+        let mut m = older();
+        m.swap(0, 4);
+        m[2].color = [1, 2, 3];
+        m.swap(13, 15);
+        m[15].on = true;
+        let before = m.clone();
+        fill_up(&mut m);
+        assert_eq!(kinds(&m)[16], Kind::InLog, "below a new station, which is on");
+        m.remove(16);
+        assert_eq!(m, before);
+        // Without a list, it is the usual one.
+        let mut m = vec![];
+        fill_up(&mut m);
+        assert_eq!(m, usual());
     }
 
     #[test]

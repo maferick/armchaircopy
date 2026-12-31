@@ -534,10 +534,14 @@ impl Window {
                 _ if !s.switch.is_on() => "Nothing goes out, because sending is off.".into(),
                 _ if !config.rules.auto && tries > 0 && now != Step::Cq => "Click the message that has to go out next.".into(),
                 Some(at) if tries == 0 => format!("Goes out at {}.", hms(at)),
+                Some(at) if s.calls_on() => format!("Sent {tries} times. Next at {}.", hms(at)),
                 Some(at) => format!("Sent {tries} of at most {most} times. Next at {}.", hms(at)),
                 None => String::new(),
             };
             ui.add(Label::new(tr(text)).wrap());
+            if let (true, Some(w), Some(with)) = (s.calls_on(), s.sequence.with(), s.sequence.busy_with()) {
+                small(ui, format!("{} is in contact with {with}. You keep calling.", w.call), c.muted);
+            }
             if let Some(who) = s.next.as_ref().and_then(|n| n.heard().message.from().map(String::from)) {
                 small(ui, format!("After this contact {who} is answered."), c.muted);
             }
@@ -545,7 +549,7 @@ impl Window {
             if !on && !lost && !s.sequence.is_complete() && wide(ui, Kind::Air, ready && self.may_turn_on(), "Turn sending on".into(), "S") {
                 self.want(Act::Sending(true));
             }
-            let what = if now == Step::Cq { "Stop calling" } else { "Stop this contact" };
+            let what = if now == Step::Cq || s.calls_on() { "Stop calling" } else { "Stop this contact" };
             if wide(ui, if on { Kind::Main } else { Kind::Other }, true, what.into(), "Esc") {
                 self.want(Act::Stop);
             }

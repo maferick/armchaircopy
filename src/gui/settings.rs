@@ -105,7 +105,7 @@ pub const GROUPS: [Group; 59] = [
     g(Page::Sending, "Safety", "watchdog timer disable tx after 73 stop after this contact one last double-click call sets tx enable", safety),
     g(Page::Sending, "Your call sign in Morse", "cw id after 73 interval", morse),
     g(Page::Sending, "WSPR", "beacon tx pct percent next power dbm prefer type 1 messages band hopping schedule bands", slow::wspr),
-    g(Page::Contacts, "How a contact goes", "auto seq sequence call 1st cq again repeat goes on max dist none rr73 rrr tx1 even odd tries directed cq dx na pota warn question", contacts),
+    g(Page::Contacts, "How a contact goes", "auto seq sequence call 1st cq again repeat goes on keep calling until stop max dist none rr73 rrr tx1 even odd tries directed cq dx na pota warn question", contacts),
     g(Page::Contacts, "Whom you call", "cq dx test directed", cq_for),
     g(Page::Contacts, "Your own texts", "macros free text tx5", macros),
     g(Page::Contacts, "F1 to F6", "alternate f1-f6 bindings keys function", function_keys),
@@ -130,7 +130,7 @@ pub const GROUPS: [Group; 59] = [
     g(Page::Log, "Always in the log", "tx power comments propagation mode retain op call", always),
     g(Page::Log, "For older logging programs", "convert mode to rtty db reports to comments", older),
     g(Page::Log, "All messages in a text file", "all.txt split yearly monthly disable writing", texts),
-    g(Page::Colours, "Colours", "highlighting dxcc continent zone grid call cq lotw show new", colours),
+    g(Page::Colours, "Colours", "highlighting dxcc continent zone grid call cq lotw show new worked before log b4 grey", colours),
     g(Page::Colours, "What counts as new", "highlight by mode only grid fields extra dxcc wae", counting),
     g(Page::Colours, "Countries and Logbook of the World", "cty.dat country file lotw user csv download days since upload", Window::lists),
     g(Page::Programs, "Tell other programs what happens", "udp server port multicast ttl gridtracker jtalert log4om accept requests network outgoing interfaces", telling),
@@ -1106,6 +1106,7 @@ fn contacts(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
         ui.label(tr("and a CQ after"));
         ui.add(DragValue::new(&mut r.cq_tries).range(1..=240).suffix(tr(" times")));
     });
+    named(ui, "Call a station", |ui| choose(ui, &mut r.keep_calling, &[(true, "Until I stop"), (false, &format!("After {} times", r.tries))]));
     tick(ui, &mut r.cq_goes_on, "After a contact the CQ goes on");
     let mut rr73 = !r.rrr;
     tick(ui, &mut rr73, "End with RR73, one message shorter than RRR and 73");

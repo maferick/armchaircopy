@@ -1,5 +1,13 @@
 # What is new
 
+## Version 0.6.1
+
+**A station that you choose is called until you stop.** The call goes out in every period of yours until the station answers, also while it is
+in contact with somebody else: the panel on the right then says with whom. When the station is not heard for 5 minutes, the calling stops by itself.
+[See it](../screenshots/calling-on.png). In Settings, Contacts you can choose a number of times instead.
+
+**Who is already in your log has a colour**, a quiet grey. You can change it or turn it off in Settings, What is new.
+
 ## Version 0.6.0
 
 **Steer your station from another PC.** The PC with the radio does the work, and a laptop somewhere else is its screen: the

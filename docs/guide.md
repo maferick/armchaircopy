@@ -39,6 +39,8 @@ No radio at hand? Choose **Listen to an example** in the menu. You then see a bu
 2. Click **Answer**, or press Enter.
 3. If sending is off, click **Turn sending on**. The block at the top right is red as long as sending is on.
 
+The station is called until it answers or until you click **Stop calling**, also while it is in contact with somebody else. When it is not heard for 5 minutes, the calling stops by itself. Do you want to call a fixed number of times? Choose that in Settings, Contacts, at **Call a station**.
+
 The rest goes by itself: your report, their report, and the greeting. The list on the right shows how far you are. Click a line there to send that message next. **Stop after this contact** turns sending off when it is finished, only this time.
 
 **Does somebody else call you meanwhile?** That station is blue under **For you**. Click **Answer** there, and it is answered as soon as your contact is done. Click once more to take that back.
@@ -68,7 +70,7 @@ The log is the file `armchaircopy-log.adi`, next to the program. Other logging p
 
 ## What is new for you
 
-The program compares each station with your log, and colours what is new, such as a country. In Settings, **What is new** you choose what counts. With **Only new**, above the list **Calling now**, you see only those stations, and whoever calls you.
+The program compares each station with your log, and colours what is new, such as a country. A station that is already in your log for this band is grey. In Settings, **What is new** you choose what counts. With **Only new**, above the list **Calling now**, you see only those stations, and whoever calls you.
 
 ## Frequencies
 

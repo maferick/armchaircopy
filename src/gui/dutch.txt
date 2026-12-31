@@ -583,6 +583,10 @@ Click the message that has to go out next.
 Klik op het bericht dat nu uit moet.
 Goes out at {}.
 Gaat uit om {}.
+{} is in contact with {}. You keep calling.
+{} heeft verbinding met {}. Je blijft roepen.
+Sent {} times. Next at {}.
+{} keer verzonden. Weer om {}.
 Sent {} of at most {} times. Next at {}.
 {} van hoogstens {} keer verzonden. Weer om {}.
 Turn sending on
@@ -1267,6 +1271,10 @@ na
  keer
 and a CQ after
 en een CQ na
+Until I stop
+Tot ik stop
+After {} times
+Na {} keer
 After a contact the CQ goes on
 Na een verbinding gaat de CQ door
 End with RR73, one message shorter than RRR and 73
@@ -1585,6 +1593,8 @@ new on band
 nieuw op band
 New on band
 Nieuw op band
+Already in your log
+Al in je log
 Uses Logbook of the World
 Gebruikt Logbook of the World
 LoTW
@@ -1857,6 +1867,8 @@ Contact with {} is complete and in the log.
 De verbinding met {} is compleet en staat in het log.
 Contact with {} is complete, but {}.
 De verbinding met {} is compleet, maar {}.
+{} is not heard any more. Stopped calling.
+{} is niet meer te horen. Gestopt met roepen.
 {} did not answer. Stopped after {} times.
 {} antwoordde niet. Gestopt na {} keer.
 Nobody answered the CQ. Stopped calling.

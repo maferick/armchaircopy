@@ -34,9 +34,10 @@ enum Row<'a> {
 const COLUMNS: [(f32, &str); 3] = [(44.0, "dB"), (100.0, "DT"), (152.0, "Hz")];
 const TEXT: f32 = 172.0;
 
-/// What can be marked about a message, by the first line of the user's list that fits.
-pub fn mark(h: &Heard, config: &Config) -> Option<(Kind, Color32)> {
-    let m = config.marks.iter().find(|m| m.on && h.kinds.contains(&m.kind))?;
+/// What can be marked about a message, by the first line of the user's list that fits. `known`: its station is in the log for
+/// this band.
+pub fn mark(h: &Heard, known: bool, config: &Config) -> Option<(Kind, Color32)> {
+    let m = config.marks.iter().find(|m| m.on && (h.kinds.contains(&m.kind) || known && m.kind == Kind::InLog))?;
     Some((m.kind, Color32::from_rgb(m.color[0], m.color[1], m.color[2])))
 }
 
@@ -232,7 +233,9 @@ fn message(ui: &Ui, rect: Rect, h: &Heard, s: &Station, config: &Config, now: Op
     if hovered {
         p.rect_filled(rect.shrink2(vec2(0.0, 1.0)), 4.0, c.hover);
     }
-    let marked = mark(h, config);
+    // Nobody makes a contact in WSPR, so there it says nothing.
+    let known = s.set.mode.has_contacts() && h.message.from().is_some_and(|f| s.log.has(f, &config.band));
+    let marked = mark(h, known, config);
     if let Some((kind, color)) = marked {
         let strength = if kind == Kind::CallsYou { 0.34 } else { 0.18 };
         tint(ui, rect, color, strength);
@@ -261,7 +264,6 @@ fn message(ui: &Ui, rect: Rect, h: &Heard, s: &Station, config: &Config, now: Op
     let text = p.layout_job(text_with_marks(&h.text, font, ink, now, config));
     let end = rect.left() + TEXT + text.size().x;
     p.galley(pos2(rect.left() + TEXT, y - text.size().y / 2.0), text, ink);
-    let known = h.message.from().is_some_and(|f| s.log.has(f, &config.band));
     let news = marked.map(|(k, _)| k.names().1).filter(|t| !t.is_empty());
     let tag = match () {
         _ if let Message::Beacon { dbm, .. } = &h.message => Some((watts(*dbm), c.muted)),
@@ -290,6 +292,25 @@ fn message(ui: &Ui, rect: Rect, h: &Heard, s: &Station, config: &Config, now: Op
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn who_is_in_the_log_has_a_colour() {
+        let mut c = Config::default();
+        let with = |kinds: &[Kind]| {
+            let mut h = Heard::new(armchaircopy::decoder::Decode { text: "CQ K1ABC FN42".into(), dt: 0.0, hz: 1000.0, snr: 0.0 });
+            h.kinds = kinds.to_vec();
+            h
+        };
+        let kind = |c: &Config, kinds: &[Kind], known| mark(&with(kinds), known, c).map(|(k, _)| k);
+        assert_eq!(kind(&c, &[Kind::Cq], false), Some(Kind::Cq));
+        assert_eq!(kind(&c, &[Kind::Cq], true), Some(Kind::InLog));
+        assert_eq!(kind(&c, &[], true), Some(Kind::InLog));
+        // Who calls you, and what is new, comes first.
+        assert_eq!(kind(&c, &[Kind::CallsYou, Kind::Cq], true), Some(Kind::CallsYou));
+        assert_eq!(kind(&c, &[Kind::Country, Kind::Cq], true), Some(Kind::Country));
+        c.marks.iter_mut().filter(|m| m.kind == Kind::InLog).for_each(|m| m.on = false);
+        assert_eq!((kind(&c, &[Kind::Cq], true), kind(&c, &[], true)), (Some(Kind::Cq), None));
+    }
 
     #[test]
     fn the_station_of_now_is_marked() {

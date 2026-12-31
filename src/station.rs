@@ -470,6 +470,7 @@ impl Station {
             if self.is_fox() {
                 self.fox_hears(&heard, at);
             } else {
+                self.sequence.waits = self.next.is_some();
                 for news in self.sequence.heard(&heard, at) {
                     self.on_news(news, now);
                 }
@@ -605,6 +606,11 @@ impl Station {
         self.events.push(Event::Erased);
     }
 
+    /// Whether a station is called until it answers or the user stops.
+    pub fn calls_on(&self) -> bool {
+        self.sequence.calls_on(self.next.is_some())
+    }
+
     /// Whether what is kept about an attempt is about the contact of now.
     fn is_trying(&self) -> bool {
         self.trying.as_ref().is_some_and(|t| self.sequence.with().is_some_and(|c| c.call == t.call && c.began == t.began))
@@ -637,6 +643,9 @@ impl Station {
             t
         });
         (t.grid, t.sent, t.received) = (c.grid.clone(), c.sent, c.received);
+        if let Some(with) = self.sequence.busy_with() {
+            t.busy_with = Some(with.into());
+        }
         (t.ended, t.times) = (period + self.set.mode.period_ms(), t.times + 1);
         t.messages.push(Said { at: period, ours: true, text: text.into() });
     }
@@ -653,7 +662,7 @@ impl Station {
         if let Some(t) = &mut self.trying {
             match &news {
                 News::Complete(c) if c.call == t.call => (t.complete, t.grid, t.sent, t.received) = (true, c.grid.clone(), c.sent, c.received),
-                News::Busy { call, with } if *call == t.call => t.busy_with = Some(with.clone()),
+                News::Busy { call, with, .. } if *call == t.call => t.busy_with = Some(with.clone()),
                 _ => {}
             }
         }
@@ -673,7 +682,10 @@ impl Station {
             }
             News::GaveUp { call, tries } => format!("{call} did not answer. Stopped after {tries} times."),
             News::NobodyCame => "Nobody answered the CQ. Stopped calling.".into(),
-            News::Busy { call, with } => format!("{call} is in contact with {with}. Stopped calling; try again when they are ready."),
+            // The panel with the contact says it.
+            News::Busy { stopped: false, .. } => return,
+            News::Gone { call } => format!("{call} is not heard any more. Stopped calling."),
+            News::Busy { call, with, .. } => format!("{call} is in contact with {with}. Stopped calling; try again when they are ready."),
         };
         self.say(now, text);
     }
@@ -1494,13 +1506,91 @@ mod tests {
         }
     }
 
+    /// Sending is on, and K1ABC was answered at its CQ.
+    fn calling(change: impl FnOnce(&mut Station)) -> (Station, Ear, Ms) {
+        let (mut s, ear) = station("PA0BWL");
+        s.output = Box::new(Air(ear.clone()));
+        s.clock.server_says(T, 0.0);
+        s.set_sending(true, T);
+        change(&mut s);
+        let mut at = T;
+        let cq = round(&mut s, &mut at, &["CQ K1ABC FN42"]);
+        s.answer(cq, &heard("CQ K1ABC FN42"), at - 200);
+        s.by_remote = false;
+        (s, ear, at)
+    }
+
+    #[test]
+    fn a_chosen_station_is_called_until_the_user_stops() {
+        let (mut s, ear, mut at) = calling(|_| ());
+        (0..12).for_each(|_| _ = round(&mut s, &mut at, &["G4ABC K1ABC -10"]));
+        assert_eq!(all_sent(&ear), vec!["K1ABC PA0BWL AA00"; 12]);
+        assert!(s.calls_on() && s.note.is_none(), "{:?}", s.note);
+        assert!(ear.0.lock().unwrap().iter().all(|(t, _)| !Mode::Ft8.is_even(*t)));
+        // Nobody touched the program for it.
+        assert_eq!(s.switch.goes_off(), Some(T + 2 * PERIOD_MS - 200 + ALONE_MS));
+        s.stop(at - 100);
+        round(&mut s, &mut at, &["G4ABC K1ABC -10"]);
+        assert!(all_sent(&ear).len() == 12 && s.sequence.step().is_none());
+        let a = &s.history.all[0];
+        assert_eq!((a.call.as_str(), a.times, a.answered, a.busy_with.as_deref()), ("K1ABC", 12, false, Some("G4ABC")));
+        // Another band stops it too.
+        let (mut s, ear, mut at) = calling(|_| ());
+        (0..2).for_each(|_| _ = round(&mut s, &mut at, &[]));
+        s.follow(&Config { band: "40m".into(), dial: 7_074_000, ..s.set.clone() });
+        round(&mut s, &mut at, &[]);
+        assert!(all_sent(&ear).len() == 2 && s.sequence.step().is_none());
+        // And so does choosing somebody else.
+        let (mut s, ear, mut at) = calling(|_| ());
+        let cq = round(&mut s, &mut at, &["CQ W9XYZ EN37"]);
+        s.answer(cq, &heard("CQ W9XYZ EN37"), at - 200);
+        round(&mut s, &mut at, &[]);
+        assert_eq!(all_sent(&ear), ["K1ABC PA0BWL AA00", "W9XYZ PA0BWL AA00"]);
+    }
+
+    #[test]
+    fn nobody_waits_for_ever_behind_a_station_that_does_not_answer() {
+        let (mut s, ear, mut at) = calling(|_| ());
+        (0..8).for_each(|_| _ = round(&mut s, &mut at, &[]));
+        round(&mut s, &mut at, &["PA0BWL W9XYZ EN37"]);
+        assert!(s.calls_on());
+        let said = s.for_you.newest_from("W9XYZ").unwrap().clone();
+        s.answer_after_this(said, at - 200);
+        assert!(!s.calls_on());
+        (0..2).for_each(|_| _ = round(&mut s, &mut at, &[]));
+        assert_eq!(all_sent(&ear).last().unwrap(), "W9XYZ PA0BWL -09");
+        assert!(s.next.is_none() && s.calls_on());
+    }
+
+    #[test]
+    fn calling_on_never_keeps_sending_on() {
+        // The watch turns sending off, as with everything that goes by itself.
+        let (mut s, ear, mut at) = calling(|_| ());
+        (0..30).for_each(|_| _ = round(&mut s, &mut at, &["CQ K1ABC FN42"]));
+        assert!(!s.switch.is_on());
+        let n = all_sent(&ear).len();
+        assert!((18..=21).contains(&n), "{n}");
+        // What a remote began stops when it leaves, and when it is silent. What the station began goes on.
+        for (by_remote, how) in [(true, LetGo::Left), (true, LetGo::Silent), (false, LetGo::Left)] {
+            let (mut s, ear, mut at) = calling(|s| {
+                s.steer(Steered { name: "LAPTOP".into(), turn: 1, heard: T, limit_ms: Ms::MAX });
+                s.by_remote = by_remote;
+            });
+            (0..8).for_each(|_| _ = round(&mut s, &mut at, &["CQ K1ABC FN42"]));
+            assert_eq!(all_sent(&ear).len(), 8);
+            s.let_go(how, at);
+            round(&mut s, &mut at, &["CQ K1ABC FN42"]);
+            assert_eq!((s.sequence.step().is_some(), all_sent(&ear).len()), if by_remote { (false, 8) } else { (true, 9) });
+        }
+    }
+
     #[test]
     fn who_was_called_is_kept_with_what_came_of_it() {
         let (mut s, ear) = station("PA0BWL");
         s.output = Box::new(Air(ear));
         s.clock.server_says(T, 0.0);
         s.set_sending(true, T);
-        s.set.rules.tries = 2;
+        (s.set.rules.tries, s.set.rules.keep_calling) = (2, false);
         s.follow(&s.set.clone());
         let mut at = T;
         // One period of what they say, and one of ours.
@@ -1744,7 +1834,7 @@ mod tests {
             let (mut s, _) = station("K1ABC");
             s.clock.server_says(T, 0.0);
             s.set.rules.tries = 2;
-            s.sequence.rules.tries = 2;
+            (s.sequence.rules.tries, s.sequence.rules.keep_calling) = (2, false);
             s.set_sending(true, T);
             s.answer(T, &heard("CQ W9XYZ EN37"), T + 14_500);
             s.last_one = true;

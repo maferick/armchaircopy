@@ -42,6 +42,8 @@ const MAX_LAST: u32 = 3;
 pub const HOUND_TRIES: u32 = 5;
 /// Below this only the Fox sends.
 pub const HOUND_FROM_HZ: f32 = 1000.0;
+/// A station that the user calls is gone when it was not heard for so long.
+const GONE_MS: Ms = 5 * 60_000;
 /// A Hound that gets no answer to its report tries another place, so far from the first.
 const HOUND_STEP_HZ: f32 = 300.0;
 
@@ -123,6 +125,8 @@ pub struct Rules {
     pub state: String,
     /// How often a message goes out without an answer.
     pub tries: u32,
+    /// A station that the user chose is called until it answers or the user stops, however often that is.
+    pub keep_calling: bool,
     /// The same for a CQ.
     pub cq_tries: u32,
     /// After a contact with somebody who came on our CQ, that CQ goes out again.
@@ -142,6 +146,7 @@ impl Default for Rules {
             field_day: "1D DX".into(),
             state: "DX".into(),
             tries: 6,
+            keep_calling: true,
             // Ten minutes, in FT8.
             cq_tries: 20,
             cq_goes_on: true,
@@ -194,8 +199,10 @@ pub enum News {
     GaveUp { call: String, tries: u32 },
     /// Nobody answered the CQ.
     NobodyCame,
-    /// The station that we call is in contact with another one.
-    Busy { call: String, with: String },
+    /// The station that we call is in contact with another one. Stopped calling, or not.
+    Busy { call: String, with: String, stopped: bool },
+    /// The station that we call is not heard any more.
+    Gone { call: String },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -214,6 +221,21 @@ struct Now {
     hz: Option<f32>,
     /// They came on a CQ of ours.
     from_cq: bool,
+    /// The user chose this station, and it did not answer yet.
+    calling: bool,
+    /// The period in which it was last heard, while we call it.
+    last: Option<Ms>,
+    /// It is in contact with this one, while we call it.
+    busy_with: Option<String>,
+}
+
+impl Now {
+    /// The station that the user called said something to us. From here on every message counts its own tries.
+    fn answered(&mut self) {
+        if std::mem::take(&mut self.calling) {
+            (self.tries, self.busy_with) = (self.tries.min(1), None);
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -233,6 +255,9 @@ pub struct Sequence {
     /// The periods of a CQ of ours, when a contact that came from it is complete and over.
     #[serde(skip)]
     came_from: Option<bool>,
+    /// Somebody else waits for the end of this contact.
+    #[serde(skip)]
+    pub waits: bool,
 }
 
 impl Sequence {
@@ -247,6 +272,7 @@ impl Sequence {
             now: None,
             begun: 0,
             came_from: None,
+            waits: false,
         }
     }
 
@@ -294,12 +320,32 @@ impl Sequence {
         if self.is_hound() {
             return;
         }
-        self.now = Some(Now { step: Step::Cq, with: None, even, tries: 0, complete: false, due: true, hz: None, from_cq: false });
+        self.now = Some(Now { step: Step::Cq, with: None, even, tries: 0, complete: false, due: true, hz: None, from_cq: false, calling: false, last: None, busy_with: None });
     }
 
-    /// Answers a station that was heard in this period: one that calls CQ, one that calls us, or any other.
+    /// Whether a station is called until it answers or the user stops. Not when somebody else waits for the end of it.
+    pub fn calls_on(&self, waits: bool) -> bool {
+        self.rules.keep_calling && !waits && self.now.as_ref().is_some_and(|n| n.calling && !n.complete)
+    }
+
+    /// Whom the station that we call is in contact with.
+    pub fn busy_with(&self) -> Option<&str> {
+        self.now.as_ref()?.busy_with.as_deref()
+    }
+
+    /// The user answers a station that was heard in this period: one that calls CQ, one that calls us, or any other.
     /// False if there is nobody to answer in it.
     pub fn answer(&mut self, h: &Heard, period: Ms) -> bool {
+        let there = self.take(h, period);
+        let hound = self.is_hound();
+        if let Some(n) = self.now.as_mut().filter(|_| there) {
+            n.calling = !hound;
+        }
+        there
+    }
+
+    /// The same, for somebody who came on our CQ.
+    fn take(&mut self, h: &Heard, period: Ms) -> bool {
         let Some(call) = h.message.from().filter(|c| !same_station(c, &self.me)) else { return false };
         let grid = match &h.message {
             Message::Cq { grid, .. } => grid.clone(),
@@ -337,7 +383,7 @@ impl Sequence {
         let hz = self.is_hound().then(|| HOUND_FROM_HZ + (with.began / 1000 * 733 + self.me.bytes().map(Ms::from).sum::<Ms>() * 37).rem_euclid(1800) as f32);
         // The Fox has the even periods.
         let even = even && !self.is_hound();
-        self.now = Some(Now { step, with: Some(with), even, tries: 0, complete: false, due: true, hz, from_cq: false });
+        self.now = Some(Now { step, with: Some(with), even, tries: 0, complete: false, due: true, hz, from_cq: false, calling: !self.is_hound(), last: None, busy_with: None });
         self.begun += 1;
     }
 
@@ -352,6 +398,8 @@ impl Sequence {
             && (n.with.is_some() || step == Step::Cq)
         {
             (n.step, n.tries, n.due) = (step, 0, true);
+            // What comes later is no call any more.
+            n.calling &= step <= Step::Report;
         }
     }
 
@@ -513,7 +561,8 @@ impl Sequence {
         }
         if n.step == Step::Cq {
             if let Some(h) = self.caller(all).cloned() {
-                self.answer(&h, period);
+                self.take(&h, period);
+                self.now.iter_mut().for_each(|n| n.calling = false);
             } else if n.tries >= self.rules.cq_tries {
                 self.now = None;
                 news.push(News::NobodyCame);
@@ -533,7 +582,8 @@ impl Sequence {
             Message::To { to, .. } => Some(to.clone()),
             _ => None,
         });
-        let most = self.most_tries();
+        let (most, on) = (self.most_tries(), self.calls_on(self.waits));
+        self.seen(all, &them, period);
         let n = self.now.as_mut().expect("it was there above");
         if thanked && n.step == Step::RReport && n.tries > 0 && !n.complete {
             n.complete = true;
@@ -550,9 +600,16 @@ impl Sequence {
             }
             return news;
         }
-        if let Some(with) = other.filter(|_| n.step == Step::Answer && !hound) {
+        if on {
+            if n.last.is_some_and(|last| period - last >= GONE_MS) {
+                self.now = None;
+                news.push(News::Gone { call: them });
+            } else if let Some(with) = other {
+                news.push(News::Busy { call: them, with, stopped: false });
+            }
+        } else if let Some(with) = other.filter(|_| n.step == Step::Answer && !hound) {
             self.now = None;
-            news.push(News::Busy { call: them, with });
+            news.push(News::Busy { call: them, with, stopped: true });
         } else if n.tries >= most {
             let tries = n.tries;
             self.now = None;
@@ -561,18 +618,44 @@ impl Sequence {
         news
     }
 
-    /// They said something to us.
+    /// Keeps when the station that we call was heard, and with whom it is in contact.
+    fn seen(&mut self, all: &[Heard], them: &str, period: Ms) {
+        let theirs = all.iter().rfind(|h| self.is_theirs(h, them)).map(|h| &h.message);
+        let ago = period - 2 * self.mode.period_ms();
+        let Some(n) = self.now.as_mut().filter(|n| n.calling) else { return };
+        let began = n.with.as_ref().map_or(ago, |c| c.began);
+        n.last = match n.last {
+            _ if theirs.is_some() => Some(period),
+            Some(last) if n.tries > 0 => Some(last),
+            // The time begins with our first call.
+            _ => Some(began.max(ago)),
+        };
+        if let Some(m) = theirs {
+            n.busy_with = match m {
+                Message::To { says: Says::Bye | Says::RogerBye, .. } => None,
+                Message::To { to, .. } => Some(to.clone()),
+                _ => None,
+            };
+        }
+    }
+
     /// Something of a period that was looked at already. Only an answer changes anything: that nobody answered, or that
     /// they talk to somebody else, was decided with the others.
     pub fn heard_late(&mut self, all: &[Heard], period: Ms) -> Option<News> {
         let n = self.now.as_ref().filter(|n| n.even != self.mode.is_even(period))?;
         if n.step == Step::Cq {
             let h = self.caller(all)?.clone();
-            self.answer(&h, period);
+            self.take(&h, period);
+            self.now.iter_mut().for_each(|n| n.calling = false);
             return None;
         }
         let them = n.with.as_ref()?.call.clone();
-        let h = all.iter().find(|h| self.is_theirs(h, &them) && h.message.is_for(&self.me))?;
+        let Some(h) = all.iter().find(|h| self.is_theirs(h, &them) && h.message.is_for(&self.me)) else {
+            if all.iter().any(|h| self.is_theirs(h, &them)) {
+                self.seen(all, &them, period);
+            }
+            return None;
+        };
         self.go_on(h, period)
     }
 
@@ -599,6 +682,7 @@ impl Sequence {
         h.message.from().is_some_and(|f| same_station(f, them)) || nameless()
     }
 
+    /// They said something to us.
     fn go_on(&mut self, h: &Heard, period: Ms) -> Option<News> {
         let (contest, auto, hound, activity) = (self.rules.activity.locators(), self.rules.auto, self.is_hound(), self.rules.activity);
         let mine = self.exchange().unwrap_or(self.grid.clone());
@@ -623,6 +707,9 @@ impl Sequence {
                 Says::Grid(g) | Says::RGrid(g) => c.grid = Some(g.clone()),
                 Says::Exchange { text, .. } => c.exchange = Some((mine, text.clone())),
                 _ => {}
+            }
+            if !matches!(says, Says::Roger | Says::RogerBye | Says::Bye) {
+                n.answered();
             }
             return None;
         }
@@ -677,6 +764,8 @@ impl Sequence {
             // Something that does not fit. Go on with what we were sending.
             _ => return None,
         };
+        n.answered();
+        let c = n.with.as_mut()?;
         if next != n.step {
             (n.step, n.tries) = (next, 0);
         }
@@ -818,6 +907,7 @@ mod tests {
     #[test]
     fn gives_up_when_no_answer_comes() {
         let mut p = Play::new();
+        p.s.rules.keep_calling = false;
         p.s.answer(&heard("CQ K1ABC FN42", -12.0), T);
         let sent = (0..10).filter(|_| p.hear(&["CQ G4ABC IO91"]).is_some()).count() as u32;
         assert_eq!(sent, MAX_TRIES);
@@ -839,11 +929,87 @@ mod tests {
 
     #[test]
     fn stops_calling_a_station_that_works_another() {
+        // Only with "after N times", or when somebody else waits.
+        for (keep_calling, waits) in [(false, false), (true, true)] {
+            let mut p = Play::new();
+            (p.s.rules.keep_calling, p.s.waits) = (keep_calling, waits);
+            p.s.answer(&heard("CQ K1ABC FN42", -12.0), T);
+            p.hear(&[]);
+            assert_eq!(p.hear(&["G4ABC K1ABC -08"]), None);
+            assert_eq!(p.news, [News::Busy { call: "K1ABC".into(), with: "G4ABC".into(), stopped: true }]);
+        }
+    }
+
+    #[test]
+    fn calls_a_chosen_station_until_it_answers() {
+        // Also when it is in contact with somebody else, and with the report at once.
+        for skip_locator in [false, true] {
+            let mut p = Play::new();
+            p.s.rules.skip_locator = skip_locator;
+            let call = some(if skip_locator { "K1ABC PA0BWL -12" } else { "K1ABC PA0BWL AA00" });
+            p.s.answer(&heard("CQ K1ABC FN42", -12.0), T);
+            for i in 0..40 {
+                assert_eq!(p.hear(&[if i % 4 == 3 { "CQ K1ABC FN42" } else { "G4ABC K1ABC -08" }]), call, "{i}");
+                assert_eq!(p.s.busy_with(), (i % 4 != 3).then_some("G4ABC"));
+            }
+            assert_eq!(p.hear(&["G4ABC K1ABC RR73"]), call);
+            assert!(p.s.busy_with().is_none() && p.s.tries() > 40);
+            assert!(p.news.iter().all(|n| matches!(n, News::Busy { stopped: false, .. })));
+            p.news.clear();
+            // Once it answers, the contact goes as always, and the next message counts its own tries.
+            let next = p.hear(&["PA0BWL K1ABC -08"]);
+            assert_eq!(next, some("K1ABC PA0BWL R-12"));
+            assert!(!p.s.calls_on(false));
+            let sent = 1 + (0..20).filter(|_| p.hear(&["CQ G4ABC IO91"]).is_some()).count() as u32;
+            assert_eq!((sent, &p.news[..]), (MAX_TRIES, &[News::GaveUp { call: "K1ABC".into(), tries: MAX_TRIES }][..]));
+        }
+        // One that called us gets its answer in the same way. When it calls once more, that is a new beginning.
+        let mut p = Play::new();
+        p.s.answer(&heard("PA0BWL K1ABC FN42", -12.0), T);
+        (0..8).for_each(|_| assert_eq!(p.hear(&["CQ G4ABC IO91"]), some("K1ABC PA0BWL -12")));
+        assert_eq!(p.hear(&["PA0BWL K1ABC FN42"]), some("K1ABC PA0BWL -12"));
+        assert_eq!(p.hear(&["PA0BWL K1ABC R-07"]), some("K1ABC PA0BWL RR73"));
+    }
+
+    #[test]
+    fn stops_calling_a_station_that_is_gone() {
         let mut p = Play::new();
         p.s.answer(&heard("CQ K1ABC FN42", -12.0), T);
-        p.hear(&[]);
-        assert_eq!(p.hear(&["G4ABC K1ABC -08"]), None);
-        assert_eq!(p.news, [News::Busy { call: "K1ABC".into(), with: "G4ABC".into() }]);
+        (0..30).for_each(|_| assert!(p.hear(&["CQ K1ABC FN42"]).is_some()));
+        // Five minutes are ten rounds.
+        (0..9).for_each(|i| assert!(p.hear(&["CQ G4ABC IO91"]).is_some(), "{i}"));
+        assert_eq!(p.hear(&[]), None);
+        assert_eq!(p.news, [News::Gone { call: "K1ABC".into() }]);
+        // One that was typed, or that called long ago, gets the whole five minutes too.
+        for typed in [true, false] {
+            let mut p = Play::new();
+            if typed {
+                p.s.call("K1ABC", None, 1000.0, T, false);
+            } else {
+                p.s.answer(&heard("PA0BWL K1ABC FN42", -12.0), T - 40 * PERIOD_MS);
+            }
+            let sent = (0..30).filter(|_| p.hear(&[]).is_some()).count();
+            assert!((9..=11).contains(&sent), "{sent}");
+            assert_eq!(p.news, [News::Gone { call: "K1ABC".into() }]);
+        }
+        // While sending is off, nothing was called yet.
+        let mut s = Sequence::new("PA0BWL", "");
+        s.answer(&heard("CQ K1ABC FN42", -12.0), T);
+        (0..60).for_each(|i| assert_eq!(s.heard(&[], T + i * 2 * PERIOD_MS), []));
+        s.sent();
+        assert_eq!(s.heard(&[], T + 120 * PERIOD_MS), []);
+        assert_eq!(s.heard(&[], T + 122 * PERIOD_MS), []);
+    }
+
+    #[test]
+    fn who_came_on_a_cq_gets_a_number_of_tries() {
+        let mut p = Play::new();
+        p.s.call_cq(false);
+        assert_eq!(p.hear(&["PA0BWL K1ABC FN42"]), some("K1ABC PA0BWL -12"));
+        assert!(!p.s.calls_on(false));
+        let sent = 1 + (0..20).filter(|_| p.hear(&["CQ K1ABC FN42"]).is_some()).count() as u32;
+        assert_eq!(sent, MAX_TRIES);
+        assert!(matches!(&p.news[..], [News::GaveUp { .. }]));
     }
 
     #[test]

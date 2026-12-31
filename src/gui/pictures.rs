@@ -263,7 +263,26 @@ impl Studio {
         s.window.stopped_at = Some(t + 5 * period + 6000);
         s.picture("for-you")?;
         s.set(Config { size: super::settings::SIZES[0].0, ..s.window.engine.config() });
-        s.picture("main-compact")
+        s.picture("main-compact")?;
+
+        // A station that is called while it is in contact with somebody else.
+        let mut s = Studio::new((&self.folder, self.size), self.language);
+        s.hear(t, BUSY[0], 0.0);
+        {
+            let mut st = s.window.engine.lock();
+            st.set_sending(true, t);
+            let h = st.periods[0].heard.iter().find(|h| h.text == "CQ K1ABC FN42").context("the decoder missed the CQ")?.clone();
+            st.answer(t, &h, t + period - 500);
+        }
+        let works_another = [&[("W9XYZ K1ABC -12", 742.0, -9.0, 0.1)], &BUSY[2][1..]].concat();
+        for i in [1, 3, 5] {
+            s.window.engine.lock().tick(t + i * period + 100);
+            s.hear(t + i * period, BUSY[1], 0.0);
+            s.hear(t + (i + 1) * period, &works_another, 0.0);
+        }
+        s.window.engine.lock().tick(t + 7 * period + 100);
+        s.window.stopped_at = Some(t + 7 * period + 6000);
+        s.picture("calling-on")
     }
 }
 
@@ -720,6 +739,7 @@ mod tests {
             "contact-sending-on",
             "for-you",
             "main-compact",
+            "calling-on",
             "log",
             "guide",
             "expedition-call",

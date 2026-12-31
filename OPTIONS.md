@@ -139,7 +139,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 
 | There | What it does | State | Here: where, when or why |
 |---|---|---|---|
-| Decode Highlighting | Which messages get a colour, which colour, and what goes first | Built | Settings, What is new: the same 16 kinds |
+| Decode Highlighting | Which messages get a colour, which colour, and what goes first | Built | Settings, What is new: the same 16 kinds, and one for who is already in your log |
 | Foreground color | A colour for the letters too | Left out | On purpose: letters stay black or white, so they can always be read |
 | Reset Highlighting | Back to the usual colours | Built | Settings, What is new |
 | Highlight by Mode | Counts FT8 and FT4 apart | Built | Settings, What is new |
@@ -228,7 +228,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Hold Tx Freq | You stay at your place, whoever you answer | Built | Main screen, the lock |
 | Report | The report that you give | Built | Main screen, with the contact |
 | Tx even/1st | Which half of the periods is yours | Built | Settings, Contacts, and keys. After a click on a station it is always right |
-| Auto Seq | Goes on by itself when the other station answers | Built | Settings, Contacts. There a CQ of yours also goes on after a contact |
+| Auto Seq | Goes on by itself when the other station answers | Built | Settings, Contacts. There a CQ of yours also goes on after a contact, and a station that you call is called until you stop |
 | CQ: None, First, Max Dist | Who gets an answer after your CQ | Built | Next to "Call CQ". The strongest instead of the first |
 | Best S+P | Answers a new country or call sign by itself | Left out | On purpose: you choose whom you answer. New ones do get a colour |
 | Tx serial number | The number of your contact in a contest | Built | Settings, Contest, expedition. It goes up by itself |

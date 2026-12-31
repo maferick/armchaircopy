@@ -39,6 +39,8 @@ Geen radio bij de hand? Kies **Luister naar een voorbeeld** in het menu. Dan zie
 2. Klik op **Antwoord**, of druk op Enter.
 3. Staat zenden uit, klik dan op **Zet zenden aan**. Het blok rechtsboven is rood zolang zenden aan staat.
 
+Het station wordt geroepen tot het antwoordt of tot je op **Stop met roepen** klikt, ook als het verbinding heeft met iemand anders. Is het 5 minuten niet te horen, dan stopt het roepen vanzelf. Wil je een vast aantal keer roepen? Kies dat in Instellingen, Verbindingen, bij **Roep een station**.
+
 De rest gaat vanzelf: jouw rapport, hun rapport en de groet. De lijst rechts laat zien hoe ver je bent. Klik daar op een regel om dat bericht als volgende te zenden. **Stop na deze verbinding** zet het zenden uit als het klaar is, alleen deze keer.
 
 **Roept iemand anders je intussen?** Dat station staat blauw onder **Voor jou**. Klik daar op **Antwoord**, en het krijgt antwoord zodra je verbinding klaar is. Klik nog eens om dat terug te nemen.
@@ -68,7 +70,7 @@ Het log is het bestand `armchaircopy-log.adi`, naast het programma. Andere logpr
 
 ## Wat nieuw voor je is
 
-Het programma vergelijkt elk station met je log en kleurt wat nieuw is, zoals een land. In Instellingen, **Wat is nieuw** kies je wat telt. Met **Alleen nieuw**, boven de lijst **Roept nu**, zie je alleen die stations, en wie jou roept.
+Het programma vergelijkt elk station met je log en kleurt wat nieuw is, zoals een land. Een station dat voor deze band al in je log staat, is grijs. In Instellingen, **Wat is nieuw** kies je wat telt. Met **Alleen nieuw**, boven de lijst **Roept nu**, zie je alleen die stations, en wie jou roept.
 
 ## Frequenties
 
