@@ -416,6 +416,10 @@ impl Beacon {
 
 /// Where expeditions leave their codes, and where WSJT-X asks for them too.
 pub const PROOF_URL: &str = "https://www.9dx.cc";
+/// So many characters fit in a text of the settings, and so many texts and frequencies in their lists.
+pub const LONGEST_TEXT: usize = 200;
+pub const MOST_MACROS: usize = 50;
+pub const MOST_PLACES: usize = 500;
 pub const LOWEST_SEND_HZ: f32 = 200.0;
 pub const HIGHEST_SEND_HZ: f32 = 2900.0;
 /// WSPR has only this part of the band, and a signal is 6 Hz wide.

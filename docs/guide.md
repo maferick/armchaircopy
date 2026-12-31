@@ -133,7 +133,7 @@ The PC with the radio is the station. Another PC, such as a laptop on the couch,
 3. **On the laptop:** Settings, Remote control. Choose the station, type the code and click **Join**. Windows may ask whether the program can use your network: say yes.
 4. Click **Steer** with the name of the station. From now on that one click is enough, or let it begin when the program starts.
 
-You now have the screen of the station, with its waterfall, lists, log and Contacts. Answer, call CQ, change the band and stop as always. A bar at the top says which PC you steer. Click **Stop steering** to go back to your own.
+You now have the screen of the station, with its waterfall, lists, log and Contacts. Answer, call CQ, change the band and stop as always. A bar at the top says which PC you steer. Click **Stop steering** to go back to your own. The CQ or the contact that you began from the laptop stops then.
 
 - **Through a VPN:** choose **At this address** on the laptop, and type the address that the station shows on the same page. The VPN itself is not in this program.
 - **At the station** everything goes on working. Its screen says who steers it, and **Stop remote control** ends that at once.

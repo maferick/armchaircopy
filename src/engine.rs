@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
@@ -386,7 +386,7 @@ impl Engine {
             s.history.close();
         }
         *self.running.lock().unwrap() = None;
-        if self.guest.steer().is_some() || self.config.lock().unwrap().remote.allow {
+        if self.guest.steer().is_some() || self.settings().remote.allow {
             // The other PC hears that this one goes.
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -400,16 +400,28 @@ impl Engine {
         *self.radio.lock().unwrap() = None;
     }
 
+    /// When something went wrong halfway a change, nobody knows what is half done. The program goes on, because somebody has
+    /// to watch the silence of a remote, but sending goes off.
     pub fn lock(&self) -> MutexGuard<'_, Station> {
-        self.station.lock().unwrap()
+        self.station.lock().unwrap_or_else(|broken| {
+            self.station.clear_poison();
+            let mut s = broken.into_inner();
+            (s.by_hand, s.by_remote) = (true, false);
+            s.set_sending(false, now());
+            s
+        })
+    }
+
+    fn settings(&self) -> MutexGuard<'_, Config> {
+        self.config.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn config(&self) -> Config {
-        self.config.lock().unwrap().clone()
+        self.settings().clone()
     }
 
     pub fn remote_settings(&self) -> RemoteSettings {
-        self.config.lock().unwrap().remote.clone()
+        self.settings().remote.clone()
     }
 
     /// The program on this PC, if this is the screen of another one.
@@ -461,7 +473,7 @@ impl Engine {
 
     /// For pictures: other settings, without saving them or doing anything with them.
     pub fn pretend(&self, c: Config) {
-        *self.config.lock().unwrap() = c;
+        *self.settings() = c;
     }
 
     pub fn shackpatch(&self) -> Option<Arc<shackpatch::Station>> {
@@ -634,7 +646,7 @@ impl Engine {
             return guest::change(own, self, f);
         }
         let (old, new) = {
-            let mut c = self.config.lock().unwrap();
+            let mut c = self.settings();
             let old = c.clone();
             f(&mut c);
             (old, c.clone())
@@ -934,7 +946,7 @@ impl Engine {
                     };
                     let samples = to_rate.convert(samples);
                     recorder.push(&samples, end as f64);
-                    let dial = self.config.lock().unwrap().dial;
+                    let dial = self.settings().dial;
                     let measured = self.calibration.lock().unwrap().hear(&samples, end, dial);
                     let mut s = self.lock();
                     s.trouble = None;
@@ -962,7 +974,7 @@ impl Engine {
     /// Gives the decoder a period when it is over.
     fn cut(&self, recorder: &Recorder, next: &mut Option<Ms>, turn: u64) {
         let Some(end) = recorder.end() else { return };
-        let mode = self.config.lock().unwrap().mode;
+        let mode = self.settings().mode;
         let (length, current) = (mode.period_ms(), mode.period_of(end));
         // At the start, or after somebody set the clock or chose another mode.
         let fits = |n: &Ms| mode.period_of(*n) == *n && ((0..=length).contains(&(current - n)) || *n == current + length);
@@ -1012,7 +1024,7 @@ impl Engine {
                     if !self.lock().recording {
                         self.stop_looking(true);
                     }
-                    let depth = self.config.lock().unwrap().depth;
+                    let depth = self.settings().depth;
                     let heard: Vec<Heard> = decoder.decode(&sound, &self.ask(Some(period), mode, depth)).into_iter().map(|d| Heard::in_mode(d, mode)).collect();
                     let loudest = sound.iter().fold(0f32, |m, s| m.max(s.abs()));
                     let sound_but_nothing = heard.is_empty() && 20.0 * loudest.max(1e-6).log10() > SILENT_DB;
@@ -1069,7 +1081,7 @@ impl Engine {
                     self.lock().say(now(), "What was heard before is forgotten.");
                 }
                 Job::Search { turn, recorder } if self.is_now(turn) => {
-                    let mode = self.config.lock().unwrap().mode;
+                    let mode = self.settings().mode;
                     let found = search(&recorder, decoder.as_mut(), &self.ask(None, mode, Depth::Normal));
                     self.lock().clock.search_says(found);
                 }
@@ -1583,7 +1595,7 @@ impl Engine {
         let Some(m) = self.shackpatch().and_then(|s| s.to_save()) else { return };
         let saved = m.map(|m| Saved::from(&m)).transpose();
         let result = saved.and_then(|saved| {
-            let mut c = self.config.lock().unwrap();
+            let mut c = self.settings();
             if saved.is_none() {
                 c.line = None;
             }

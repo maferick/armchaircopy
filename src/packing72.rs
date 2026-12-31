@@ -340,9 +340,13 @@ pub fn pack_wspr(text: &str) -> Option<u64> {
     let dbm: u32 = words.last()?.parse().ok().filter(|p| is_power(*p))?;
     match words[..] {
         [call, square, _] if call.starts_with('<') && square.len() == 6 => {
+            // Only then the first letter is one byte.
+            if !crate::message::is_locator(square) {
+                return None;
+            }
             let call = call.strip_prefix('<')?.strip_suffix('>')?;
             let turned = format!("{}{}", &square[1..], &square[..1]);
-            crate::message::is_locator(square).then_some(bits50(number_of(&turned)?, short_number(call), -(dbm as i32) - 1))
+            Some(bits50(number_of(&turned)?, short_number(call), -(dbm as i32) - 1))
         }
         [call, square, _] => Some(bits50(number_of(call)?, locator(square)?, dbm as i32)),
         [call, _] => {
@@ -405,6 +409,15 @@ mod tests {
 
     fn sixes(m: u128) -> Vec<u32> {
         (0..12).map(|i| (m >> (66 - 6 * i)) as u32 & 63).collect()
+    }
+
+    /// Six bytes that are not six letters.
+    #[test]
+    fn a_square_of_other_letters_is_no_message() {
+        for square in ["éO22A", "JOéé", "JO22é", "€€", "123456"] {
+            assert_eq!((square.len(), pack_wspr(&format!("<PA0BWL> {square} 37"))), (6, None), "{square}");
+        }
+        assert!(pack_wspr("<PA0BWL> JO22AB 37").is_some());
     }
 
     /// The examples in the paper.

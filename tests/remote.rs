@@ -24,6 +24,8 @@ use armchaircopy::remote::host;
 use armchaircopy::sending::Output;
 use armchaircopy::sound::bell::Speaker;
 use armchaircopy::time::{Ms, now};
+use shackpatch::pairing::Join;
+use shackpatch::wire::Kind;
 
 /// What would go to the radio: every message, and every time that it had to stop.
 #[derive(Clone, Default)]
@@ -432,6 +434,69 @@ fn a_code_lets_one_remote_in() {
     station.end();
 }
 
+/// Somebody on the network without a program, who sends what he likes.
+struct Stranger {
+    socket: UdpSocket,
+    to: SocketAddr,
+}
+
+impl Stranger {
+    fn new(port: u16) -> Stranger {
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        socket.set_read_timeout(Some(Duration::from_millis(300))).unwrap();
+        Stranger { socket, to: ([127, 0, 0, 1], port).into() }
+    }
+
+    /// Sends a packet, and gives the kind and the body of the answer.
+    fn asks(&self, packet: &[u8]) -> Option<(Kind, Vec<u8>)> {
+        self.socket.send_to(packet, self.to).unwrap();
+        let mut b = [0; 2048];
+        let (n, _) = self.socket.recv_from(&mut b).ok()?;
+        match armchaircopy::remote::wire::read(&b[..n])? {
+            armchaircopy::remote::wire::Packet::Open(kind, body) => Some((kind, body.to_vec())),
+            _ => None,
+        }
+    }
+}
+
+/// Rule 2: only who types the code decides how the new remote is called, whatever others on the network send meanwhile.
+#[test]
+fn a_stranger_cannot_change_who_joins() {
+    let (station, _, laptop, line) = pair(|_| ());
+    let old = station.engine.remote_settings().remotes[0].clone();
+    let code = station.code();
+    let one = Stranger::new(station.port());
+    let id = station.engine.config().id;
+    let mut join = Join::new(&code, "the new one", "LAPTOP 2", &id, one.to, 0);
+    let ask = armchaircopy::remote::wire::wrap(&join.tick(0).unwrap().unwrap());
+    let (kind, answer) = one.asks(&ask).unwrap();
+    assert!(join.on_message(kind, &answer).is_none());
+    // The same exchange, with the id of the remote that was joined before.
+    let two = Stranger::new(station.port());
+    let same = [&ask[..ask.len() - "the new one".len()], old.id.as_bytes()].concat();
+    assert_eq!(two.asks(&same).unwrap().1, answer, "it gets what was said already");
+    // And many others, that are no good.
+    let number = ask.len() - "the new one".len() - 33 - 16;
+    for i in 0..40u8 {
+        let mut other = [&ask[..ask.len() - "the new one".len()], if i % 2 == 0 { &b"other"[..] } else { b"" }].concat();
+        other[number..number + 16].fill(i);
+        if i % 2 == 0 {
+            other[number + 16..number + 49].fill(0xff);
+        }
+        two.socket.send_to(&other, two.to).unwrap();
+    }
+    wait(300);
+    let prove = armchaircopy::remote::wire::wrap(&join.tick(1).unwrap().unwrap());
+    let (kind, welcome) = one.asks(&prove).unwrap();
+    assert!(join.on_message(kind, &welcome).unwrap().is_ok());
+    until("the new remote", || station.engine.host.view().said.is_some());
+    assert_eq!(station.engine.host.view().said.as_deref(), Some("LAPTOP 2 is joined."));
+    let all = station.engine.remote_settings().remotes;
+    assert!(all.len() == 2 && all[0] == old && all[1].id == "the new one", "{:?}", all.iter().map(|r| &r.id).collect::<Vec<_>>());
+    laptop.steers();
+    end(station, laptop, line);
+}
+
 /// Rule 2: a remote can be taken out.
 #[test]
 fn a_removed_remote_is_out_at_once() {
@@ -474,6 +539,16 @@ fn a_remote_only_turns_sending_on_with_the_tick() {
     wait(500);
     assert!(station.is_on() && station.engine.config().band == "20m" && station.engine.config().send_hz == 1500.0);
     until("the old place back on the screen", || m.config().send_hz == 1500.0);
+    // A beacon that hops takes its next frequency from the list.
+    let places = station.engine.config().places;
+    m.lock().note = None;
+    m.change(|c| c.places.iter_mut().for_each(|p| p.hz += 1000));
+    until("the refusal", || note().contains("only somebody at the station PC"));
+    assert!(station.engine.config().places == places);
+    // Nothing goes out while a recording plays, so the end of it is not for the remote either.
+    m.lock().note = None;
+    laptop.act(Act::Live);
+    until("the refusal", || note().contains("only somebody at the station PC"));
     laptop.act(Act::Sending(false));
     until("off", || !station.is_on());
     // With the tick it can. Without it again, what it turned on goes off.
@@ -483,6 +558,65 @@ fn a_remote_only_turns_sending_on_with_the_tick() {
     until("on", || station.is_on());
     station.engine.change(|c| c.remote.may_send = false);
     until("off", || !station.is_on());
+    end(station, laptop, line);
+}
+
+/// Rule 3: the number of the next contact goes out as well.
+#[test]
+fn without_the_tick_the_number_of_a_contest_stays() {
+    use armchaircopy::contest::Activity;
+    let (station, _, laptop, line) = pair(|c| (c.remote.may_send, c.rules.activity) = (false, Activity::Roundup));
+    let m = laptop.steers();
+    let entry = |call: &str| Entry { call: call.into(), activity: Activity::Roundup.name().into(), began: now(), ..Entry::default() };
+    let (number, logged) = (|| station.lock(|s| s.sequence.number), || station.lock(|s| s.log.entries.len()));
+    let note = || m.lock().note.clone().map(|n| n.1).unwrap_or_default();
+    laptop.act(Act::Log(Some(Box::new(entry("K1ABC")))));
+    until("the log", || logged() == 1);
+    assert_eq!(number(), 2, "with sending off it can");
+    station.engine.act(Act::Sending(true), now());
+    for act in [Act::Log(Some(Box::new(entry("W9XYZ")))), Act::LogNow] {
+        m.lock().note = None;
+        laptop.act(act);
+        until("the refusal", || note().contains("only somebody at the station PC"));
+        assert_eq!((number(), logged()), (2, 1));
+    }
+    // One that waits for the form has its number already.
+    station.lock(|s| s.to_log = Some(entry("G4ABC")));
+    laptop.act(Act::Set(serde_json::json!({"deeper": true}).as_object().unwrap().clone()));
+    until("the count", || number() == 3);
+    m.lock().note = None;
+    laptop.act(Act::Log(None));
+    until("the refusal", || note().contains("only somebody at the station PC"));
+    laptop.act(Act::Log(Some(Box::new(entry("G4ABC")))));
+    until("the log", || logged() == 2);
+    // One of another day does not count.
+    laptop.act(Act::Log(Some(Box::new(Entry { call: "JA1XYZ".into(), ..Entry::default() }))));
+    until("the log", || logged() == 3);
+    assert!(number() == 3 && station.is_on());
+    end(station, laptop, line);
+}
+
+/// Rule 3: without the tick a remote does not count as somebody who is at the station.
+#[test]
+fn without_the_tick_a_remote_does_not_keep_sending_on() {
+    let (station, _, laptop, line) = pair(|c| c.remote.may_send = false);
+    let m = laptop.steers();
+    station.engine.act(Act::Sending(true), now());
+    let long_ago = now() - 120_000;
+    let since = || station.lock(|s| s.switch.goes_off().unwrap() - s.switch.alone_ms);
+    station.lock(|s| s.switch.touched(long_ago));
+    m.touched(now());
+    laptop.act(Act::Stop);
+    until("the stop", || !laptop.engine.guest.steer().unwrap().stopping.contact);
+    laptop.act(Act::Tune(false));
+    laptop.act(Act::Empty);
+    wait(1000);
+    assert_eq!((station.is_on(), since()), (true, long_ago));
+    // With the tick it does.
+    station.engine.change(|c| c.remote.may_send = true);
+    until("the tick", || laptop.engine.guest.steer().unwrap().may_send);
+    m.touched(now());
+    until("somebody to be there", || since() > long_ago + 100_000);
     end(station, laptop, line);
 }
 
@@ -584,6 +718,61 @@ fn the_station_refuses_what_can_only_be_set_there() {
     end(station, laptop, line);
 }
 
+/// Rule 1: a remote cannot put in more than somebody can type at the station.
+#[test]
+fn the_station_refuses_what_is_too_much() {
+    use serde_json::json;
+    let (station, _, laptop, line) = pair(|_| ());
+    let m = laptop.steers();
+    let was = station.engine.config();
+    let set = |v: serde_json::Value| Act::Set(v.as_object().unwrap().clone());
+    let place = |note: &str| json!({"mode": "FT8", "hz": 14_074_000, "note": note});
+    let (long, longer) = ("A".repeat(201), "A".repeat(1001));
+    let entry = Box::new(Entry { call: "K1ABC".into(), comment: longer.clone(), ..Entry::default() });
+    let said = armchaircopy::for_you::Said { at: Ms::MAX, text: "PA0BWL K1ABC FN42".into(), hz: 900.0, snr: -9.0, dt: 0.1, late: false };
+    let cases = [
+        set(json!({"macros": vec!["TNX 73 GL"; 51]})),
+        set(json!({"macros": ["THIS IS TOO LONG FOR FT8"]})),
+        set(json!({"places": vec![place(""); 501]})),
+        set(json!({"places": [place(&long)]})),
+        set(json!({"paper": {"club": long}})),
+        set(json!({"paper": {"club": "one line\nand another"}})),
+        set(json!({"rules": {"wanted": "EUROPE"}})),
+        set(json!({"fox": {"wanted": "EUROPE"}})),
+        set(json!({"fox": {"text": "THIS IS TOO LONG FOR FT8"}})),
+        set(json!({"beacon": {"bands": vec!["20m"; 60]}})),
+        set(json!({"beacon": {"bands": ["21m"]}})),
+        set(json!({"bands": {"21m": {"level": 0.5}}})),
+        set(json!({"numbers_more": i64::MAX})),
+        // More than one command can be, in all.
+        set(json!({"paper": {"club": "A".repeat(200_000)}})),
+        Act::Say(long.clone()),
+        Act::Call(long.clone()),
+        Act::FoxTake { call: long.clone(), first: true },
+        Act::Frequency(u64::MAX),
+        Act::Log(Some(entry)),
+        Act::Next(Some(said)),
+    ];
+    for (i, act) in cases.into_iter().enumerate() {
+        m.lock().note = None;
+        laptop.act(act);
+        until(&format!("the answer to number {i}"), || m.lock().note.is_some());
+        assert_eq!(m.lock().note.clone().unwrap().1, "Not done: that is more than this program can keep.", "number {i}");
+    }
+    assert!(station.engine.config() == was && station.lock(|s| s.log.entries.is_empty() && s.next.is_none() && s.sequence.step().is_none()));
+    // What somebody can type still goes, and so does the list of the station itself.
+    m.change(|c| {
+        c.macros.push("QSY 14095 KHZ".into());
+        c.places[0].note = "A".repeat(200);
+        (c.rules.wanted, c.fox.wanted) = ("POTA".into(), "EU".into());
+        c.set_level(0.3);
+    });
+    until("the rest", || station.engine.config().macros.len() == 2);
+    let c = station.engine.config();
+    assert!(c.places[0].note.len() == 200 && c.rules.wanted == "POTA" && c.fox.wanted == "EU" && c.level() == 0.3);
+    end(station, laptop, line);
+}
+
 /// Rule 10: the guard is there as always, with Hamlib's own pretend radio. No serial port is opened.
 #[test]
 fn the_guard_lets_the_radio_receive_when_the_line_is_gone() {
@@ -619,6 +808,30 @@ fn the_guard_lets_the_radio_receive_when_the_line_is_gone() {
         assert!(begins.elapsed() < armchaircopy::radio::guard::LONGEST + Duration::from_millis(1500));
     }
     drop(radio);
+    end(station, laptop, line);
+}
+
+/// Rule 5, also after a fault in the program itself: sending goes off at once, and somebody still watches the silence.
+#[test]
+fn a_fault_halfway_a_change_does_not_stop_the_watch() {
+    let (station, _, laptop, line) = pair(|c| c.remote.silence_s = 5);
+    laptop.steers();
+    station.engine.act(Act::Sending(true), now());
+    let engine = &station.engine;
+    let broke = std::thread::scope(|s| {
+        s.spawn(|| {
+            let _halfway = engine.lock();
+            panic!("on purpose, for this test");
+        })
+        .join()
+    });
+    assert!(broke.is_err() && !station.is_on());
+    // It works as before, and the silence still counts.
+    laptop.act(Act::Sending(true));
+    until("sending", || station.is_on());
+    line.broken.store(true, Relaxed);
+    until("sending off", || !station.is_on());
+    assert!(station.lock(|s| s.steered.is_none()));
     end(station, laptop, line);
 }
 
@@ -702,6 +915,15 @@ fn a_stop_at_the_station_wins_from_what_is_under_way() {
     end(station, laptop, line);
 }
 
+/// Everything that went to the station goes there once more.
+fn replay(line: &Between, station: &Pc) -> usize {
+    let seen = line.seen.lock().unwrap().clone();
+    for p in &seen {
+        line.back.send_to(p, ("127.0.0.1", station.port())).unwrap();
+    }
+    seen.len()
+}
+
 /// Rule 7: everything that was ever said is said again.
 #[test]
 fn an_old_command_does_nothing() {
@@ -714,26 +936,32 @@ fn an_old_command_does_nothing() {
     laptop.act(Act::Stop);
     laptop.act(Act::Sending(false));
     until("off", || !station.is_on() && !laptop.engine.guest.steer().unwrap().stopping.sending);
-    let again = |line: &Between| {
-        let seen = line.seen.lock().unwrap().clone();
-        for p in &seen {
-            line.back.send_to(p, ("127.0.0.1", station.port())).unwrap();
-        }
-        seen.len()
-    };
+    let again = |line: &Between| replay(line, &station);
     wait(500);
     assert!(again(&line) > 8, "joining, the clicks and the stops");
     wait(1000);
     assert!(!station.is_on() && station.lock(|s| s.sequence.step().is_none()));
-    // Also when the station is a new program, that never heard any of it.
+    // Also when nobody steers any more.
     laptop.engine.guest.end();
     until("the end", || station.lock(|s| s.steered.is_none()));
     again(&line);
     wait(1000);
     assert!(!station.is_on() && station.lock(|s| s.steered.is_none()));
+    // And when the station is a new program, that never heard any of it: without the laptop, and while that steers again.
+    let Pc { folder, engine } = station;
+    engine.shut_down();
+    let station = Pc::start(folder);
+    line.station.store(station.port(), Relaxed);
+    let nothing = |station: &Pc| !station.is_on() && station.lock(|s| s.sequence.step().is_none() && s.on_air.is_none());
+    assert!(replay(&line, &station) > 8);
+    wait(1000);
+    assert!(nothing(&station) && station.lock(|s| s.steered.is_none()));
+    laptop.steers();
+    replay(&line, &station);
+    wait(1000);
+    assert!(nothing(&station) && station.lock(|s| s.steered.is_some()) && laptop.line() == Line::Good);
 
     // What hangs about on the way for too long is not done either.
-    laptop.steers();
     line.delay_ms.store(10_500, Relaxed);
     laptop.act(Act::Sending(true));
     wait(300);
@@ -743,6 +971,79 @@ fn an_old_command_does_nothing() {
     line.broken_there.store(false, Relaxed);
     wait(2500);
     assert!(!station.is_on(), "a click of thirteen seconds ago");
+    end(station, laptop, line);
+}
+
+/// Rule 5: when the remote leaves, what it began stops, however it leaves. Sending was turned on at the station, and stays on.
+#[test]
+fn what_a_remote_began_stops_when_it_leaves() {
+    let (station, air, laptop, line) = pair(|_| ());
+    laptop.steers();
+    station.engine.act(Act::Sending(true), now());
+    let goes_on = |s: &armchaircopy::station::Station| s.sequence.step().is_some();
+    let leaves: [(&str, Act, &dyn Fn()); 2] =
+        [("the remote", Act::answer(now() - 20_000, &heard("CQ K1ABC FN42")), &|| laptop.engine.guest.end()), ("the station", Act::CallCq, &|| station.engine.stop_remote())];
+    for (who, act, leave) in leaves {
+        laptop.act(act);
+        until("the contact", || station.lock(|s| goes_on(s)));
+        until("a message", || station.lock(|s| s.on_air.is_some()));
+        air.0.lock().unwrap().clear();
+        leave();
+        until("the end", || station.lock(|s| s.steered.is_none()));
+        assert!(station.lock(|s| !goes_on(s) && s.on_air.is_none()), "ended by {who}");
+        assert!(air.0.lock().unwrap().iter().any(|(_, t)| t == "stop") && station.is_on());
+        until("the laptop to know", || laptop.engine.guest.mirror().is_none());
+        laptop.steers();
+    }
+    // A text, and who comes after the contact of the station itself.
+    station.engine.act(Act::CallCq, now());
+    laptop.act(Act::Say("TNX 73 GL".into()));
+    until("the text", || station.lock(|s| s.free.is_some() || s.on_air.as_ref().is_some_and(|a| a.what == "TNX 73 GL")));
+    laptop.engine.guest.end();
+    until("the end", || station.lock(|s| s.steered.is_none()));
+    assert!(station.lock(|s| s.free.is_none() && s.on_air.as_ref().is_none_or(|a| a.what != "TNX 73 GL") && goes_on(s)));
+    laptop.steers();
+    station.engine.act(Act::answer(now() - 20_000, &heard("CQ K1ABC FN42")), now());
+    let said = armchaircopy::for_you::Said::new(now() - 20_000, &heard("PA0BWL W9XYZ EN37"));
+    laptop.act(Act::Next(Some(said)));
+    until("the next one", || station.lock(|s| s.next.is_some()));
+    laptop.engine.guest.end();
+    until("the end", || station.lock(|s| s.steered.is_none()));
+    assert!(station.lock(|s| s.next.is_none() && s.sequence.with().is_some_and(|w| w.call == "K1ABC")));
+    end(station, laptop, line);
+}
+
+/// The other half of it: what somebody at the station began goes on, also after a contact of the remote.
+#[test]
+fn what_the_station_began_goes_on_when_a_remote_leaves() {
+    let (station, _, laptop, line) = pair(|_| ());
+    laptop.steers();
+    laptop.act(Act::CallCq);
+    until("the CQ", || station.lock(|s| s.sequence.step().is_some()));
+    station.engine.act(Act::Stop, now());
+    station.engine.act(Act::Sending(true), now());
+    station.engine.act(Act::CallCq, now());
+    laptop.engine.guest.end();
+    until("the end", || station.lock(|s| s.steered.is_none()));
+    assert!(station.is_on() && station.lock(|s| s.sequence.step().is_some()));
+    end(station, laptop, line);
+}
+
+/// After silence nothing of the remote waits for somebody to turn sending on.
+#[test]
+fn a_silent_remote_leaves_nothing_behind() {
+    let (station, _, laptop, line) = pair(|c| c.remote.silence_s = 5);
+    laptop.steers();
+    laptop.act(Act::CallCq);
+    until("the CQ", || station.lock(|s| s.sequence.step().is_some()));
+    laptop.engine.guest.end();
+    laptop.steers();
+    assert!(station.lock(|s| s.sequence.step().is_none()));
+    laptop.act(Act::CallCq);
+    until("the CQ", || station.lock(|s| s.sequence.step().is_some()));
+    line.broken.store(true, Relaxed);
+    until("the end", || station.lock(|s| s.steered.is_none()));
+    assert!(station.lock(|s| s.sequence.step().is_none()));
     end(station, laptop, line);
 }
 

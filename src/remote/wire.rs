@@ -181,6 +181,15 @@ pub struct Command {
     pub act: super::act::Act,
 }
 
+impl Command {
+    /// The number of a command that cannot be read any further. It is the first thing in it.
+    pub fn number_in(b: &[u8]) -> Option<u64> {
+        let digits = b.strip_prefix(br#"{"number":"#)?;
+        let n = digits.iter().take_while(|b| b.is_ascii_digit()).count();
+        std::str::from_utf8(&digits[..n]).ok()?.parse().ok()
+    }
+}
+
 /// What is in a locked packet.
 #[derive(Debug, PartialEq)]
 pub enum Said {
@@ -290,6 +299,9 @@ mod tests {
             let b = s.bytes();
             assert!(b[0] != 1 && Said::read(&b).as_ref() == Some(&s));
         }
+        let c = Command { number: 71, mark: 1, stops: 0, stop: None, act: super::super::act::Act::CallCq };
+        assert_eq!(Command::number_in(&serde_json::to_vec(&c).unwrap()[..20]), Some(71));
+        assert!(Command::number_in(b"{\"mark\":1").is_none() && Command::number_in(b"").is_none());
         assert_eq!(version_in(&[&[2][..], br#"{"something":[1],"version":"9.0.0"}"#].concat()).as_deref(), Some("9.0.0"));
         for junk in [&b""[..], b"ARMC", b"ARMC\x01{", b"ARMC\x02{\"id\":\"\",\"name\":\"a\",\"version\":\"1\"}", b"ARMC\x03", b"SHPK\x02\x04abc", b"ARMC\x09"] {
             assert!(read(junk).is_none());

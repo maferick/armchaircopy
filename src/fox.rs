@@ -103,6 +103,13 @@ impl Default for FoxRules {
     }
 }
 
+/// For whom the CQ of an expedition can be: nobody in particular, a continent, or a digit in the call sign.
+pub const WANTED: [&str; 17] = ["", "EU", "NA", "SA", "AS", "AF", "OC", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
+pub fn is_wanted(word: &str) -> bool {
+    WANTED.contains(&word)
+}
+
 /// Somebody who calls the Fox.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Hound {

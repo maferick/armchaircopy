@@ -87,6 +87,23 @@ pub enum LetGo {
     Silent,
 }
 
+/// What a remote began here. It stops when the remote leaves.
+#[derive(Clone, Debug, Default)]
+struct Theirs {
+    /// The CQ or the contact.
+    contact: bool,
+    /// Who comes after the contact of now.
+    next: bool,
+    /// The text that goes out once.
+    text: bool,
+    /// WSPR in the next period.
+    beacon: bool,
+    /// What goes out at this moment.
+    on_air: bool,
+    /// Whom it put in the line of the expedition.
+    line: Vec<String>,
+}
+
 /// Something that others want to know: programs on the network, the text file, and the reports.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -130,6 +147,9 @@ pub struct Station {
     pub leaving: bool,
     /// False while another program asks for something: that does not count as somebody being there.
     pub by_hand: bool,
+    /// True while a remote asks for something.
+    pub by_remote: bool,
+    theirs: Theirs,
     pub output: Box<dyn Output>,
     pub log: Log,
     /// Who was called and answered, with what came of it, and the one of now.
@@ -199,6 +219,8 @@ impl Station {
             switch: Switch::default(),
             leaving: false,
             by_hand: true,
+            by_remote: false,
+            theirs: Theirs::default(),
             output,
             worked: Worked::new(&log.entries, &countries, c.counting),
             countries,
@@ -245,8 +267,9 @@ impl Station {
         if (&old.band, old.mode, old.rules.activity) != (&c.band, c.mode, c.rules.activity) {
             self.open = None;
             let next = self.beacon_next && c.mode == Mode::Wspr;
+            let theirs = self.theirs.beacon;
             self.halt();
-            self.beacon_next = next;
+            (self.beacon_next, self.theirs.beacon) = (next, theirs);
             self.for_you.moved();
         }
         if old.rules.activity != c.rules.activity {
@@ -299,7 +322,31 @@ impl Station {
     /// Puts the first ones of the list in the line.
     pub fn fox_pick(&mut self, n: usize, now: Ms) {
         self.now_please(now);
-        self.fox.pick_some(n);
+        self.in_line(|f| f.pick_some(n));
+    }
+
+    /// Puts this caller in the line.
+    pub fn fox_take(&mut self, call: &str, first: bool, now: Ms) {
+        self.touched(now);
+        self.in_line(|f| f.pick(call, first));
+    }
+
+    /// Remembers whom a remote put in the line.
+    fn in_line(&mut self, pick: impl FnOnce(&mut Fox)) {
+        let was: Vec<String> = self.fox.line.iter().map(|h| h.call.clone()).collect();
+        pick(&mut self.fox);
+        let new = self.fox.line.iter().map(|h| h.call.clone()).filter(|c| !was.contains(c));
+        for call in new {
+            self.theirs.line.retain(|c| *c != call);
+            if self.by_remote {
+                self.theirs.line.push(call);
+            }
+        }
+    }
+
+    /// WSPR sends in the next period.
+    pub fn send_beacon(&mut self) {
+        (self.beacon_next, self.theirs.beacon) = (true, self.by_remote);
     }
 
     /// The contacts of the contest of now.
@@ -314,9 +361,19 @@ impl Station {
 
     /// The number for the next contact in a contest.
     fn count(&mut self) {
-        let waits = self.to_log.iter().filter(|e| !e.activity.is_empty()).count();
-        let n = if self.set.rules.activity.is_contest() { self.in_contest().len() + waits } else { 0 };
-        self.sequence.number = (n as i64 + 1 + self.set.numbers_more).clamp(1, 7999) as u32;
+        self.sequence.number = self.number(0, self.to_log.as_ref());
+    }
+
+    fn number(&self, more: usize, waits: Option<&Entry>) -> u32 {
+        let waits = waits.filter(|e| !e.activity.is_empty()).iter().count();
+        let n = if self.set.rules.activity.is_contest() { self.in_contest().len() + more + waits } else { 0 };
+        (n as i64 + 1).saturating_add(self.set.numbers_more).clamp(1, 7999) as u32
+    }
+
+    /// Whether the next contact gets another number when this goes in the log. None: what waits for the log stays out of it.
+    pub fn changes_the_number(&self, e: Option<&Entry>) -> bool {
+        let counts = e.is_some_and(|e| e.activity == self.set.rules.activity.name() && e.began >= self.set.contest_since);
+        self.number(counts.into(), None) != self.number(0, self.to_log.as_ref())
     }
 
     /// The name of the contest of now for others.
@@ -660,6 +717,7 @@ impl Station {
         if let Some(r) = self.steered.take_if(|r| !(-1000..r.limit_ms).contains(&(now - r.heard))) {
             let what = if self.switch.is_on() { "Sending went off" } else { "The remote control ended" };
             self.let_go = Some((r.turn, LetGo::Silent));
+            self.stop_theirs();
             self.set_sending(false, now);
             self.say(now, format!("{what}: {} was silent for {} seconds.", r.name, r.limit_ms / 1000));
         }
@@ -739,6 +797,7 @@ impl Station {
         let said = self.for_you.newest_from(&who).filter(|s| s.at > said.at).cloned().unwrap_or(said);
         if self.sequence.answer(&said.heard(), said.at) {
             self.looked = None;
+            self.theirs.contact = std::mem::take(&mut self.theirs.next);
             self.not_too_late(said.at, said.late, now);
             self.say(now, format!("{who} called you during the last contact, and is answered now."));
         }
@@ -840,7 +899,13 @@ impl Station {
             What::Message(_, text) => {
                 self.on_air = Some(on_air(text.clone(), mode.lasts_s()));
                 self.we_said(&text, period);
-                if self.free.take_if(|f| *f == text).is_none() {
+                let free = self.free.take_if(|f| *f == text).is_some();
+                self.theirs.on_air = match () {
+                    _ if free => std::mem::take(&mut self.theirs.text),
+                    _ if mode == Mode::Wspr => std::mem::take(&mut self.theirs.beacon) && self.beacon_next,
+                    _ => self.theirs.contact,
+                };
+                if !free {
                     if self.sequence.step().is_some_and(|s| s >= Step::RogerBye) {
                         self.morse_due = self.set.morse_after_bye;
                         self.off_at = self.on_air.as_ref().map(|a| a.until).filter(|_| self.set.off_after_bye || self.last_one);
@@ -858,6 +923,7 @@ impl Station {
             }
             What::Several(_, texts) => {
                 self.on_air = Some(on_air(texts.join("   "), mode.lasts_s()));
+                self.theirs.on_air = self.theirs.contact;
                 self.last_sent = Some(period);
                 self.period(period).sent = texts.clone();
                 for (i, text) in texts.into_iter().enumerate() {
@@ -869,12 +935,13 @@ impl Station {
                 // At 25 words a minute, a call sign takes less than this.
                 self.on_air = Some(on_air(format!("{text} in Morse"), (text.len() as f64 * 0.95).min(mode.lasts_s())));
                 (self.morse_due, self.morse_at) = (false, Some(period));
+                self.theirs.on_air = self.theirs.contact;
             }
             What::Tone(_) => {}
         }
     }
 
-    fn touched(&mut self, now: Ms) {
+    pub fn touched(&mut self, now: Ms) {
         if self.by_hand {
             self.switch.touched(now);
         }
@@ -895,12 +962,13 @@ impl Station {
         self.not_too_late(at, h.late, now);
         if self.is_fox() {
             if let Some(from) = h.message.from() {
-                self.fox.pick(from, false);
+                self.in_line(|f| f.pick(from, false));
             }
             return;
         }
         if self.sequence.answer(h, at) {
             self.free = None;
+            self.theirs.contact = self.by_remote;
             self.next.take_if(|n| n.heard().message.from() == h.message.from());
         } else {
             self.say(now, "There is no call sign to answer in that message.");
@@ -913,6 +981,7 @@ impl Station {
         if let Some(who) = said.heard().message.from() {
             self.say(now, format!("{who} is answered as soon as this contact is done."));
             self.next = Some(said);
+            self.theirs.next = self.by_remote;
         }
     }
 
@@ -932,12 +1001,13 @@ impl Station {
         }
         self.now_please(now);
         if self.is_fox() {
-            self.fox.pick(call, true);
+            self.in_line(|f| f.pick(call, true));
             return;
         }
         let grid = grid.or_else(|| self.grid_of(call));
         let even = self.next_turn(now);
         self.sequence.call(call, grid, self.set.listen_hz, now, even);
+        self.theirs.contact = self.by_remote;
     }
 
     /// The locator of a station: what it said here, or what the log says.
@@ -968,6 +1038,7 @@ impl Station {
         (self.free, self.next) = (None, None);
         if self.is_fox() {
             self.fox.on = !self.on_usual_place();
+            self.theirs.contact = self.by_remote;
             if !self.fox.on {
                 self.say(now, "This is the normal frequency of FT8. An expedition may not be here.");
             }
@@ -979,6 +1050,7 @@ impl Station {
         }
         let even = self.next_turn(now);
         self.sequence.call_cq(even);
+        self.theirs.contact = self.by_remote;
         if self.set.rules.turn == crate::contact::Turn::Next {
             // Not in this one.
             self.looked = Some(self.set.mode.period_of(now));
@@ -1012,6 +1084,7 @@ impl Station {
         if fits {
             self.now_please(now);
             self.free = Some(text);
+            self.theirs.text = self.by_remote;
         }
         fits
     }
@@ -1024,7 +1097,26 @@ impl Station {
         }
     }
 
+    /// Stops what a remote began, and nothing else.
+    fn stop_theirs(&mut self) {
+        let t = std::mem::take(&mut self.theirs);
+        if t.contact {
+            self.sequence.stop();
+            self.fox.stop();
+            self.morse_due = false;
+        }
+        t.line.iter().for_each(|call| self.fox.drop(call));
+        self.next.take_if(|_| t.next);
+        self.free.take_if(|_| t.text);
+        self.beacon_next &= !t.beacon;
+        if t.on_air && self.on_air.is_some() {
+            self.output.stop();
+            (self.on_air, self.off_at) = (None, None);
+        }
+    }
+
     fn halt(&mut self) {
+        self.theirs = Theirs::default();
         self.sequence.stop();
         self.fox.stop();
         self.output.stop();
@@ -1039,7 +1131,7 @@ impl Station {
 
     /// A steady tone for a few seconds, to tune an antenna with. Only when sending is on.
     pub fn tune(&mut self, on: bool, now: Ms) {
-        self.switch.touched(now);
+        self.touched(now);
         self.output.stop();
         self.on_air = None;
         if !on {
@@ -1050,6 +1142,7 @@ impl Station {
             Ok(true) => {
                 let until = begins + (TUNE_S * 1000.0) as Ms;
                 self.on_air = Some(OnAir { what: "a tone to tune with".into(), since: begins, until, tuning: true });
+                self.theirs.on_air = self.by_remote;
             }
             Ok(false) => self.say(now, "Switch sending on first. Then the tone can go out."),
             Err(e) => self.say(now, format!("The tone cannot go out: {e:#}.")),
@@ -1089,10 +1182,11 @@ impl Station {
         self.steered = Some(by);
     }
 
-    /// It does not steer any more. What it turned on goes off.
+    /// It does not steer any more. What it began stops, and what it turned on goes off.
     pub fn let_go(&mut self, why: LetGo, now: Ms) {
         let Some(r) = self.steered.take() else { return };
         self.let_go = Some((r.turn, why));
+        self.stop_theirs();
         if self.sending_by.is_some() {
             self.set_sending(false, now);
         }

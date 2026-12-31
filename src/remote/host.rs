@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use shackpatch::pairing::{CODE_LASTS_NS, Host as Code, HostState, Welcome, random_code};
 use shackpatch::secure::{Sessions, StationKey};
-use shackpatch::wire::Kind;
+use shackpatch::wire::{self as shack, Datagram, Kind, good_id};
 
 use super::act::Act;
 use super::picture::{Around, Sent};
@@ -25,6 +25,9 @@ use crate::time::now;
 const LATE_MS: u64 = 10_000;
 /// How often the remote hears of the station, and how often a new picture is made.
 const BEAT_MS: u64 = 250;
+/// A command is never longer than this. The longest one has the whole list of frequencies in it.
+const LONGEST: usize = 128 << 10;
+const TOO_MUCH: &str = "Not done: that is more than this program can keep.";
 /// With more than this under way, nothing is added to a pipe.
 const FULL: usize = 48_000;
 /// The three pipes to a remote: what is on the screen, the log and the contacts, and the waterfall.
@@ -151,7 +154,7 @@ struct Steering {
 
 impl Steering {
     fn new(id: &str, h: &Here) -> Steering {
-        Steering { id: id.into(), turn: h.turn, began: h.at, touches: h.touches, out: Default::default(), into: In::default(), sent: Sent::default(), trip: 200, beat: 0, picture: 0 }
+        Steering { id: id.into(), turn: h.turn, began: h.at, touches: h.touches, out: Default::default(), into: In::up_to(LONGEST), sent: Sent::default(), trip: 200, beat: 0, picture: 0 }
     }
 }
 
@@ -159,8 +162,41 @@ impl Steering {
 struct Adding {
     code: Code,
     welcome: Welcome,
-    /// Who said which number, so that the name and the id come together.
-    asked: Vec<([u8; 16], String)>,
+    asked: Asked,
+}
+
+/// Which id belongs to an exchange, as the library took it: the number of the exchange, what the library answered, and the
+/// id. Everybody on the network can send an Ask with any number and any id.
+#[derive(Default)]
+struct Asked(Vec<([u8; 16], Vec<u8>, String)>);
+
+impl Asked {
+    /// The library answered this Ask. To the same number it says the same again, and then only the first one counts.
+    fn answered(&mut self, ask: &[u8], answer: &[u8]) {
+        let (Some(number), Datagram::Message(Kind::PairAnswer, said)) = (ask.first_chunk::<16>().copied(), shack::read(answer)) else { return };
+        let Some(id) = ask.get(49..).and_then(|b| std::str::from_utf8(b).ok()).filter(|id| good_id(id)) else { return };
+        if self.0.iter().any(|(n, a, _)| *n == number && a == said) {
+            return;
+        }
+        self.0.retain(|(n, ..)| *n != number);
+        self.0.push((number, said.into(), id.into()));
+        // The library remembers fewer than this.
+        let most = self.0.len().saturating_sub(32);
+        self.0.drain(..most);
+    }
+
+    fn id(&self, number: &[u8]) -> Option<&str> {
+        self.0.iter().find(|(n, ..)| number.starts_with(n)).map(|(.., id)| id.as_str())
+    }
+}
+
+/// The new remote, and what to say about it. The code is used up now, so when it cannot be kept, somebody has to know.
+fn joined(id: Option<&str>, name: &str, key: &StationKey) -> (Option<Remote>, String) {
+    let new = id.ok_or_else(|| anyhow::anyhow!("this PC does not know which one it was")).and_then(|id| Remote::new(id, name, key, None));
+    match new {
+        Ok(new) => (Some(new), format!("{name} is joined.")),
+        Err(e) => (None, format!("{name} typed the code, but it cannot be kept: {e:#}. Click \"Add a remote\" again for a new code.")),
+    }
 }
 
 struct Running {
@@ -297,30 +333,21 @@ impl Running {
     /// Somebody types the code.
     fn join(&mut self, e: &Arc<Engine>, kind: Kind, body: &[u8], from: SocketAddr, clock: &Clock) {
         let Some(a) = &mut self.adding else { return };
-        let Some(number) = body.first_chunk::<16>().copied() else { return };
-        if let Some(id) = body.get(49..).filter(|_| kind == Kind::PairAsk).and_then(|b| std::str::from_utf8(b).ok()) {
-            a.asked.retain(|(n, _)| *n != number);
-            a.asked.push((number, id.into()));
-            let most = a.asked.len().saturating_sub(16);
-            a.asked.drain(..most);
-        }
         let was = matches!(a.code.state(clock.ns()), HostState::Added(_));
         if let Some(answer) = a.code.on_message(kind, body, &a.welcome, clock.ns()) {
+            if kind == Kind::PairAsk {
+                a.asked.answered(body, &answer);
+            }
             let _ = self.socket.send_to(&wire::wrap(&answer), from);
         }
-        if let (false, HostState::Added(name)) = (was, a.code.state(clock.ns()))
-            && let Some((_, id)) = a.asked.iter().find(|(n, _)| *n == number)
-        {
-            let said = match Remote::new(id, &name, &a.welcome.key, None) {
-                Ok(new) => {
-                    e.change(|c| {
-                        c.remote.remotes.retain(|r| r.id != new.id);
-                        c.remote.remotes.push(new);
-                    });
-                    format!("{name} is joined.")
-                }
-                Err(e) => format!("Not joined: {e:#}."),
-            };
+        if let (false, HostState::Added(name)) = (was, a.code.state(clock.ns())) {
+            let (new, said) = joined(a.asked.id(body), &name, &a.welcome.key);
+            if let Some(new) = new {
+                e.change(|c| {
+                    c.remote.remotes.retain(|r| r.id != new.id);
+                    c.remote.remotes.push(new);
+                });
+            }
             e.host.view.lock().unwrap().said = Some(said);
         }
     }
@@ -350,8 +377,9 @@ impl Running {
                 let Some(s) = self.steering.as_mut().filter(|s| s.id == id && s.turn as u32 == turn) else { return };
                 let whole = s.into.piece(number, last, &data);
                 for m in whole {
-                    if let Ok(c) = serde_json::from_slice::<Command>(&m) {
-                        self.command(e, id, c, clock);
+                    match serde_json::from_slice::<Command>(&m) {
+                        Ok(c) => self.command(e, id, c, clock),
+                        Err(_) => self.unreadable(e, id, &m, clock),
                     }
                 }
             }
@@ -402,7 +430,10 @@ impl Running {
                     s.trip = if trip < s.trip { (s.trip + trip) / 2 } else { s.trip + (trip - s.trip) / 8 };
                     if h.touches > s.touches {
                         s.touches = h.touches;
-                        e.lock().switch.touched(now());
+                        // Without the tick, only somebody at this PC keeps sending on.
+                        if set.may_send {
+                            e.lock().switch.touched(now());
+                        }
                     }
                 }
             }
@@ -438,16 +469,19 @@ impl Running {
         if !k.takes_stop(number) {
             return;
         }
-        if what.sending {
-            Act::Sending(false).perform(e, now(), false);
-        }
-        if what.contact {
-            Act::Stop.perform(e, now(), false);
-        }
-        if what.tone {
-            Act::Tune(false).perform(e, now(), false);
-        }
+        let all = [(what.sending, Act::Sending(false)), (what.contact, Act::Stop), (what.tone, Act::Tune(false))];
+        all.into_iter().filter(|(wanted, _)| *wanted).for_each(|(_, act)| perform(e, act));
         e.changed();
+    }
+
+    /// A command that is longer than it may be, or that makes no sense. The remote hears that it was not done.
+    fn unreadable(&mut self, e: &Arc<Engine>, id: &str, b: &[u8], clock: &Clock) {
+        let Some(number) = Command::number_in(b) else { return };
+        let Some(k) = self.known.iter_mut().find(|k| k.is.id == id) else { return };
+        if k.takes(number) {
+            k.refused = Some((number, TOO_MUCH.into()));
+            self.beat(e, id, clock);
+        }
     }
 
     fn command(&mut self, e: &Arc<Engine>, id: &str, c: Command, clock: &Clock) {
@@ -465,7 +499,7 @@ impl Running {
             let (on, name) = (c.act == Act::Sending(true), k.is.name.clone());
             // The same as a click here, only that it says who it was.
             let was = e.lock().switch.is_on();
-            c.act.perform(e, now(), e.remote_settings().may_send);
+            perform(e, c.act);
             let mut s = e.lock();
             if (on || !was) && s.switch.is_on() {
                 if s.stops == c.stops {
@@ -508,7 +542,7 @@ impl Running {
                 Ask::Add => {
                     let c = e.config();
                     let welcome = Welcome { key: StationKey::new_random(), station: own_name(&e.copy_name()), members: vec![] };
-                    Some(Adding { code: Code::new(c.id, random_code(), CODE_LASTS_NS, clock.ns()), welcome, asked: vec![] })
+                    Some(Adding { code: Code::new(c.id, random_code(), CODE_LASTS_NS, clock.ns()), welcome, asked: Asked::default() })
                 }
             };
         }
@@ -650,9 +684,22 @@ impl Running {
     }
 }
 
+/// Does this for a remote. Without the tick it does not count as somebody who is at this PC.
+fn perform(e: &Arc<Engine>, act: Act) {
+    let may_send = e.remote_settings().may_send;
+    let as_who = |hand, remote| {
+        let mut s = e.lock();
+        (s.by_hand, s.by_remote) = (hand, remote);
+    };
+    as_who(may_send, true);
+    act.perform(e, now(), may_send);
+    as_who(true, false);
+}
+
 /// Whether a command can be done now. All of it at the station, whatever the remote believes.
 fn may(e: &Arc<Engine>, c: &Command, turn: u64, now_ms: u64) -> Result<(), &'static str> {
-    let set = e.remote_settings();
+    let config = e.config();
+    let set = &config.remote;
     let s = e.lock();
     if !set.allow || s.steered.as_ref().is_none_or(|x| x.turn != turn) {
         return Err("Not done: this PC does not steer the station any more.");
@@ -663,13 +710,22 @@ fn may(e: &Arc<Engine>, c: &Command, turn: u64, now_ms: u64) -> Result<(), &'sta
     if c.act.is_only_there() {
         return Err("Not done: that can only be changed at the station PC.");
     }
+    if c.act.is_too_much(&config, now()) {
+        return Err(TOO_MUCH);
+    }
     if c.act.starts() && c.stops != s.stops {
         return Err("Not done: somebody at the station stopped just before that.");
     }
     if !set.may_send && matches!(c.act, Act::Sending(true) | Act::Tune(true)) {
         return Err("Not done: sending is only turned on at the station PC.");
     }
-    if !set.may_send && s.switch.is_on() && c.act.starts() {
+    // The number of the next contact in a contest goes out too.
+    let number = match &c.act {
+        Act::Log(entry) => s.changes_the_number(entry.as_deref()),
+        Act::LogNow => s.set.rules.activity.is_contest(),
+        _ => false,
+    };
+    if !set.may_send && s.switch.is_on() && (c.act.starts() || number) {
         return Err("Not done: sending is on, and only somebody at the station PC can change what goes out.");
     }
     Ok(())
@@ -678,6 +734,31 @@ fn may(e: &Arc<Engine>, c: &Command, turn: u64, now_ms: u64) -> Result<(), &'sta
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Rule 2: the station says so when the code is used up and there is no new remote.
+    #[test]
+    fn a_code_that_is_used_up_for_nothing_is_said() {
+        let key = StationKey::new_random();
+        let (new, said) = joined(None, "LAPTOP", &key);
+        assert!(new.is_none() && said.starts_with("LAPTOP typed the code, but it cannot be kept") && said.contains("Add a remote"));
+        assert!(joined(Some("a"), "LAPTOP", &key).0.is_some_and(|r| r.id == "a"));
+    }
+
+    #[test]
+    fn an_exchange_keeps_its_first_id() {
+        let ask = |number: u8, id: &str| [&[number; 16][..], &[0; 33], id.as_bytes()].concat();
+        let answer = |number: u8, said: u8| shack::message(Kind::PairAnswer, &[&[number; 16], &[said; 33]]);
+        let mut a = Asked::default();
+        a.answered(&ask(1, "right"), &answer(1, 5));
+        a.answered(&ask(1, "wrong"), &answer(1, 5));
+        a.answered(&ask(2, "other"), &answer(2, 6));
+        a.answered(&ask(3, ""), &answer(3, 6));
+        a.answered(&ask(4, "refused"), &shack::message(Kind::PairNo, &[&[4; 16], &[3]]));
+        assert_eq!([1, 2, 3, 4].map(|n| a.id(&[n; 40])), [Some("right"), Some("other"), None, None]);
+        // The library forgot the first one, and began anew with the same number.
+        a.answered(&ask(1, "new"), &answer(1, 7));
+        assert_eq!(a.id(&[1; 16]), Some("new"));
+    }
 
     /// Rule 7, also when a packet opens.
     #[test]

@@ -11,7 +11,7 @@ pub const PIECE: usize = 1000;
 /// So many pieces can be on their way at once.
 const MOST: usize = 256;
 const LEAST: usize = 4;
-/// A message is never longer than this, whatever the other side says.
+/// A message to a remote is never longer than this, whatever the other side says.
 const LONGEST: usize = 16 << 20;
 
 struct Waiting {
@@ -86,16 +86,29 @@ impl Out {
 }
 
 /// The side that gets them.
-#[derive(Default)]
 pub struct In {
+    longest: usize,
     next: u32,
     early: BTreeMap<u32, (bool, Vec<u8>)>,
     part: Vec<u8>,
+    /// This message is longer than it may be. Of the rest nothing is kept.
+    over: bool,
     /// Something came, so the other side has to hear of it.
     news: bool,
 }
 
+impl Default for In {
+    fn default() -> Self {
+        In::up_to(LONGEST)
+    }
+}
+
 impl In {
+    /// For messages of so many bytes. Of a longer one only the beginning comes out.
+    pub fn up_to(longest: usize) -> In {
+        In { longest, next: 0, early: BTreeMap::new(), part: vec![], over: false, news: false }
+    }
+
     /// Gives the messages that are whole now.
     pub fn piece(&mut self, number: u32, last: bool, data: &[u8]) -> Vec<Vec<u8>> {
         self.news = true;
@@ -106,10 +119,12 @@ impl In {
         let mut whole = vec![];
         while let Some((last, data)) = self.early.remove(&self.next) {
             self.next = self.next.wrapping_add(1);
-            if self.part.len() + data.len() <= LONGEST {
+            self.over |= self.part.len() + data.len() > self.longest;
+            if !self.over {
                 self.part.extend(data);
             }
             if last {
+                self.over = false;
                 whole.push(std::mem::take(&mut self.part));
             }
         }
@@ -176,6 +191,14 @@ mod tests {
             assert!(took < seconds * 1000, "{loses}% lost, {delay} ms: {took} ms");
             assert!(packets < pieces * 3, "{packets} packets for {pieces} pieces");
         }
+    }
+
+    #[test]
+    fn a_message_that_is_too_long_loses_its_end() {
+        let mut i = In::up_to(5);
+        assert!(i.piece(0, false, b"abc").is_empty() && i.piece(1, false, b"def").is_empty());
+        assert_eq!(i.piece(2, true, b"g"), [b"abc"], "nothing from behind the gap");
+        assert_eq!(i.piece(3, true, b"next"), [b"next"]);
     }
 
     #[test]

@@ -2454,6 +2454,8 @@ Not done: sending is only turned on at the station PC.
 Niet gedaan: zenden kan alleen aan bij de pc van het station.
 Not done: sending is on, and only somebody at the station PC can change what goes out.
 Niet gedaan: het zenden staat aan, en alleen iemand bij de pc van het station kan veranderen wat er uitgaat.
+Not done: that is more than this program can keep.
+Niet gedaan: dat is meer dan dit programma kan bewaren.
 {} steers this PC now.
 {} bestuurt deze pc nu.
 {} does not steer this PC any more.
@@ -2462,6 +2464,10 @@ Niet gedaan: het zenden staat aan, en alleen iemand bij de pc van het station ka
 {} doet nu mee.
 Not joined: {}.
 Niet gelukt: {}.
+{} typed the code, but it cannot be kept: {}. Click "Add a remote" again for a new code.
+{} heeft de code getypt, maar kan niet bewaard worden: {}. Klik weer op "Voeg een pc op afstand toe" voor een nieuwe code.
+this PC does not know which one it was
+deze pc weet niet welke het was
 Three wrong codes were typed. Click "Add a remote" again for a new one.
 Er zijn drie verkeerde codes getypt. Klik weer op "Voeg een pc op afstand toe" voor een nieuwe.
 The two minutes are over. Click "Add a remote" again for a new code.

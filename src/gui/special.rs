@@ -333,8 +333,8 @@ impl Window {
             let shown = if f.wanted.is_empty() { "everybody" } else { &f.wanted }.to_string();
             egui::ComboBox::from_id_salt("fox wanted").selected_text(tr(shown)).width(84.0).show_ui(ui, |ui| {
                 ui.selectable_value(&mut f.wanted, String::new(), tr("everybody"));
-                for w in ["EU", "NA", "SA", "AS", "AF", "OC", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"] {
-                    ui.selectable_value(&mut f.wanted, w.into(), tr(w));
+                for w in &armchaircopy::fox::WANTED[1..] {
+                    ui.selectable_value(&mut f.wanted, w.to_string(), tr(w));
                 }
             })
             .response

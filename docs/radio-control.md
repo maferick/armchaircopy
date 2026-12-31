@@ -65,10 +65,13 @@ These rules are kept at the station, because a remote can be gone at any moment.
    remote that wants to change the radio, the sound devices, the safety or the call sign.
 2. **A code lets a remote in.** The station shows it for two minutes, and it works once. After that both have a key that no other PC has, and
    every message between them is locked with it, also inside a VPN. The way of joining and locking is that of ShackPatch. **Remove** at the station takes the key away at once.
-3. **Sending from a remote has a tick of its own** at the station. Without it a remote can look along and prepare a contact.
+3. **Sending from a remote has a tick of its own** at the station. Without it a remote can look along and prepare a contact. While you send at the
+   station, it can stop that, and change nothing of what goes out.
 4. **Sending is off at every start** and is never saved, as always.
 5. **Silence turns sending off.** The remote says several times a second that it is there. When the station has not heard that for 15 seconds,
    sending goes off, also halfway a message. You can set it from 5 to 60 seconds. It is off too when only one of the two directions is broken.
+   When the remote leaves in the usual way, what it began stops, such as its CQ or its contact, and sending goes off if the remote turned it on.
+   What you began at the station goes on.
 6. **Stop always wins**, from either PC. The remote repeats it until the station says that it stopped, and only then shows "Sending is off".
    What it does not know, it shows as not known.
 7. **Every command counts once.** It has a number that only goes up, so one that comes twice or too late does nothing.

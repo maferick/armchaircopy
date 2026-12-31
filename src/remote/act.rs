@@ -9,13 +9,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::wire::Stop;
-use crate::config::Config;
+use crate::config::{Config, LONGEST_TEXT, MOST_MACROS, MOST_PLACES};
 use crate::contact::{Heard, Step};
-use crate::decoder::Decode;
+use crate::contact::is_wanted;
+use crate::decoder::{Decode, tones_of};
 use crate::engine::Engine;
 use crate::for_you::Said;
+use crate::fox;
 use crate::log::Entry;
 use crate::mode::Mode;
+use crate::places::{HIGHEST_HZ, bands};
 use crate::time::Ms;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -62,8 +65,14 @@ const SHARED: [&str; 20] = [
     "numbers_more", "paper", "fox", "hear_hounds", "ask_directed", "macros", "places",
 ];
 
-/// Of these, the ones that change nothing of what goes out.
-const HARMLESS: [&str; 7] = ["depth", "deeper", "look_near_hz", "listen_hz", "paper", "places", "hear_hounds"];
+/// Of these, the ones that change nothing of what goes out, or where. The list of frequencies is not one of them: a beacon
+/// that hops takes the next one from it.
+const HARMLESS: [&str; 6] = ["depth", "deeper", "look_near_hz", "listen_hz", "paper", "hear_hounds"];
+
+/// The most characters in a field of the log. A comment can have the reports in it.
+const LONGEST_FIELD: usize = 1000;
+/// The same for a text that goes out, and for a call sign.
+const LONGEST_SAID: usize = 34;
 
 /// What a remote keeps of its own: how it looks, its language, its keys and its speaker.
 const OWN: [&str; 24] = [
@@ -140,6 +149,32 @@ fn set(c: &mut Config, changed: &Map<String, Value>) {
     }
 }
 
+/// Whether every text in it is on one line, and not longer than this.
+fn short(v: &Value, longest: usize) -> bool {
+    match v {
+        Value::String(t) => t.chars().count() <= longest && !t.chars().any(char::is_control),
+        Value::Array(all) => all.iter().all(|v| short(v, longest)),
+        Value::Object(m) => m.iter().all(|(k, v)| k.len() <= longest && short(v, longest)),
+        _ => true,
+    }
+}
+
+/// Whether somebody could have typed this in the settings of the station.
+fn fits(c: &Config, changed: &Map<String, Value>) -> bool {
+    let mut new = c.clone();
+    take(&mut new, changed, &SHARED);
+    let goes_out = |t: &str| tones_of(Mode::Ft8, &t.to_uppercase()).is_some();
+    let has = |k: &str| changed.contains_key(k);
+    changed.values().all(|v| short(v, LONGEST_TEXT))
+        && (!has("macros") || new.macros.len() <= MOST_MACROS && new.macros.iter().all(|m| goes_out(m)))
+        && (!has("places") || new.places.len() <= MOST_PLACES)
+        && (!has("rules") || is_wanted(&new.rules.wanted))
+        && (!has("fox") || fox::is_wanted(&new.fox.wanted) && (new.fox.text.is_empty() || goes_out(&new.fox.text)))
+        && (!has("beacon") || new.beacon.bands.len() <= bands().count() && new.beacon.bands.iter().all(|b| bands().any(|k| k == b)))
+        && (!has("bands") || new.bands.keys().all(|b| c.bands.contains_key(b) || bands().any(|k| k == b)))
+        && (!has("numbers_more") || new.numbers_more.unsigned_abs() < 1_000_000)
+}
+
 impl Act {
     pub fn answer(at: Ms, h: &Heard) -> Act {
         Act::Answer { at, text: h.text.clone(), hz: h.hz, snr: h.snr, dt: h.dt, late: h.late }
@@ -159,8 +194,9 @@ impl Act {
     pub fn starts(&self) -> bool {
         match self {
             Act::Stop | Act::Sending(false) | Act::Tune(false) | Act::LastOne(true) | Act::Next(None) => false,
-            Act::Log(_) | Act::LogNow | Act::Erase | Act::Empty | Act::DecodeAgain | Act::Forget | Act::Live => false,
+            Act::Log(_) | Act::LogNow | Act::Erase | Act::Empty | Act::DecodeAgain | Act::Forget => false,
             Act::Set(m) => m.keys().any(|k| !HARMLESS.contains(&k.as_str())),
+            // Also the end of a recording: nothing goes out while one plays.
             _ => true,
         }
     }
@@ -168,6 +204,20 @@ impl Act {
     /// Whether it wants to change a setting that belongs to the station PC alone.
     pub fn is_only_there(&self) -> bool {
         matches!(self, Act::Set(m) if m.keys().any(|k| !SHARED.contains(&k.as_str())))
+    }
+
+    /// Whether it is more, or longer, than what somebody can do or type at the station.
+    pub fn is_too_much(&self, c: &Config, now: Ms) -> bool {
+        let heard = |at: Ms, text: &String| (0..now + 86_400_000).contains(&at) && text.len() <= LONGEST_TEXT;
+        let fine = match self {
+            Act::Set(m) => fits(c, m),
+            Act::Say(t) | Act::Call(t) | Act::FoxTake { call: t, .. } | Act::FoxDrop(t) => t.chars().count() <= LONGEST_SAID,
+            Act::Answer { at, text, .. } | Act::Next(Some(Said { at, text, .. })) => heard(*at, text),
+            Act::Frequency(hz) => *hz <= HIGHEST_HZ,
+            Act::Log(Some(e)) => serde_json::to_value(e).is_ok_and(|e| short(&e, LONGEST_FIELD)),
+            _ => true,
+        };
+        !fine
     }
 
     /// `may_send`: whether a click on a station may also turn sending on, if the settings want that.
@@ -202,7 +252,7 @@ impl Act {
                 }
             }
             Act::LastOne(on) => e.lock().last_one = on,
-            Act::BeaconNext => e.lock().beacon_next = true,
+            Act::BeaconNext => e.lock().send_beacon(),
             Act::Log(entry) => {
                 let mut s = e.lock();
                 s.to_log = None;
@@ -220,9 +270,7 @@ impl Act {
             Act::Frequency(hz) => e.choose_frequency(hz),
             Act::FoxPick(n) => e.lock().fox_pick(n, now),
             Act::FoxTake { call, first } => {
-                let mut s = e.lock();
-                s.switch.touched(now);
-                s.fox.pick(&call, first);
+                e.lock().fox_take(&call, first, now);
             }
             Act::FoxDrop(call) => e.lock().fox.drop(&call),
             Act::Set(m) => e.change(|c| set(c, &m)),
@@ -268,6 +316,19 @@ mod tests {
         assert_eq!((c.level(), c.bands["20m"].offset, c.bands["20m"].antenna.as_str()), (0.4, 0, ""));
         assert_eq!((c.beacon.percent, c.rules.tries, c.fox.at_once, c.deeper), (50, 3, 4, true));
         assert_eq!((c.remote.clone(), c.call.as_str()), (was.remote, "PA0BWL"));
+    }
+
+    #[test]
+    fn what_the_program_has_itself_is_never_too_much() {
+        let c = Config::default();
+        let all = map(&c).into_iter().filter(|(k, _)| SHARED.contains(&k.as_str())).collect();
+        assert!(!Act::Set(all).is_too_much(&c, 1));
+        // An older list of bands may have more in it, and the loudness of the others still changes.
+        let mut old = c.clone();
+        old.bands.insert("90m".into(), Band::default());
+        old.bands.insert("20m".into(), Band { level: Some(0.2), ..Band::default() });
+        let bands = Act::Set(map(&old).into_iter().filter(|(k, _)| k == "bands").collect());
+        assert!(bands.is_too_much(&c, 1) && !bands.is_too_much(&old, 1));
     }
 
     #[test]

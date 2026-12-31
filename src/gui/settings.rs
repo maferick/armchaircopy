@@ -8,7 +8,7 @@ use eframe::egui::{self, Align, Button, DragValue, Id, Label, Layout, RichText, 
 use egui_phosphor::regular as icon;
 
 use armchaircopy::clock::Verdict;
-use armchaircopy::config::{Band, Colors, Config, Curve, Keep, Language, List, Look, SendTo, SourceKind, Texts};
+use armchaircopy::config::{Band, Colors, Config, Curve, Keep, LONGEST_TEXT, Language, List, MOST_MACROS, MOST_PLACES, Look, SendTo, SourceKind, Texts};
 use armchaircopy::contact::{Respond, Turn, is_wanted};
 use armchaircopy::network::{is_group, networks};
 use armchaircopy::decoder::{Depth, tones_of};
@@ -205,7 +205,7 @@ pub fn typed(ui: &mut Ui, name: &str, value: &mut String, width: f32, hint: &str
     let id = Id::unique(("typed", name));
     let kept = ui.data(|d| d.get_temp::<String>(id));
     let mut text = kept.clone().unwrap_or_else(|| value.clone());
-    let r = ui.add(TextEdit::singleline(&mut text).id(id.with("box")).desired_width(width).hint_text(tr(hint)));
+    let r = ui.add(TextEdit::singleline(&mut text).id(id.with("box")).desired_width(width).char_limit(LONGEST_TEXT).hint_text(tr(hint)));
     let good = right(text.trim());
     if r.lost_focus() {
         let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
@@ -786,7 +786,7 @@ impl Window {
             let hz = read_frequency(&self.draft.new_place);
             ui.label(tr("add for"));
             for mode in Mode::ALL {
-                if ui.add_enabled(hz.is_some(), egui::Button::new(tr(mode.family()))).clicked()
+                if ui.add_enabled(hz.is_some() && config.places.len() < MOST_PLACES, egui::Button::new(tr(mode.family()))).clicked()
                     && let Some(hz) = hz
                 {
                     config.places.push(Place::new(mode, hz));
@@ -1152,7 +1152,7 @@ fn macros(w: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
         ui.add(TextEdit::singleline(&mut w.draft.new_macro).id(Id::unique("new macro")).hint_text(tr("TNX 73 GL")).desired_width(170.0));
         w.draft.new_macro.make_ascii_uppercase();
         let text = w.draft.new_macro.trim().to_string();
-        let fits = !text.is_empty() && tones_of(Mode::Ft8, &text).is_some();
+        let fits = !text.is_empty() && c.macros.len() < MOST_MACROS && tones_of(Mode::Ft8, &text).is_some();
         if ui.add_enabled(fits, egui::Button::new(tr("Add"))).clicked() {
             c.macros.push(text);
             w.draft.new_macro.clear();

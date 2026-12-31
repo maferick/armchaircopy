@@ -58,6 +58,18 @@ It is in `src/remote`: `host.rs` is the station and `guest.rs` the remote. The r
 what the station sends (`picture.rs`), and every click on it becomes an `Act` (`act.rs`) that goes to the station. Which settings a remote can
 change is in a list there. A setting that is on no list stays at the station.
 
+**What a remote may change** is decided at the station, for every command again (`may` in `host.rs`):
+
+- What belongs to the station alone is refused, and so is what is more than somebody can type there. The limits of the settings pages
+  (`LONGEST_TEXT`, `MOST_MACROS`, `MOST_PLACES`) count for a remote too. A command is at most 128 KB.
+- Without the tick for sending, and while sending is on, everything is refused that can change what goes out, or where. So also the list of
+  frequencies, because a WSPR beacon that hops takes the next one from it, and the number of the next contact in a contest. A short list in
+  `act.rs` (`HARMLESS`) says which settings stay free. The remote does not reset the timer that turns sending off when nobody is there either.
+
+**What stops when it leaves.** The station remembers what a remote began: the CQ or the contact, a text, who comes next, a beacon, the callers
+that it put in the line of a Fox. When the remote leaves, in any way, all of that stops, as with Esc. Sending goes off if the remote turned it
+on, and always after silence. What somebody at the station began goes on.
+
 **Why UDP, and not TCP.** Over a VPN a packet can get lost or take seconds. TCP then holds up everything behind the lost one, so "stop" would
 wait for a piece of the waterfall, and nobody could tell a slow line from a dead one. With UDP every packet stands on its own. Four times a second the remote
 sends "I am here", with the time of the station that it saw last, and a stop that is under way is in every one of them, ten times a second. The
@@ -66,7 +78,8 @@ has to come over whole (the screen, the log, the waterfall and the commands) goe
 which send a lost piece again. A packet carries at most 1000 bytes of them, so it fits through a VPN.
 
 **Finding each other:** on the home network by a broadcast, port 47040. Through a VPN only the typed address is used, and nothing depends on a broadcast. Joining and
-locking come from ShackPatch's library, used as it is. What can be read without the key is only "who is there" and the answer to that, with the name and the
+locking come from ShackPatch's library, used as it is. The station keeps the name and the id that belong to the exchange that the library found good,
+and nothing that others on the network send meanwhile changes that. What can be read without the key is only "who is there" and the answer to that, with the name and the
 version of the station.
 
 `tests/remote.rs` has two programs and the line between them, on 127.0.0.1. Each test names the rule of

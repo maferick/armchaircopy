@@ -29,6 +29,9 @@ const BANDS: [(&str, f64, f64); 18] = [
     ("23cm", 1240000.0, 1300000.0),
 ];
 
+/// The highest frequency that can be typed.
+pub const HIGHEST_HZ: u64 = 1_300_000_000;
+
 pub fn band_of(hz: u64) -> Option<&'static str> {
     let khz = hz as f64 / 1000.0;
     BANDS.iter().find(|(_, from, to)| (*from..=*to).contains(&khz)).map(|(b, ..)| *b)
@@ -293,7 +296,7 @@ pub fn read_frequency(text: &str) -> Option<u64> {
         n if n < 1_300_000.0 => n * 1e3,
         n => n,
     };
-    (hz.is_finite() && (100_000.0..=1_300_000_000.0).contains(&hz)).then_some(hz.round() as u64)
+    (hz.is_finite() && (100_000.0..=HIGHEST_HZ as f64).contains(&hz)).then_some(hz.round() as u64)
 }
 
 #[cfg(test)]

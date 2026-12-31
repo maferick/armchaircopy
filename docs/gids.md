@@ -133,7 +133,7 @@ De pc met de radio is het station. Een andere pc, zoals een laptop op de bank, k
 3. **Op de laptop:** Instellingen, Op afstand. Kies het station, typ de code en klik op **Doe mee**. Windows kan vragen of het programma je netwerk mag gebruiken: zeg ja.
 4. Klik op **Bestuur** met de naam van het station. Vanaf nu is die ene klik genoeg, of laat het beginnen als het programma start.
 
-Je hebt nu het scherm van het station, met de waterval, de lijsten, het log en de Verbindingen van daar. Antwoord, roep CQ, wissel van band en stop zoals altijd. Een balk bovenaan zegt welke pc je bestuurt. Klik op **Stop met besturen** om terug te gaan naar je eigen pc.
+Je hebt nu het scherm van het station, met de waterval, de lijsten, het log en de Verbindingen van daar. Antwoord, roep CQ, wissel van band en stop zoals altijd. Een balk bovenaan zegt welke pc je bestuurt. Klik op **Stop met besturen** om terug te gaan naar je eigen pc. De CQ of de verbinding die je vanaf de laptop begon, stopt dan.
 
 - **Bij een VPN:** kies **Op dit adres** op de laptop, en typ het adres dat het station op dezelfde pagina toont. De VPN zelf zit niet in dit programma.
 - **Bij het station** blijft alles werken. Het scherm zegt wie het bestuurt, en **Stop besturen op afstand** maakt daar meteen een eind aan.
