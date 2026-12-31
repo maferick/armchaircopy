@@ -2357,7 +2357,7 @@ Stop besturen op afstand
 You are steering {}
 Je bestuurt {}
 Its radio, its log, its Contacts list.
-De radio, het log en de lijst Contacten van die pc.
+De radio, het log en de lijst Verbindingen van die pc.
 {} is steering this PC
 {} bestuurt deze pc
 Everything works here too. A stop from either side counts at once.
@@ -2376,6 +2376,12 @@ No line to {} for {} seconds
 Geen verbinding met {}, al {} seconden
 Trying again. {} turns sending off by itself after {} seconds of silence.
 Probeert het opnieuw. {} zet het zenden zelf uit na {} seconden stilte.
+Changes {}
+Verandert {}
+Only this PC
+Alleen deze pc
+Not done: that can only be changed at the station PC.
+Niet gedaan: dat kan alleen bij de pc van het station veranderd worden.
 What you see is from {}.
 Wat je ziet is van {}.
 Sending: not known

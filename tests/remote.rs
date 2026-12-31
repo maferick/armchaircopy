@@ -341,8 +341,9 @@ fn nobody_can_reach_a_pc_that_does_not_allow_it() {
     laptop.joins(&station, port);
     let m = laptop.steers();
     // What a remote says about that page changes nothing.
-    let wish = serde_json::json!({"remote": {"allow": true, "may_send": true, "silence_s": 60}, "call": "K1ABC", "depth": "fast"});
+    let wish = serde_json::json!({"remote": {"allow": true, "may_send": true, "silence_s": 60}, "call": "K1ABC"});
     laptop.act(Act::Set(wish.as_object().unwrap().clone()));
+    laptop.act(Act::Set(serde_json::json!({"depth": "fast"}).as_object().unwrap().clone()));
     until("what it may change", || station.engine.config().depth == armchaircopy::decoder::Depth::Fast);
     let c = station.engine.config();
     assert!(!c.remote.may_send && c.remote.silence_s == 15 && c.call == "PA0BWL");
@@ -502,6 +503,46 @@ fn a_silent_remote_turns_sending_off_halfway_a_message() {
     until("the new screen", || !m.lock().switch.is_on());
     wait(500);
     assert!(!station.is_on() && station.lock(|s| s.sequence.step().is_none()) && station.engine.config().send_hz == 1500.0);
+    end(station, laptop, line);
+}
+
+/// Rule 1, for all other settings: what belongs to the station PC is refused, also from a remote that asks for it anyway.
+#[test]
+fn the_station_refuses_what_can_only_be_set_there() {
+    let (station, _, laptop, line) = pair(|_| ());
+    let m = laptop.steers();
+    let set = |v: serde_json::Value| laptop.act(Act::Set(v.as_object().unwrap().clone()));
+    let was = station.engine.config();
+    let all = serde_json::to_value(&was).unwrap();
+    let only_there = [
+        "call", "locator", "operator", "radio", "device", "play_device", "send_to", "send_pc", "station", "line", "alone_min", "off_after_bye", "click_sends", "telling",
+        "spots", "remote", "updates", "morse_after_bye", "morse_every_min", "off_ppm", "proof_ask", "proof_key",
+    ];
+    for k in only_there {
+        // It is a real setting, and this is another value for it.
+        let new = match &all[k] {
+            serde_json::Value::Bool(b) => (!b).into(),
+            serde_json::Value::Number(n) => (n.as_f64().unwrap() + 1.0).into(),
+            serde_json::Value::String(t) => format!("{t}1").into(),
+            v => v.clone(),
+        };
+        assert!(all.get(k).is_some(), "{k} is no setting");
+        m.lock().note = None;
+        set(serde_json::json!({ k: new, "deeper": true }));
+        until("the answer", || m.lock().note.is_some());
+        assert_eq!(m.lock().note.clone().unwrap().1, "Not done: that can only be changed at the station PC.", "{k}");
+    }
+    assert!(station.engine.config() == was);
+    // What hides in a setting that it may change stays too.
+    set(serde_json::json!({"beacon": {"alone_min": 0, "report": true, "percent": 55}, "fox": {"prove": true, "at_once": 3}}));
+    until("what it may change", || station.engine.config().beacon.percent == 55);
+    let c = station.engine.config();
+    assert!(c.beacon.alone_min == was.beacon.alone_min && c.beacon.report == was.beacon.report && c.fox.prove == was.fox.prove && c.fox.at_once == 3);
+    // And the ones that the user chose do change.
+    set(serde_json::json!({"rules": {"tries": 3}, "contest_since": 5, "deeper": true, "depth": "fast", "send_level": 0.25, "tune_level": 0.2, "levels_by_band": true, "places": []}));
+    until("the rest", || station.engine.config().deeper);
+    let c = station.engine.config();
+    assert!(c.rules.tries == 3 && c.depth == armchaircopy::decoder::Depth::Fast && c.levels_by_band && c.call == was.call);
     end(station, laptop, line);
 }
 

@@ -8,6 +8,7 @@ works in your home network, and through a VPN that you have.
 
 - It is off until you turn it on at the station, in Settings, **Remote control**. There you also choose whether a remote may turn sending on.
 - The laptop joins once with a code. After that it is one click: **Steer**.
+- From the laptop you can also change a few settings of the station, such as the loudness and how a contact goes.
 - A stop from either PC counts at once. When the line drops, the station turns sending off by itself after 15 seconds. You can set that from 5 to 60.
 - Both PCs need this version.
 

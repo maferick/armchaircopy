@@ -134,7 +134,8 @@ You now have the screen of the station, with its waterfall, lists, log and Conta
 - **Through a VPN:** choose **At this address** on the laptop, and type the address that the station shows on the same page. The VPN itself is not in this program.
 - **At the station** everything goes on working. Its screen says who steers it, and **Stop remote control** ends that at once.
 - **The line drops?** The laptop says so and tries again. It greys out what it cannot do. The station turns sending off by itself after 15 seconds without the laptop. At the station you can set that from 5 to 60 seconds.
-- **Some settings are only at the station:** the radio and its sound, your call sign, the safety, other programs, updates and remote control itself. The laptop keeps its own colours, language and keys, and the sound when somebody calls comes from the laptop.
+- **Settings on the laptop:** a label next to every heading says what it changes. With the name of the station, it changes the station: the loudness, how a contact goes, contests and expeditions, the frequencies, and how hard to look for messages. **Only this PC** is for the laptop itself: its colours, language, keys, and the sound when somebody calls.
+- **Only at the station** you set the radio and its sound, your call sign, the safety, other programs, updates and remote control itself.
 - One PC steers at a time. With **Remove** at the station a laptop is out at once, and needs a new code to come back.
 
 ## Two radios

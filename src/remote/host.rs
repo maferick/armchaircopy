@@ -656,6 +656,9 @@ fn may(e: &Arc<Engine>, c: &Command, turn: u64, now_ms: u64) -> Result<(), &'sta
     if now_ms.saturating_sub(c.mark) > LATE_MS {
         return Err("Not done: it came too late at the station.");
     }
+    if c.act.is_only_there() {
+        return Err("Not done: that can only be changed at the station PC.");
+    }
     if c.act.starts() && c.stops != s.stops {
         return Err("Not done: somebody at the station stopped just before that.");
     }

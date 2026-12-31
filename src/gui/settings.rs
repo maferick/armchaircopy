@@ -194,11 +194,6 @@ pub struct Draft {
     pub pretend: Option<StationView>,
 }
 
-fn title(ui: &mut Ui, text: &str) {
-    ui.add_space(12.0);
-    ui.label(rich(text).font(strong(17.0)));
-}
-
 pub fn muted(ui: &mut Ui, text: impl AsRef<str>) {
     let c = pal(ui.ctx());
     small(ui, text, c.muted);
@@ -377,13 +372,16 @@ impl Window {
                     }
                     found = true;
                     let name = if whose == Whose::Theirs && g.title == remote::SENDING { "Loudness" } else { g.title };
-                    if wanted.is_empty() {
-                        title(ui, name);
-                    } else {
+                    ui.add_space(12.0);
+                    ui.horizontal(|ui| {
                         // Each on its own: together they can look like another text.
-                        ui.add_space(12.0);
-                        ui.label(RichText::new(format!("{}: {}", tr(page), tr(name))).font(strong(17.0)));
-                    }
+                        let text = if wanted.is_empty() { tr(name).to_string() } else { format!("{}: {}", tr(page), tr(name)) };
+                        ui.label(RichText::new(text).font(strong(17.0)));
+                        if let Some(far) = self.far() {
+                            ui.add_space(4.0);
+                            remote::tag(ui, whose, far);
+                        }
+                    });
                     let known = whose == Whose::Mine || !self.is_lost();
                     ui.push_id(g.title, |ui| ui.add_enabled_ui(known, |ui| self.edit(ui, s, config, g.show)));
                 }

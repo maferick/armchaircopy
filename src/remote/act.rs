@@ -52,9 +52,9 @@ pub enum Act {
 }
 
 /// Settings of the station that a remote can change.
-const SHARED: [&str; 22] = [
+const SHARED: [&str; 20] = [
     "depth", "deeper", "look_near_hz", "send_level", "tune_level", "levels_by_band", "bands", "send_hz", "hold", "listen_hz", "rules", "beacon", "contest_since",
-    "numbers_more", "paper", "fox", "hear_hounds", "ask_directed", "macros", "morse_after_bye", "morse_every_min", "places",
+    "numbers_more", "paper", "fox", "hear_hounds", "ask_directed", "macros", "places",
 ];
 
 /// Of these, the ones that change nothing of what goes out.
@@ -158,6 +158,11 @@ impl Act {
             Act::Set(m) => m.keys().any(|k| !HARMLESS.contains(&k.as_str())),
             _ => true,
         }
+    }
+
+    /// Whether it wants to change a setting that belongs to the station PC alone.
+    pub fn is_only_there(&self) -> bool {
+        matches!(self, Act::Set(m) if m.keys().any(|k| !SHARED.contains(&k.as_str())))
     }
 
     /// `may_send`: whether a click on a station may also turn sending on, if the settings want that.

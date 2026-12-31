@@ -608,6 +608,10 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     let steer = Steer { name: "RADIO-PC".into(), line: Line::Good, now, seen: now, stopping: Default::default(), starting: false, may_send: true, silence_s: 15 };
     own.guest.pretend(mirror.clone(), steer.clone(), around.clone());
     s.picture("remote-steering")?;
+    (s.window.view, s.window.page) = (View::Settings, Page::Sound);
+    s.window.draft.pretend = Some(StationView::default());
+    s.picture("remote-settings")?;
+    s.window.view = View::Main;
     own.guest.pretend(mirror.clone(), Steer { line: Line::Slow(2000), ..steer.clone() }, around.clone());
     s.picture("remote-slow-line")?;
     own.guest.pretend(mirror, Steer { line: Line::Lost(6000), seen: now - 6000, ..steer }, around);
@@ -669,6 +673,7 @@ mod tests {
             "remote-allow",
             "remote-join",
             "remote-steering",
+            "remote-settings",
             "remote-steered",
             "remote-no-line",
             "remote-slow-line",

@@ -134,7 +134,8 @@ Je hebt nu het scherm van het station, met de waterval, de lijsten, het log en d
 - **Bij een VPN:** kies **Op dit adres** op de laptop, en typ het adres dat het station op dezelfde pagina toont. De VPN zelf zit niet in dit programma.
 - **Bij het station** blijft alles werken. Het scherm zegt wie het bestuurt, en **Stop besturen op afstand** maakt daar meteen een eind aan.
 - **Valt de verbinding weg?** Dan zegt de laptop dat, en probeert het opnieuw. Wat nu niet kan, wordt grijs. Het station zet het zenden zelf uit na 15 seconden zonder de laptop. Bij het station stel je dat in van 5 tot 60 seconden.
-- **Sommige instellingen zijn alleen bij het station:** de radio en het geluid ervan, je roepnaam, de veiligheid, andere programma's, bijwerken en het besturen op afstand zelf. De laptop houdt zijn eigen kleuren, taal en toetsen, en het geluid als iemand roept komt uit de laptop.
+- **Instellingen op de laptop:** een label naast elke kop zegt wat je daar verandert. Staat de naam van het station erin, dan verandert het station: het volume, hoe een verbinding verloopt, contesten en expedities, de frequenties, en hoe hard er naar berichten gezocht wordt. **Alleen deze pc** is voor de laptop zelf: de kleuren, de taal, de toetsen, en het geluid als iemand roept.
+- **Alleen bij het station** stel je de radio en het geluid ervan in, je roepnaam, de veiligheid, andere programma's, bijwerken en het besturen op afstand zelf.
 - Er bestuurt één pc tegelijk. Met **Weghalen** bij het station is een laptop er meteen uit, en heeft die een nieuwe code nodig om terug te komen.
 
 ## Twee radio's

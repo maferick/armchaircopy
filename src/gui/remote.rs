@@ -33,8 +33,8 @@ pub const MINE: [&str; 13] = [
     "Keys", "About", HERE,
 ];
 /// And these are of the station, and can be changed from here.
-pub const THEIRS: [&str; 16] = [
-    "How hard to look for messages", "Deep decode (experimental)", "Slow modes", SENDING, "Your place in the waterfall", "Your call sign in Morse", "WSPR", "How a contact goes",
+pub const THEIRS: [&str; 15] = [
+    "How hard to look for messages", "Deep decode (experimental)", "Slow modes", SENDING, "Your place in the waterfall", "WSPR", "How a contact goes",
     "Whom you call", "Your own texts", "What you do", "In a contest", "The form for the makers of the contest", "When you call an expedition", "When you are the expedition", "Where the modes are",
 ];
 pub const HERE: &str = "Let another PC steer this one";
@@ -57,6 +57,17 @@ pub fn whose(title: &str) -> Whose {
         _ if THEIRS.contains(&title) => Whose::Theirs,
         _ => Whose::Not,
     }
+}
+
+/// Next to every heading in the settings of a remote: which PC this changes.
+pub fn tag(ui: &mut Ui, whose: Whose, far: &str) {
+    let c = pal(ui.ctx());
+    let (fill, edge, ink, text) = match whose {
+        Whose::Theirs => (c.notice, c.notice_edge, c.ink, format!("{}  Changes {far}", icon::BROADCAST)),
+        _ => (Color32::TRANSPARENT, c.edge, c.muted, format!("{}  Only this PC", icon::LAPTOP)),
+    };
+    let frame = Frame::new().fill(fill).stroke(Stroke::new(1.0, edge)).corner_radius(6.0).inner_margin(Margin::symmetric(8, 2));
+    frame.show(ui, |ui| ui.label(rich(text).font(body(13.0)).color(ink)));
 }
 
 fn lamp(ui: &mut Ui, color: Color32) {

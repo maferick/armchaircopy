@@ -61,7 +61,8 @@ its screen: it gets the picture and passes on your clicks. No sound goes over th
 
 These rules are kept at the station, because a remote can be gone at any moment.
 
-1. **Only the station allows it.** It is off at first, and a remote can never turn it on or change that page.
+1. **Only the station allows it.** It is off at first, and a remote can never turn it on or change that page. The station also refuses a
+   remote that wants to change the radio, the sound devices, the safety or the call sign.
 2. **A code lets a remote in.** The station shows it for two minutes, and it works once. After that both have a key that no other PC has, and
    every message between them is locked with it, also inside a VPN. The way of joining and locking is that of ShackPatch. **Remove** at the station takes the key away at once.
 3. **Sending from a remote has a tick of its own** at the station. Without it a remote can look along and prepare a contact.
