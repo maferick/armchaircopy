@@ -33,9 +33,23 @@ fn grid_of(m: &Message) -> Option<&String> {
     }
 }
 
+/// The newest period that there can be now.
+fn newest(s: &Station, now: Ms) -> Ms {
+    if s.recording { s.periods.back().map_or(0, |p| p.at) } else { s.set.mode.period_of(now) }
+}
+
+/// Whether something of this station came after its place in the list of callers would be over. `since`: when the user began to look at it, as
+/// a period. That counts as well, so that an old message can still be chosen.
+pub fn is_here(s: &Station, call: &str, since: Ms, now: Ms) -> bool {
+    let first = newest(s, now) - KEEP * s.set.mode.period_ms();
+    since >= first || s.periods.iter().rev().take_while(|p| p.at >= first).flat_map(|p| &p.heard).any(|h| h.message.from().is_some_and(|f| same_station(f, call)))
+}
+
 /// Whoever calls this station comes first, then those that are not in the log yet, then the strongest.
 pub fn callers(s: &Station, now: Ms) -> Vec<Caller> {
-    let newest = if s.recording { s.periods.back().map_or(0, |p| p.at) } else { s.set.mode.period_of(now) };
+    let newest = newest(s, now);
+    // What it said in a contact that went in the log after that is no call any more.
+    let done = |from: &str, at: Ms| s.log.entries.iter().rev().take(20).any(|e| same_station(&e.call, from) && e.band == s.set.band && e.ended > at && e.began <= at);
     let mut seen: Vec<&str> = vec![];
     let mut all: Vec<Caller> = vec![];
     for p in s.periods.iter().rev().take_while(|p| p.at >= newest - KEEP * s.set.mode.period_ms()) {
@@ -51,7 +65,7 @@ pub fn callers(s: &Station, now: Ms) -> Vec<Caller> {
             }
             seen.push(from);
             let calls_me = text_is_for(&h.text, &s.set.call);
-            let over = matches!(h.message, Message::To { says: Says::Bye | Says::RogerBye, .. });
+            let over = matches!(h.message, Message::To { says: Says::Bye | Says::RogerBye, .. }) || calls_me && done(from, p.at);
             let wanted = match &h.message {
                 Message::Cq { wanted, .. } => wanted.clone(),
                 _ if calls_me && !over => None,
@@ -118,6 +132,13 @@ mod tests {
         assert_eq!(calls, [("PA3XYZ", true, false), ("GM4ABC", false, false), ("G4ABC", false, true)]);
         assert_eq!((all[0].grid.as_deref(), all[1].wanted.as_deref()), (Some("IO91"), Some("DX")));
         assert_eq!(all[1].far.as_deref(), Some("4900 km NE"));
+        // After a contact that is in the log, what it said in that contact is no call any more.
+        let of_now = Entry { call: "PA3XYZ".into(), band: "20m".into(), mode: "FT8".into(), began: T + PERIOD_MS, ended: T + 3 * PERIOD_MS, ..Entry::default() };
+        s.put_in_log(of_now).unwrap();
+        assert!(!callers(&s, T + 3 * PERIOD_MS).iter().any(|c| c.call == "PA3XYZ"));
+        // Something of it came a moment ago, or the user looked at it a moment ago.
+        assert!(is_here(&s, "PA3XYZ", 0, T + 7 * PERIOD_MS) && !is_here(&s, "PA3XYZ", 0, T + 8 * PERIOD_MS));
+        assert!(is_here(&s, "PA3XYZ", T + 3 * PERIOD_MS, T + 8 * PERIOD_MS) && !is_here(&s, "PA3XYZ", T + 3 * PERIOD_MS, T + 9 * PERIOD_MS));
         // Nobody stays in the list for ever.
         assert!(callers(&s, T + 20 * PERIOD_MS).is_empty());
     }

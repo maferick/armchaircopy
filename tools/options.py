@@ -204,7 +204,7 @@ pbT2R | Rx to Tx frequency | Listens where you send | {B} | Right button in the 
 cbHoldTxFreq | Hold Tx Freq | You stay at your place, whoever you answer | {B} | Main screen, the lock
 rptSpinBox | Report | The report that you give | {B} | Main screen, with the contact
 txFirstCheckBox | Tx even/1st | Which half of the periods is yours | {B} | Settings, Contacts, and keys. After a click on a station it is always right
-cbAutoSeq | Auto Seq | Goes on by itself when the other station answers | {B} | Settings, Contacts
+cbAutoSeq | Auto Seq | Goes on by itself when the other station answers | {B} | Settings, Contacts. There a CQ of yours also goes on after a contact
 respondComboBox | CQ: None, First, Max Dist | Who gets an answer after your CQ | {B} | Next to "Call CQ". The strongest instead of the first
 pbBestSP | Best S+P | Answers a new country or call sign by itself | {L} | On purpose: you choose whom you answer. New ones do get a colour
 sbSerialNumber | Tx serial number | The number of your contact in a contest | {B} | Settings, Contest, expedition. It goes up by itself

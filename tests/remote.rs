@@ -715,6 +715,49 @@ fn sending_is_off_at_every_start() {
     end(station, laptop, line);
 }
 
+/// Rules 3 and 5: a CQ that goes on after a contact is still of whoever began it, and a remote without the tick does not bring one about.
+#[test]
+fn a_cq_goes_on_only_for_who_began_it() {
+    for (may_send, by_laptop, act) in [(true, true, None), (false, false, None), (false, false, Some(Act::Next(None))), (false, false, Some(Act::LogNow))] {
+        let (station, _, laptop, line) = pair(|c| c.remote.may_send = may_send);
+        let m = laptop.steers();
+        station.engine.act(Act::Sending(true), now());
+        if by_laptop { laptop.act(Act::CallCq) } else { station.engine.act(Act::CallCq, now()) }
+        let at = Mode::Ft8.period_of(now()) - 300_000;
+        until("the CQ", || station.lock(|s| s.sequence.step().is_some()));
+        // What was heard in their periods, with a message of ours after each.
+        let hear = |n: i64, texts: &[&str]| {
+            station.lock(|s| {
+                s.sequence.set_even(!Mode::Ft8.is_even(at));
+                s.sequence.sent();
+                s.heard(at + n * 30_000, texts.iter().map(|t| heard(t)).collect(), now());
+            })
+        };
+        hear(0, &["PA0BWL K1ABC FN42", "PA0BWL W9XYZ EN37"]);
+        let with = station.lock(|s| s.sequence.with().unwrap().call.clone());
+        if let Some(act) = &act {
+            // Somebody at the station said who is next, and the laptop takes that back.
+            let other = if with == "K1ABC" { "W9XYZ" } else { "K1ABC" };
+            if *act == Act::Next(None) {
+                station.lock(|s| s.next = s.for_you.newest_from(other).cloned());
+            }
+            laptop.act(act.clone());
+            until("the answer to it", || station.lock(|s| if *act == Act::LogNow { s.to_log.is_some() } else { s.next.is_none() }));
+            station.lock(|s| s.to_log = None);
+        }
+        hear(1, &[&format!("PA0BWL {with} R-07")]);
+        hear(2, &[&format!("PA0BWL {with} 73")]);
+        let cq = || station.lock(|s| s.sequence.step() == Some(armchaircopy::contact::Step::Cq));
+        assert_eq!(cq(), act.is_none(), "{act:?}");
+        until("the same on the laptop", || m.lock().sequence.step() == station.lock(|s| s.sequence.step()));
+        // The laptop leaves. Its own CQ stops, and that of the station does not.
+        laptop.engine.guest.end();
+        until("the laptop to leave", || station.lock(|s| s.steered.is_none()));
+        assert_eq!(cq(), act.is_none() && !by_laptop);
+        end(station, laptop, line);
+    }
+}
+
 /// Rule 5, and what the laptop shows meanwhile.
 #[test]
 fn a_silent_remote_turns_sending_off_halfway_a_message() {

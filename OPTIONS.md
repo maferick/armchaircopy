@@ -228,7 +228,7 @@ One line is one option. Buttons that together choose one thing are one line. The
 | Hold Tx Freq | You stay at your place, whoever you answer | Built | Main screen, the lock |
 | Report | The report that you give | Built | Main screen, with the contact |
 | Tx even/1st | Which half of the periods is yours | Built | Settings, Contacts, and keys. After a click on a station it is always right |
-| Auto Seq | Goes on by itself when the other station answers | Built | Settings, Contacts |
+| Auto Seq | Goes on by itself when the other station answers | Built | Settings, Contacts. There a CQ of yours also goes on after a contact |
 | CQ: None, First, Max Dist | Who gets an answer after your CQ | Built | Next to "Call CQ". The strongest instead of the first |
 | Best S+P | Answers a new country or call sign by itself | Left out | On purpose: you choose whom you answer. New ones do get a colour |
 | Tx serial number | The number of your contact in a contest | Built | Settings, Contest, expedition. It goes up by itself |

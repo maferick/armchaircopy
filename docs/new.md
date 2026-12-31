@@ -27,6 +27,11 @@ is answered as soon as your contact is done. Without a contact it is answered at
 
 **A fourth size, Compact**, in Settings, Look: everything a little smaller, so [more fits on the screen](../screenshots/main-compact.png). The larger sizes fit in a small window too: what matters least there becomes shorter or moves to a line of its own.
 
+**The CQ goes on after a contact.** When somebody answered your CQ and the contact is in the log, the same CQ goes out again.
+You can turn that off in Settings, Contacts.
+
+**The station that you chose is let go** when a contact begins, and when it is not heard any more. After a contact you see a clean panel, with **Call CQ**.
+
 **Sending stays on when you turn it on.** Once in a while, on a busy PC, it went off again at once, with the note that nobody had used the program for 10 minutes.
 
 ## Version 0.5.4

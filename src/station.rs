@@ -190,6 +190,8 @@ pub struct Station {
     pub(crate) sent_hz: Option<f32>,
     morse_at: Option<Ms>,
     morse_due: bool,
+    /// Before the next message.
+    morse_first: bool,
     /// Sending goes off then.
     off_at: Option<Ms>,
     /// The user has enough after this contact, or after the next one while a CQ goes out. For one time.
@@ -247,6 +249,7 @@ impl Station {
             sent_hz: None,
             morse_at: None,
             morse_due: false,
+            morse_first: false,
             off_at: None,
             last_one: false,
             beacon_next: false,
@@ -470,6 +473,7 @@ impl Station {
                 for news in self.sequence.heard(&heard, at) {
                     self.on_news(news, now);
                 }
+                self.cq_goes_on();
             }
             if self.sequence.is_hound() && self.set.proof_ask {
                 for (call, code) in heard.iter().filter_map(|h| fox::proof_in(&h.text)) {
@@ -575,8 +579,11 @@ impl Station {
             }
             if self.is_fox() {
                 self.fox_hears(&heard, at);
-            } else if let Some(news) = self.sequence.heard_late(&heard, at) {
-                self.on_news(news, now);
+            } else {
+                if let Some(news) = self.sequence.heard_late(&heard, at) {
+                    self.on_news(news, now);
+                }
+                self.cq_goes_on();
             }
         }
         self.events.push(Event::Heard { period: at, mode: self.set.mode, heard: heard.clone(), recording: self.recording });
@@ -784,6 +791,19 @@ impl Station {
         }
     }
 
+    /// Whoever came on our CQ is in the log and has our goodbye. The same CQ goes out again, unless the user wants something
+    /// else after this contact, or has a form to look at. Nobody touched the program for it, so it does not keep sending on.
+    fn cq_goes_on(&mut self) {
+        let Some(even) = self.sequence.take_cq() else { return };
+        let ends = self.last_one || self.set.off_after_bye || self.off_at.is_some();
+        let waits = self.next.is_some() || self.to_log.is_some();
+        if self.set.rules.cq_goes_on && self.switch.is_on() && !ends && !waits && self.sequence.step().is_none() {
+            self.sequence.call_cq(even);
+            // The call sign in Morse belongs to the contact.
+            self.morse_first = self.morse_due;
+        }
+    }
+
     /// The contact is done, and the user said who comes after it. That is nobody at the program now, so it does not
     /// keep sending on.
     fn begin_next(&mut self, now: Ms) {
@@ -847,6 +867,9 @@ impl Station {
             && self.sequence.even().or(self.last_sent.map(|p| mode.is_even(p))).is_none_or(ours)
         {
             return Some(What::Message(mode, text.clone()));
+        }
+        if self.morse_first && self.sequence.even().is_some_and(ours) {
+            return Some(What::Morse(self.set.call.clone()));
         }
         if let Some(text) = self.sequence.to_send(period) {
             return Some(What::Message(mode, text));
@@ -934,7 +957,7 @@ impl Station {
             What::Morse(text) => {
                 // At 25 words a minute, a call sign takes less than this.
                 self.on_air = Some(on_air(format!("{text} in Morse"), (text.len() as f64 * 0.95).min(mode.lasts_s())));
-                (self.morse_due, self.morse_at) = (false, Some(period));
+                (self.morse_due, self.morse_first, self.morse_at) = (false, false, Some(period));
                 self.theirs.on_air = self.theirs.contact;
             }
             What::Tone(_) => {}
@@ -1035,7 +1058,7 @@ impl Station {
             return;
         }
         self.now_please(now);
-        (self.free, self.next) = (None, None);
+        (self.free, self.next, self.morse_first) = (None, None, false);
         if self.is_fox() {
             self.fox.on = !self.on_usual_place();
             self.theirs.contact = self.by_remote;
@@ -1103,7 +1126,7 @@ impl Station {
         if t.contact {
             self.sequence.stop();
             self.fox.stop();
-            self.morse_due = false;
+            (self.morse_due, self.morse_first) = (false, false);
         }
         t.line.iter().for_each(|call| self.fox.drop(call));
         self.next.take_if(|_| t.next);
@@ -1117,6 +1140,7 @@ impl Station {
 
     fn halt(&mut self) {
         self.theirs = Theirs::default();
+        self.morse_first = false;
         self.sequence.stop();
         self.fox.stop();
         self.output.stop();
@@ -1315,6 +1339,158 @@ mod tests {
         }
         fn on_air(&self) -> bool {
             true
+        }
+    }
+
+    /// One period of theirs, and the one of ours after it. Gives when theirs began.
+    fn round(s: &mut Station, at: &mut Ms, texts: &[&str]) -> Ms {
+        s.heard(*at, texts.iter().map(|t| heard(t)).collect(), *at + 14_300);
+        *at += PERIOD_MS;
+        (0..58).for_each(|i| s.tick(*at + i * 250));
+        s.heard(*at, vec![], *at + 14_300);
+        *at += PERIOD_MS;
+        *at - 2 * PERIOD_MS
+    }
+
+    /// A CQ of ours in the odd periods, and a whole contact with W9XYZ that came on it. `halfway` is done after our report.
+    fn worked_from_a_cq(change: impl FnOnce(&mut Config), halfway: impl FnOnce(&mut Station, Ms)) -> (Station, Ear, Ms) {
+        let (mut s, ear) = station("PA0BWL");
+        s.clock.server_says(T, 0.0);
+        let mut c = s.set.clone();
+        c.rules.wanted = "DX".into();
+        change(&mut c);
+        s.follow(&c);
+        s.set_sending(true, T);
+        s.call_cq(T + 100);
+        assert_eq!(s.sequence.even(), Some(false));
+        let mut at = T;
+        (0..3).for_each(|_| _ = round(&mut s, &mut at, &[]));
+        round(&mut s, &mut at, &["PA0BWL W9XYZ EN37"]);
+        halfway(&mut s, at);
+        round(&mut s, &mut at, &["PA0BWL W9XYZ R-07"]);
+        round(&mut s, &mut at, &["PA0BWL W9XYZ 73"]);
+        (s, ear, at)
+    }
+
+    fn all_sent(ear: &Ear) -> Vec<String> {
+        ear.0.lock().unwrap().iter().map(|(_, t)| t.clone()).collect()
+    }
+
+    #[test]
+    fn the_cq_goes_on_after_a_contact_that_came_from_it() {
+        let (mut s, ear, mut at) = worked_from_a_cq(|_| (), |_, _| ());
+        let cq = "CQ DX PA0BWL AA00";
+        assert_eq!(all_sent(&ear), [cq, cq, cq, "W9XYZ PA0BWL -09", "W9XYZ PA0BWL RR73", cq]);
+        // In the same periods, and counted from the start.
+        assert!(ear.0.lock().unwrap().iter().all(|(t, _)| !Mode::Ft8.is_even(*t)));
+        assert_eq!((s.sequence.step(), s.sequence.tries(), s.log.entries.len()), (Some(Step::Cq), 1, 1));
+        // Nobody touched the program for it.
+        assert_eq!(s.switch.goes_off(), Some(T + 100 + ALONE_MS));
+        // It ends as always when nobody comes.
+        s.set.rules.cq_tries = 3;
+        s.sequence.rules.cq_tries = 3;
+        (0..4).for_each(|_| _ = round(&mut s, &mut at, &[]));
+        assert!(s.sequence.step().is_none() && s.note.as_ref().unwrap().1.contains("Nobody answered"));
+        assert_eq!(all_sent(&ear).len(), 8);
+        // A goodbye that nobody hears an answer to is enough as well.
+        s.call_cq(at + 100);
+        round(&mut s, &mut at, &[]);
+        round(&mut s, &mut at, &["PA0BWL G4ABC IO91"]);
+        round(&mut s, &mut at, &["PA0BWL G4ABC R-10"]);
+        round(&mut s, &mut at, &[]);
+        assert_eq!((all_sent(&ear).last().unwrap().as_str(), s.log.entries.len()), (cq, 2));
+        // Also when the user chose who gets the answer.
+        s.sequence.rules.respond = crate::contact::Respond::Ask;
+        let caller = round(&mut s, &mut at, &["PA0BWL K1ABC FN42"]);
+        assert_eq!(s.sequence.step(), Some(Step::Cq));
+        s.answer(caller, &heard("PA0BWL K1ABC FN42"), at - 200);
+        round(&mut s, &mut at, &[]);
+        round(&mut s, &mut at, &["PA0BWL K1ABC R-10"]);
+        round(&mut s, &mut at, &[]);
+        assert_eq!((all_sent(&ear).last().unwrap().as_str(), s.log.entries.len()), (cq, 3));
+    }
+
+    #[test]
+    fn the_cq_does_not_go_on_when_the_user_wants_something_else() {
+        let ends = |what: &str, change: &dyn Fn(&mut Config), halfway: &dyn Fn(&mut Station, Ms)| {
+            let (s, ear, _) = worked_from_a_cq(change, halfway);
+            let sent = all_sent(&ear);
+            assert!(!sent.last().unwrap().starts_with("CQ ") && s.sequence.step() != Some(Step::Cq), "{what}: {sent:?}");
+            s
+        };
+        let (no_change, nothing) = (|_: &mut Config| (), |_: &mut Station, _: Ms| ());
+        assert!(ends("the setting", &|c| c.rules.cq_goes_on = false, &nothing).switch.is_on());
+        assert!(!ends("off after each contact", &|c| c.off_after_bye = true, &nothing).switch.is_on());
+        assert!(!ends("off after this one", &no_change, &|s, _| s.last_one = true).switch.is_on());
+        ends("sending off", &no_change, &|s, at| s.set_sending(false, at));
+    }
+
+    #[test]
+    fn a_stop_or_somebody_who_waits_comes_before_the_cq() {
+        // Stopped when only the goodbye was left.
+        let (mut s, ear) = station("PA0BWL");
+        s.clock.server_says(T, 0.0);
+        s.set_sending(true, T);
+        s.call_cq(T + 100);
+        let mut at = T;
+        round(&mut s, &mut at, &[]);
+        round(&mut s, &mut at, &["PA0BWL W9XYZ EN37"]);
+        round(&mut s, &mut at, &["PA0BWL W9XYZ R-07"]);
+        s.stop(at - 100);
+        round(&mut s, &mut at, &[]);
+        assert!(s.sequence.step().is_none() && all_sent(&ear).last().unwrap().ends_with("RR73"));
+        // Somebody else called during the contact, and is next.
+        s.call_cq(at + 100);
+        round(&mut s, &mut at, &[]);
+        let before = round(&mut s, &mut at, &["PA0BWL G4ABC IO91", "PA0BWL K1ABC FN42"]);
+        let with = s.sequence.with().unwrap().call.clone();
+        let other = if with == "G4ABC" { "K1ABC" } else { "G4ABC" };
+        let said = s.for_you.newest_from(other).unwrap().clone();
+        assert_eq!(said.at, before);
+        s.answer_after_this(said, at);
+        round(&mut s, &mut at, &[&format!("PA0BWL {with} R-10")]);
+        round(&mut s, &mut at, &[]);
+        assert_eq!(s.sequence.with().unwrap().call, other);
+        // A contact that the user began ends as before, and so does one with the form open.
+        s.stop(at);
+        let cq = round(&mut s, &mut at, &["CQ KA1ABC FN42"]);
+        s.answer(cq, &heard("CQ KA1ABC FN42"), at - 200);
+        round(&mut s, &mut at, &[]);
+        round(&mut s, &mut at, &["PA0BWL KA1ABC -10"]);
+        round(&mut s, &mut at, &["PA0BWL KA1ABC RR73"]);
+        (0..2).for_each(|_| _ = round(&mut s, &mut at, &[]));
+        assert!(s.sequence.step().is_none() && all_sent(&ear).last().unwrap() == "KA1ABC PA0BWL 73");
+        let (s, _, _) = worked_from_a_cq(|c| c.logging.ask = true, |_, _| ());
+        assert!(s.sequence.step().is_none() && s.to_log.is_some());
+    }
+
+    #[test]
+    fn the_call_sign_in_morse_goes_before_the_cq_that_goes_on() {
+        let (mut s, ear, mut at) = worked_from_a_cq(|c| c.morse_after_bye = true, |_, _| ());
+        assert_eq!(all_sent(&ear).last().unwrap(), "PA0BWL");
+        round(&mut s, &mut at, &[]);
+        assert_eq!(all_sent(&ear).last().unwrap(), "CQ DX PA0BWL AA00");
+    }
+
+    #[test]
+    fn a_cq_that_goes_on_is_still_what_the_remote_began() {
+        for by_remote in [true, false] {
+            let (mut s, ear) = station("PA0BWL");
+            s.clock.server_says(T, 0.0);
+            s.set_sending(true, T);
+            s.steer(Steered { name: "LAPTOP".into(), turn: 1, heard: T, limit_ms: Ms::MAX });
+            s.by_remote = by_remote;
+            s.call_cq(T + 100);
+            s.by_remote = false;
+            let mut at = T;
+            round(&mut s, &mut at, &[]);
+            for texts in ["PA0BWL W9XYZ EN37", "PA0BWL W9XYZ R-07", "PA0BWL W9XYZ 73"] {
+                round(&mut s, &mut at, &[texts]);
+            }
+            assert!(s.sequence.step() == Some(Step::Cq) && all_sent(&ear).last().unwrap().starts_with("CQ "));
+            s.let_go(LetGo::Left, at);
+            assert_eq!(s.sequence.step(), (!by_remote).then_some(Step::Cq));
+            assert!(s.switch.is_on(), "who turned it on is at the station");
         }
     }
 
@@ -1669,10 +1845,11 @@ mod tests {
             b.0.answer(T - 2 * PERIOD_MS, &heard("CQ K1ABC FN42"), T);
             let all = minutes(&mut a, &mut b, 24, lost);
             println!("lost {lost:?}: {all:#?}");
-            for s in [&a.0, &b.0] {
+            // Whoever called CQ goes on with that.
+            for (s, step) in [(&a.0, Some(Step::Cq)), (&b.0, None)] {
                 assert_eq!(s.log.entries.len(), 1, "{} with {lost:?} lost", s.set.call);
                 assert_eq!((s.log.entries[0].sent.as_str(), s.log.entries[0].received.as_str()), ("-09", "-09"));
-                assert_eq!(s.sequence.step(), None);
+                assert_eq!(s.sequence.step(), step);
             }
         }
     }

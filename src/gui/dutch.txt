@@ -1267,6 +1267,8 @@ na
  keer
 and a CQ after
 en een CQ na
+After a contact the CQ goes on
+Na een verbinding gaat de CQ door
 End with RR73, one message shorter than RRR and 73
 Eindig met RR73, een bericht korter dan RRR en 73
 Answer a CQ with the report at once, without your locator

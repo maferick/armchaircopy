@@ -222,6 +222,10 @@ impl Act {
 
     /// `may_send`: whether a click on a station may also turn sending on, if the settings want that.
     pub fn perform(self, e: &Arc<Engine>, now: Ms, may_send: bool) {
+        // Without one of these the CQ might not have gone on after this contact, and that is not for a remote without the tick.
+        if !may_send && matches!(self, Act::Next(None) | Act::Log(_) | Act::LogNow) {
+            e.lock().sequence.no_more_cq();
+        }
         match self {
             Act::Sending(on) => e.lock().set_sending(on, now),
             Act::Stop => e.lock().stop(now),

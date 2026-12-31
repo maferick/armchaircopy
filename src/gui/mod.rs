@@ -38,7 +38,7 @@ use anyhow::{Result, anyhow};
 use eframe::egui::{self, Align, Color32, Label, Layout, RichText, Stroke, Ui, vec2};
 use egui_phosphor::regular as icon;
 
-use armchaircopy::callers::{Caller, callers};
+use armchaircopy::callers::{Caller, callers, is_here};
 use armchaircopy::config::{Config, List, SourceKind};
 use armchaircopy::contact::Heard;
 use armchaircopy::contest::Activity;
@@ -106,6 +106,10 @@ pub struct Window {
     walk: i32,
     /// The line that was clicked in "For you". Its station can be gone from the lists.
     from_line: Option<(Ms, Heard)>,
+    /// The choice that was there a moment ago, and the period in which it was made.
+    chosen: Option<((Ms, String), Ms)>,
+    /// So many contacts had begun a moment ago.
+    begun: u64,
     /// The last line there on the last screen.
     newest_line: Option<(Ms, u64)>,
     /// How high the waterfall is while the mouse pulls at it.
@@ -216,6 +220,8 @@ impl Window {
             list: c.first_list,
             walk: 0,
             from_line: None,
+            chosen: None,
+            begun: 0,
             newest_line: None,
             pull: None,
             newest: None,
@@ -772,6 +778,10 @@ impl Window {
         let in_callers = self.list == List::Callers && self.selected.as_ref().is_none_or(|x| self.from_line.as_ref() != Some(x));
         let newest = s.periods.back().map(|p| p.at);
         let came = std::mem::replace(&mut self.newest, newest) != newest;
+        // A contact began, with this station or with another one. What was chosen before that is done.
+        if std::mem::replace(&mut self.begun, s.sequence.begun) != s.sequence.begun {
+            (self.selected, self.from_line) = (None, None);
+        }
         if let Some((at, h)) = &self.selected {
             // Somebody who is gone can still be in the list that the mouse holds.
             let held = self.held.iter().flat_map(|h| &h.callers);
@@ -780,6 +790,17 @@ impl Window {
             if now.map_or(in_callers, |c| if in_callers { c.at != *at } else { came && c.at > *at }) {
                 self.selected = now.map(|c| (c.at, c.heard.clone()));
             }
+        }
+        // Nor does it stay when that station is gone.
+        let period = if s.recording { newest.unwrap_or(0) } else { s.set.mode.period_of(self.now()) };
+        let is = self.selected.as_ref().map(|(at, h)| (*at, h.text.clone()));
+        if self.chosen.as_ref().map(|c| &c.0) != is.as_ref() {
+            self.chosen = is.map(|is| (is, period));
+        }
+        if let (Some((_, h)), Some((_, since))) = (&self.selected, &self.chosen)
+            && h.message.from().is_some_and(|from| !is_here(s, from, *since, self.now()))
+        {
+            (self.selected, self.from_line) = (None, None);
         }
         if self.selected.is_none() && !s.is_fox() && s.sequence.step().is_none() && !s.recording {
             self.selected = callers.iter().find(|c| c.calls_me).map(|c| (c.at, c.heard.clone()));
@@ -1751,6 +1772,79 @@ mod tests {
             h.key(Modifiers::NONE, Key::Enter);
             let with = h.window.engine.lock().sequence.with().map(|w| w.call.clone());
             assert_eq!(with.as_deref(), Some(if on_top { "GM4ABC" } else { "K1ABC" }));
+        }
+    }
+
+    #[test]
+    fn a_choice_ends_with_the_contact_and_with_the_station() {
+        use armchaircopy::log::Log;
+        for list in [List::All, List::Callers] {
+            let mut h = Hands::opens_with(list);
+            h.window.engine.lock().log = Log::in_memory(vec![]);
+            h.window.engine.change(|c| c.rules.cq_goes_on = false);
+            let at = Mode::Ft8.period_of(time::now()) - 600_000;
+            let chosen = |h: &Hands| h.window.selected.as_ref().and_then(|(_, h)| h.message.from().map(String::from));
+            let logged = |h: &Hands| h.window.engine.lock().log.entries.len();
+            // Their period with these messages, and then ours, in which the program sends what is due.
+            let mut n = 0;
+            let mut round = |h: &mut Hands, texts: &[&str]| {
+                let t = at + n * 30_000;
+                n += 1;
+                h.window.stopped_at = Some(t + 14_500);
+                hear(h, t, texts);
+                h.frame(vec![]);
+                h.window.stopped_at = Some(t + 15_500);
+                let mut s = h.window.engine.lock();
+                if s.sequence.to_send(t + 15_000).is_some() {
+                    s.sequence.sent();
+                }
+                drop(s);
+                hear(h, t + 15_000, &[]);
+                h.frame(vec![]);
+                t
+            };
+            // A CQ in the list, and Enter.
+            let t = round(&mut h, &["CQ K1ABC FN42", "CQ G4ABC IO91"]);
+            let pick = |h: &mut Hands, at: Ms, text: &str| {
+                let heard = h.window.engine.lock().periods.iter().find(|p| p.at == at).and_then(|p| p.heard.iter().find(|h| h.text == text)).cloned();
+                h.window.selected = heard.map(|x| (at, x));
+                h.frame(vec![]);
+            };
+            pick(&mut h, t, "CQ K1ABC FN42");
+            assert_eq!(chosen(&h).as_deref(), Some("K1ABC"));
+            h.key(Modifiers::NONE, Key::Enter);
+            h.frame(vec![]);
+            assert!(chosen(&h).is_none() && h.window.engine.lock().sequence.with().is_some_and(|w| w.call == "K1ABC"));
+            round(&mut h, &[]);
+            round(&mut h, &["PA0BWL K1ABC -10"]);
+            let t = round(&mut h, &["PA0BWL K1ABC RR73", "CQ GM4ABC IO85"]);
+            assert_eq!((logged(&h), chosen(&h)), (1, None), "{list:?}");
+            // What is chosen while a contact runs stays for after it.
+            pick(&mut h, t, "CQ GM4ABC IO85");
+            round(&mut h, &["CQ GM4ABC IO85"]);
+            assert!(h.window.engine.lock().sequence.step().is_none());
+            assert_eq!(chosen(&h).as_deref(), Some("GM4ABC"));
+            // A CQ of ours, and a caller that it takes. After that contact nobody is chosen: not the first, and not the caller.
+            let mut s = h.window.engine.lock();
+            s.call_cq(t + 60_000);
+            s.sequence.set_even(!Mode::Ft8.is_even(at));
+            drop(s);
+            round(&mut h, &["CQ GM4ABC IO85"]);
+            round(&mut h, &["PA0BWL W9XYZ EN37"]);
+            assert_eq!((h.window.engine.lock().sequence.with().map(|w| w.call.clone()).as_deref(), chosen(&h)), (Some("W9XYZ"), None));
+            round(&mut h, &["PA0BWL W9XYZ R-07"]);
+            round(&mut h, &[]);
+            assert!(h.window.engine.lock().sequence.step().is_none());
+            assert_eq!((logged(&h), chosen(&h)), (2, None), "{list:?}");
+            // Nor does it stay when that station is not heard any more.
+            let t = round(&mut h, &["CQ JA1XYZ PM95", "K1ABC VK3ABC QF22"]);
+            pick(&mut h, t, if list == List::All { "K1ABC VK3ABC QF22" } else { "CQ JA1XYZ PM95" });
+            let who = chosen(&h);
+            assert!(who.is_some(), "{list:?}");
+            (0..2).for_each(|_| _ = round(&mut h, &[]));
+            assert_eq!(chosen(&h), who);
+            (0..2).for_each(|_| _ = round(&mut h, &[]));
+            assert_eq!(chosen(&h), None, "{list:?}");
         }
     }
 

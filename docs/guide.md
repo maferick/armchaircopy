@@ -54,6 +54,7 @@ The rest goes by itself: your report, their report, and the greeting. The list o
 1. Look in the waterfall for an empty place, and click there. You then send there.
 2. Click **Call CQ**. With **CQ for** you can ask for a part of the world, such as DX or EU.
 3. Whoever answers is taken by itself. In Settings, Contacts you choose who that is when there are more.
+4. After that contact the CQ goes on by itself, until you click **Stop calling** or press Escape. The tick for that is in Settings, Contacts: **After a contact the CQ goes on**.
 
 Sending goes off when nobody touched the program for ten minutes.
 

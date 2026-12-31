@@ -54,6 +54,7 @@ De rest gaat vanzelf: jouw rapport, hun rapport en de groet. De lijst rechts laa
 1. Zoek in de waterval een lege plek en klik daar. Daar zend je dan.
 2. Klik op **Roep CQ**. Met **CQ voor** vraag je om een deel van de wereld, zoals DX of EU.
 3. Wie antwoordt, wordt vanzelf genomen. In Instellingen, Verbindingen kies je wie dat is als er meer zijn.
+4. Na die verbinding gaat de CQ vanzelf door, tot je op **Stop met roepen** klikt of op Escape drukt. Het vinkje daarvoor staat in Instellingen, Verbindingen: **Na een verbinding gaat de CQ door**.
 
 Zenden gaat uit als tien minuten lang niemand het programma heeft aangeraakt.
 

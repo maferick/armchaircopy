@@ -125,6 +125,8 @@ pub struct Rules {
     pub tries: u32,
     /// The same for a CQ.
     pub cq_tries: u32,
+    /// After a contact with somebody who came on our CQ, that CQ goes out again.
+    pub cq_goes_on: bool,
 }
 
 impl Default for Rules {
@@ -142,6 +144,7 @@ impl Default for Rules {
             tries: 6,
             // Ten minutes, in FT8.
             cq_tries: 20,
+            cq_goes_on: true,
         }
     }
 }
@@ -209,6 +212,8 @@ struct Now {
     due: bool,
     /// Where a Hound sends.
     hz: Option<f32>,
+    /// They came on a CQ of ours.
+    from_cq: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -223,6 +228,11 @@ pub struct Sequence {
     /// The number that the next contact gets in a contest.
     pub number: u32,
     now: Option<Now>,
+    /// Counts the contacts that began, for the screen: a choice from before one of them is an old one.
+    pub begun: u64,
+    /// The periods of a CQ of ours, when a contact that came from it is complete and over.
+    #[serde(skip)]
+    came_from: Option<bool>,
 }
 
 impl Sequence {
@@ -235,6 +245,8 @@ impl Sequence {
             rules: Rules::default(),
             number: 1,
             now: None,
+            begun: 0,
+            came_from: None,
         }
     }
 
@@ -282,7 +294,7 @@ impl Sequence {
         if self.is_hound() {
             return;
         }
-        self.now = Some(Now { step: Step::Cq, with: None, even, tries: 0, complete: false, due: true, hz: None });
+        self.now = Some(Now { step: Step::Cq, with: None, even, tries: 0, complete: false, due: true, hz: None, from_cq: false });
     }
 
     /// Answers a station that was heard in this period: one that calls CQ, one that calls us, or any other.
@@ -306,8 +318,12 @@ impl Sequence {
             exchange: None,
             number,
         };
+        let from_cq = h.message.is_for(&self.me) && self.now.as_ref().is_some_and(|n| n.step == Step::Cq || n.from_cq && n.with.as_ref().is_some_and(|c| same_station(&c.call, call)));
         // They send in this period, so we send in the other one.
         self.begin(contact, !self.mode.is_even(period));
+        if let Some(n) = &mut self.now {
+            n.from_cq = from_cq;
+        }
         if h.message.is_for(&self.me) {
             self.go_on(h, period);
         }
@@ -321,7 +337,8 @@ impl Sequence {
         let hz = self.is_hound().then(|| HOUND_FROM_HZ + (with.began / 1000 * 733 + self.me.bytes().map(Ms::from).sum::<Ms>() * 37).rem_euclid(1800) as f32);
         // The Fox has the even periods.
         let even = even && !self.is_hound();
-        self.now = Some(Now { step, with: Some(with), even, tries: 0, complete: false, due: true, hz });
+        self.now = Some(Now { step, with: Some(with), even, tries: 0, complete: false, due: true, hz, from_cq: false });
+        self.begun += 1;
     }
 
     /// Calls a station that was not heard, or not by this program.
@@ -361,7 +378,23 @@ impl Sequence {
     }
 
     pub fn stop(&mut self) {
-        self.now = None;
+        (self.now, self.came_from) = (None, None);
+    }
+
+    /// A contact is complete, and there is nothing more to say.
+    fn over(&mut self) {
+        self.came_from = self.now.take().filter(|n| n.from_cq && self.rules.auto).map(|n| n.even);
+    }
+
+    /// The periods of the CQ that the contact came from which is over now. Says it once.
+    pub fn take_cq(&mut self) -> Option<bool> {
+        self.came_from.take()
+    }
+
+    /// After the contact of now it is done, also when it came from a CQ.
+    pub fn no_more_cq(&mut self) {
+        self.came_from = None;
+        self.now.iter_mut().for_each(|n| n.from_cq = false);
     }
 
     pub fn step(&self) -> Option<Step> {
@@ -506,14 +539,14 @@ impl Sequence {
             n.complete = true;
             let mut c = n.with.take().expect("a report goes to somebody");
             c.ended = period + self.mode.period_ms();
-            self.now = None;
+            self.over();
             news.push(News::Complete(c));
             return news;
         }
         if n.complete {
             // They are content, or they are gone. Either way it is over.
             if !n.due {
-                self.now = None;
+                self.over();
             }
             return news;
         }
@@ -638,7 +671,7 @@ impl Sequence {
             // Goodbye without RR73, after our R-report: they have everything too.
             Says::Bye if n.step == Step::RReport => Step::Bye,
             Says::Bye if n.complete => {
-                self.now = None;
+                self.over();
                 return None;
             }
             // Something that does not fit. Go on with what we were sending.
