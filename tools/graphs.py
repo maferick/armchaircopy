@@ -12,24 +12,40 @@ DOCS = Path(__file__).resolve().parent.parent / "docs"
 WIDE = 960
 INK, SOFT, LINE = "#1f2428", "#57606a", "#c9ced4"
 # These can also be told apart by who is colour-blind, and in grey.
-THEIRS, OURS, DEEP, SUM = "#8a9199", "#0072b2", "#003f63", "#d55e00"
+THEIRS, LIB, OURS, DEEP, SUM = "#8a9199", "#b8860b", "#0072b2", "#003f63", "#d55e00"
 
 # Half of the messages are read at this strength, in dB. Measured, or only calculated.
 STRENGTH = [
+    ("ft8_lib", -19.2, LIB, True),
     ("Reference program, normal", -21.2, THEIRS, True),
+    ("Reference program, newer mode", -21.5, THEIRS, True),
     ("Our trial, ordinary way", -21.3, OURS, True),
     ("Our trial, deep way", -22.6, DEEP, True),
+    ("Armchair Copy", -21.6, OURS, True),
+    ("The same, with the deep decode", -23.1, DEEP, True),
     ("Limit, sent once", -23.8, SUM, False),
     ("Limit, sent twice", -26.8, SUM, False),
     ("Limit, sent three times", -28.5, SUM, False),
 ]
+# Everybody on the same recordings, one bar for each. For the reference program the most that one of its versions and modes read.
+NEXT = [("Reference program", THEIRS), ("ft8_lib", LIB), ("Armchair Copy", OURS), ("The same, with the deep decode", DEEP)]
+RECORDINGS = [
+    ("FT8, busy 20 m", 1188, 731, 1304, 1394),
+    ("FT8, live 40 m", 2015, 988, 2278, 2487),
+    ("FT8, live 20 m", 1226, 654, 1426, 1634),
+    ("FT8, quiet 30 m", 113, 72, 113, 134),
+    ("FT4, contest night", 1529, 880, 2224, None),
+]
 READ = [
+    ("ft8_lib", 731, LIB),
     ("Reference program, normal", 1093, THEIRS),
     ("Reference program, newer mode", 1188, THEIRS),
     ("Armchair Copy 0.1.0", 1234, OURS),
     ("Armchair Copy 0.3", 1302, OURS),
     ("0.3 with the deep decode", 1370, DEEP),
     ("0.4.1 with the deep decode", 1396, DEEP),
+    ("0.5.4", 1304, OURS),
+    ("0.5.4 with the deep decode", 1394, DEEP),
 ]
 MISSED = [
     ("Its place was not on the list to try", 30, OURS),
@@ -67,9 +83,28 @@ def bars(title, under, source, rows, left):
     return picture(title, under, source, out, 104 + 46 * len(rows) + 58)
 
 
+def groups():
+    left, thick, out, y = 210, 22, [], 0
+    most, room = max(n for _, *all in RECORDINGS for n in all if n), WIDE - left - 100
+    for i, (name, color) in enumerate(NEXT):
+        x, line = 28 + 450 * (i % 2), 104 + 32 * (i // 2)
+        out += [f'<rect x="{x}" y="{line}" width="20" height="20" fill="{color}"/>', text(x + 32, line + 17, name, 19)]
+    y = 188
+    for name, *all in RECORDINGS:
+        here = [(n, color) for n, (_, color) in zip(all, NEXT) if n]
+        out.append(text(left - 16, y + thick * len(here) / 2 + 7, name, anchor="end"))
+        for n, color in here:
+            out += [f'<rect x="{left}" y="{y}" width="{room * n / most:.1f}" height="{thick - 3}" fill="{color}"/>',
+                    text(left + room * n / most + 10, y + 16, str(n), 18, bold=True)]
+            y += thick
+        y += 22
+    return picture("Messages read, on the same recordings", "Longer is more. The deep decode is for FT8.",
+                   "The recordings in order. Reference program: WSJT-X 3.0.2 and 3.3 beta, the most that one of its modes read.", out, y + 46)
+
+
 def strength():
-    left, top, step = 320, 146, 46
-    at = lambda db: left + (-20 - db) * (WIDE - left - 60) / 10
+    left, top, step = 350, 146, 46
+    at = lambda db: left + (-19 - db) * (WIDE - left - 60) / 11
     low, out = top + step * len(STRENGTH), []
     for db in range(-20, -31, -2):
         out += [f'<line x1="{at(db):g}" y1="{top - 10}" x2="{at(db):g}" y2="{low}" stroke="{LINE}"/>',
@@ -83,13 +118,14 @@ def strength():
                 f'<circle cx="{at(db):.1f}" cy="{y}" r="9" fill="{fill}" stroke="{color}" stroke-width="3"/>',
                 text(at(db) + 18, y + 7, f"−{-db}", bold=True)]
     return picture("How far under the noise", "Half of the messages are read at this strength. Further to the right is weaker.",
-                   "Full dots: our own trial, made-up steady signals. Open dots: calculated. Reference program: WSJT-X 3.3 beta.", out, low + 56)
+                   "Full dots: measured, made-up steady signals. Open dots: calculated. Reference program: WSJT-X 3.3 beta.", out, low + 56)
 
 
 GRAPHS = {
+    "graph-others.svg": groups(),
     "graph-strength.svg": strength(),
     "graph-messages.svg": bars("Messages read in the same 38 busy periods", "One after the other, everything at its deepest setting.",
-                               "Our own trial, 38 periods of a busy 20 m band. Reference program: WSJT-X 3.0.2.", READ, 350),
+                               "38 periods of a busy 20 m band. Reference program: WSJT-X 3.0.2. 0.1.0 and later are Armchair Copy.", READ, 350),
     "graph-missed.svg": bars("Why 110 messages were missed", "Read by the reference program and not by ours, before the better eye for the place.",
                              "Our own trial, 41 periods of live 40 m. Reference program: WSJT-X 3.0.2 and 3.3 beta.", MISSED, 420),
 }
