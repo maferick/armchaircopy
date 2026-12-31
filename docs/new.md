@@ -1,5 +1,11 @@
 # What is new
 
+## Version 0.5.4
+
+**No wrong call sign filled in.** When a weak station called somebody whom the program had not heard, it could show a call sign that it did
+know in that place, and now and then your own. Now it first listens for proof of who is called. Real calls to you are read as before,
+except a few of the very weakest.
+
 ## Version 0.5.3
 
 **Weaker stations are read, in FT8 and FT4.** A station may be 0.4 dB weaker than before. You notice it most in FT4: in 240

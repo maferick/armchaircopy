@@ -55,7 +55,7 @@ Then everything that was heard decides: how well each message fits the tones, wh
 The best one counts only if it stands clearly above the next. In some messages a call sign is only a short number that several stations share. From the list such a message
 is only taken when that station was heard more than once. All this comes last, after all that the program did before.
 
-| | Before | With the list |
+| | Before | With the list, version 0.5.3 |
 |---|---|---|
 | Half of the steady FT8 signals are read at | -21.2 dB | **-21.6 dB** |
 | The same with the deep decode | -23.0 dB | **-23.1 dB** |
@@ -68,6 +68,11 @@ is only taken when that station was heard more than once. All this comes last, a
 
 In sound played backwards every message is wrong. There it gave none, in 872 periods. In FT4 at -17 dB, 400 steady made-up signals: the reference program read 82.8%,
 and ours went from 78.2 to 88.0%.
+
+**Who is being called?** (in the program, since version 0.5.4) A station that was heard before is expected again. The program compares what it hears with
+everything that station is likely to say. But the station's own call sign fits every one of those guesses. If it calls somebody who was not heard, the right message is
+not among them, and a wrong one could win. Now the rest of the message needs proof of its own, without the call sign of the sender, and most of all when it is a call to you.
+In 21,600 made-up turns of that kind 320 wrong lines became 2. It costs 4 messages in the 38 busy periods, and none in the 45 kept apart.
 
 **The deep decode** (in the program). It looks a second time, in two ways: **1302 became 1396**, and 1144 became 1252 in the ones kept apart.
 - *Follow the phase.* A tone is a wave, and the phase is where that wave is in its swing. Who follows it through the whole message can add up all 79 tones as one.

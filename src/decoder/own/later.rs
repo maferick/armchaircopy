@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use rustfft::num_complex::Complex32;
 
-use super::deep::{self, Cells, Look, Spread};
+use super::deep::{self, Cells, LINE_UPS, Look, Spread};
 use super::listen::{Fading, Heard, Noise};
 use super::memory::Memory;
 use super::choose::{choose, dearer};
@@ -26,10 +26,11 @@ pub const SURE_ENOUGH: f32 = 10.0;
 /// What a message costs extra for being read this way.
 pub const EXTRA: f32 = 2.0;
 /// What some kinds of messages cost more, see [`seldom`]: a CQ with a word behind it that nobody uses, or one that is used,
-/// a locator that this station did not send before, and a call sign that is spelled in full.
+/// a locator of a station that did not send one before, or sent another one, and a call sign that is spelled in full.
 const STRANGE_WORD: f32 = 13.0;
 const USUAL_WORD: f32 = 3.0;
 const NEW_LOCATOR: f32 = 4.0;
+const OTHER_LOCATOR: f32 = 14.0;
 const IN_FULL: f32 = 8.0;
 const USUAL: [&str; 24] = [
     "DX", "NA", "SA", "EU", "AS", "AF", "OC", "JA", "TEST", "POTA", "SOTA", "WWFF", "IOTA", "QRP", "YOTA", "ASIA", "USA", "WW", "RU", "UK", "FD", "UP", "BOTA", "LOTA",
@@ -45,8 +46,6 @@ const PLACES_TOGETHER: usize = 400;
 /// Exact places to try for each of them: at first, and in the end where nothing was read.
 const EXACT: usize = 2;
 const MORE_EXACT: usize = 6;
-/// Ways to line up the phase at each exact place.
-const LINE_UPS: usize = 3;
 /// A signal is taken out again when another one was read this near, in Hz.
 const NEXT_TO: f32 = 56.0;
 /// So many messages from the lists of a place are weighed with the phase and all.
@@ -73,7 +72,6 @@ pub struct Late {
 }
 
 pub struct Deeper {
-    spreads: Vec<Spread>,
     memory: Memory,
     /// What was left of the last periods, to add up repeats.
     left: Vec<Left>,
@@ -86,7 +84,7 @@ impl Deeper {
     }
 
     pub fn with(threads: usize) -> Deeper {
-        Deeper { spreads: Spread::all(), memory: Memory::default(), left: vec![], team: Team { threads: threads.max(1), calm: true } }
+        Deeper { memory: Memory::default(), left: vec![], team: Team { threads: threads.max(1), calm: true } }
     }
 }
 
@@ -150,7 +148,7 @@ impl LookAgain for Deeper {
         let period = ask.when.map(|w| w.div_euclid(Ft8::MODE.period_ms()));
         self.left.retain(|l| period.is_some_and(|p| (1..=2 * EARLIER).contains(&(p - l.period))));
         let band = (ask.from_hz, ask.to_hz);
-        let (team, spreads) = (self.team, &self.spreads);
+        let (team, spreads) = (self.team, &tools.spreads);
 
         // Always the first of these steps that has something to do. What it finds is taken out of the sound at once, and then it
         // begins again with the places that changed. So the likeliest messages come first, whenever it has to stop.
@@ -312,7 +310,13 @@ pub fn seldom(word: &Word, m: &texts::Message, memory: &Memory) -> f32 {
     };
     let says = texts::get(word.0, 59, 15);
     let is_locator = says < texts::LOCATORS && says != texts::RR73_AS_LOCATOR;
-    after_cq + if is_locator && !memory.is_known_at(m.from, words[words.len() - 1]) { NEW_LOCATOR } else { 0.0 }
+    let moved = match memory.locators.get(&m.from) {
+        _ if !is_locator => 0.0,
+        None => NEW_LOCATOR,
+        Some(before) if *before == says => 0.0,
+        Some(_) => OTHER_LOCATOR,
+    };
+    after_cq + moved
 }
 
 /// To find a place again.
@@ -506,6 +510,7 @@ mod tests {
         assert_eq!(seldom(&(0, 0), &texts::Message { odd: true, ..full }, &memory), 0.0, "that costs a lot already");
         memory.locators.insert(call("K1ABC"), fn42);
         assert_eq!(normal(texts::CQ, fn42, &memory).1, 0.0, "it was heard there before");
+        assert_eq!(normal(texts::CQ, fn42 + 1, &memory).1, 14.0, "it was heard somewhere else before");
     }
 
     #[test]

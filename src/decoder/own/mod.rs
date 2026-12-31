@@ -32,10 +32,10 @@ use find::Finder;
 pub use later::{Deeper, Late, Rest};
 pub(super) use texts::{bytes_of, pack, read as read_bits};
 use listen::{Bessel, Heard, Noise};
-use memory::{Earlier, Groups, Memory, groups_of};
+use memory::{Earlier, Groups, Memory, both_calls, groups_of, sender};
 use choose::{choose, dearer};
-use deep::WORTH_A_LOOK;
-use listen::Score;
+use deep::{Spread, WORTH_A_LOOK};
+use listen::{Fading, Score};
 use repair::{Repair, Sure, Word, search, search_with_check, suppose_first_call};
 use shape::{Ft4, Ft8, Shape};
 use signal::{Background, Place, Received, Tones, Transforms, heard_when, symbols, tones_of};
@@ -83,6 +83,8 @@ struct Tools<S> {
     finder: Finder<S>,
     bessel: Bessel,
     repair: Repair,
+    /// Only for FT8.
+    spreads: Vec<Spread>,
 }
 
 /// The decoder for one mode.
@@ -365,7 +367,7 @@ impl<S: Shape> Tools<S> {
     fn recall(&self, spectrum: &[Complex32], e: &Earlier, memory: &Memory) -> Option<Found> {
         let guesses = memory.guesses::<S>(e);
         let mut best = vec![f32::MIN; guesses.len()];
-        let mut top: Option<(f32, usize, Place)> = None;
+        let mut top: Option<(f32, usize, (i32, f32), Fading)> = None;
         let cut = self.transforms.cut(spectrum, e.place.hz, false);
         for (start, off) in self.finder.exactly(&cut, e.place.start, 3).into_iter().filter(|(_, off)| off.abs() <= 0.512 * S::TONE_HZ) {
             let symbols = symbols::<S>(&cut, start, off);
@@ -377,19 +379,44 @@ impl<S: Shape> Tools<S> {
                     guesses.each(&scores, |i, score| {
                         best[i] = best[i].max(score);
                         if top.as_ref().is_none_or(|t| score > t.0) {
-                            top = Some((score, i, Place { start, hz: e.place.hz + off }));
+                            top = Some((score, i, (start, off), *fading));
                         }
                     });
                 }
             }
         }
-        let (quality, i, place) = top?;
+        let (quality, i, (start, off), fading) = top?;
         let second = best.iter().enumerate().filter(|(j, _)| *j != i).fold(f32::MIN, |m, (_, b)| m.max(*b));
         if quality < SURE_ENOUGH_FROM_MEMORY || quality - second < CLEARLY_BETTER {
             return None;
         }
         let word = guesses.word(i);
-        Some(Found::new::<S>(word, texts::read(word.0, &memory.calls)?, quality, place))
+        let m = texts::read(word.0, &memory.calls)?;
+        let symbols = symbols::<S>(&cut, start, off);
+        let (rest, after_calls) = self.besides_the_sender(&symbols, fading, &word)?;
+        let (to, says) = guesses.costs(i);
+        // What comes after both call signs has to be heard too, or an old message comes out again as if it was sent now.
+        let enough = if memory.is_me(m.to) { S::TO_ME } else { S::BESIDES_THE_SENDER };
+        if rest - to - says < enough || after_calls < says {
+            return None;
+        }
+        Some(Found::new::<S>(word, m, quality, Place { start, hz: e.place.hz + off }))
+    }
+
+    /// How much speaks for a message without its sender, and how much for what comes after both call signs. It is heard in
+    /// every way that there is, and the best counts.
+    fn besides_the_sender(&self, symbols: &signal::Symbols, fading: Fading, word: &Word) -> Option<(f32, f32)> {
+        let noise = Noise::new::<S>(symbols)?;
+        let heard = Heard::<S>::new(symbols, &noise, fading);
+        let groups = groups_of::<S>(word);
+        let scores = S::TOGETHERS.map(|n| heard.scores(n, &self.bessel));
+        let beyond = |known: Groups| scores.iter().map(|s| Score::beyond(s, &groups, &known)).fold(f32::MIN, f32::max);
+        let (rest, after_calls) = (beyond(sender::<S>()), beyond(both_calls::<S>()));
+        if self.spreads.is_empty() {
+            return Some((rest, after_calls));
+        }
+        let with_phase = deep::beyond_the_sender(symbols, &noise, &self.spreads, &tones_of::<S>(word));
+        Some((rest.max(with_phase.0), after_calls.max(with_phase.1)))
     }
 }
 
@@ -441,7 +468,7 @@ impl Found {
 
 impl<S: Shape> One<S> {
     fn new(team: Team) -> One<S> {
-        let tools = Tools { transforms: Transforms::new(), finder: Finder::new(), bessel: Bessel::new(), repair: Repair::new() };
+        let tools = Tools { transforms: Transforms::new(), finder: Finder::new(), bessel: Bessel::new(), repair: Repair::new(), spreads: if S::MODE == Mode::Ft8 { Spread::all() } else { vec![] } };
         One { tools: Arc::new(tools), memory: Memory::default(), team }
     }
 

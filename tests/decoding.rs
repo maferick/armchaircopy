@@ -272,6 +272,58 @@ fn our_decoder_uses_what_it_knows() {
     assert!(knowing > not);
 }
 
+/// Stations call CQ and are heard well. Half a minute later each answers somebody, much weaker: `to` says whom. Gives how many of
+/// those answers were read, and every line that nobody sent. The program knows its own call sign, PA0BWL.
+fn answers(mode: Mode, snr: f32, runs: u64, to: impl Fn(&str) -> String) -> (usize, Vec<String>) {
+    let mut dice = Noise(20_261_230);
+    let mut decoder = Own::patient();
+    let (mut right, mut wrong) = (0, vec![]);
+    for run in 0..runs {
+        let mut call = |first: &str| {
+            let letters: String = (0..3).map(|_| (b'A' + (dice.uniform() * 26.0) as u8) as char).collect();
+            format!("{first}{}{letters}", (dice.uniform() * 10.0) as u8)
+        };
+        let stations: Vec<(String, String)> = ["DL", "PA", "OK", "SP", "F", "G", "K", "W", "JA", "VK"].iter().map(|p| (call(p), to(&call("ON")))).collect();
+        let hz = |i: usize| 400.0 + 250.0 * i as f32 + run as f32;
+        let calling: Vec<String> = stations.iter().map(|(who, _)| format!("CQ {who}")).collect();
+        let answer: Vec<String> = stations.iter().enumerate().map(|(i, (who, to))| format!("{to} {who} -{:02}", i + run as usize % 10 + 1)).collect();
+        // So long after the ones before that those are forgotten.
+        let first = run as i64 * 1000;
+        for (n, texts, snr) in [(0, &calling, -5.0), (2, &answer, snr)] {
+            let messages: Vec<(&str, f32, f32, f32)> = texts.iter().enumerate().map(|(i, t)| (t.as_str(), 0.1, hz(i), snr)).collect();
+            let sound = period(mode, &messages, run * 977 + n as u64 + 1);
+            let ask = Ask { me: "PA0BWL".into(), when: Some((first + n) * mode.period_ms()), ..ask(mode, Depth::Deep) };
+            for d in decoder.decode(&sound, &ask) {
+                match texts.contains(&d.text) {
+                    true => right += usize::from(n == 2),
+                    false => wrong.push(format!("{} at {:.0} Hz, sent: {texts:?}", d.text, d.hz)),
+                }
+            }
+        }
+    }
+    (right, wrong)
+}
+
+/// The program knows many call signs, and none of these stations calls one of them. It must not fill one in.
+#[test]
+fn a_known_call_sign_is_not_filled_in_for_a_stranger() {
+    for (mode, snr) in [(Mode::Ft8, -22.5), (Mode::Ft4, -18.5)] {
+        let (right, wrong) = answers(mode, snr, 30, |stranger| stranger.into());
+        println!("{}: {right} of 300 read", mode.name());
+        assert!(right > 10 && wrong.is_empty(), "{right} {wrong:#?}");
+    }
+}
+
+/// And those who do call the user are read just as weak as that, and weaker.
+#[test]
+fn an_answer_to_the_user_is_read_when_it_is_weak() {
+    for (mode, snr, least) in [(Mode::Ft8, -24.5, 160), (Mode::Ft4, -20.5, 160)] {
+        let (right, wrong) = answers(mode, snr, 20, |_| "PA0BWL".into());
+        println!("{}: {right} of 200 read", mode.name());
+        assert!(right >= least && wrong.is_empty(), "{right} {wrong:#?}");
+    }
+}
+
 /// What our own decoder finds in the recording of WSJT-X, against the 21 messages of WSJT-X itself.
 #[test]
 fn our_decoder_finds_as_much_as_wsjtx() {

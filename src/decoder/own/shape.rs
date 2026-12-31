@@ -93,6 +93,12 @@ pub trait Shape: Copy + Send + Sync + 'static {
     const SMOOTH: [usize; 5];
     /// Call signs count as known for this many periods.
     const KNOWN_PERIODS: i64;
+    /// A station from earlier fits every guess of what it says, as far as its own call sign goes. When it calls somebody who was
+    /// not heard, the right message is not among the guesses. So this much has to speak for the rest, without the sender, as a
+    /// natural logarithm. The second is for a call to the user, because the program answers that by itself. Wrong ones come less
+    /// high in FT4, and in FT8 the phase helps, so there it can be stricter.
+    const BESIDES_THE_SENDER: f32;
+    const TO_ME: f32;
 }
 
 /// Message symbols come in stretches of this many.
@@ -138,6 +144,8 @@ impl Shape for Ft8 {
     const NOISE_ALL: f32 = 6.0;
     const SMOOTH: [usize; 5] = [14, 24, 40, 70, 120];
     const KNOWN_PERIODS: i64 = 40;
+    const BESIDES_THE_SENDER: f32 = 8.0;
+    const TO_ME: f32 = 10.0;
 }
 
 #[derive(Clone, Copy)]
@@ -184,6 +192,8 @@ impl Shape for Ft4 {
     const NOISE_ALL: f32 = 30.0;
     const SMOOTH: [usize; 5] = [30, 60, 110, 200, 380];
     const KNOWN_PERIODS: i64 = 80;
+    const BESIDES_THE_SENDER: f32 = 7.0;
+    const TO_ME: f32 = 7.0;
 }
 
 /// Which symbol carries this group of bits.

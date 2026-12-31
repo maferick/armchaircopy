@@ -40,8 +40,10 @@ through the whole message, and adds up periods of a station that repeats itself.
 the ordinary messages stay the same. It tries 1200 places in the band, the likeliest first, in rounds until nothing new is found, and
 looks again where it took a station out. It stops after 8 seconds or when the next period has to be decoded (`LOOKS_FOR` in
 `src/engine.rs`). Its messages need a score of 10, the others 6. What only the short list of the ordinary look gives (`choose.rs`) needs 14, and in both 6 more than the next one on the list. In both, `own/exists.rs` takes 14 off for a call sign or a locator that cannot be, and the deep decode 31 more for one at sea.
+What is expected from a station that was heard before (`recall` in `own/mod.rs`) needs 10 for the whole message, and also 8 for all but the sender, 10 if it is a call to the user, and in
+FT4 7 for both. What comes after both call signs has to fit better than it costs (`besides_the_sender`).
 The deep decode has four more guards against wrong messages, and they belong together: in our study the wrong ones came back without the first, the third or the fourth.
-Kinds that are seldom sent cost 3 to 13 more (`seldom` in `later.rs`). What only the deeper repair finds (`search_with_check` in `repair.rs`) costs 7 more. In a sum of
+Kinds that are seldom sent cost 3 to 14 more (`seldom` in `later.rs`). What only the deeper repair finds (`search_with_check` in `repair.rs`) costs 7 more. In a sum of
 periods the same luck counts once (`evidence_together` in `deep.rs`), and the period of now has to show something of the message itself (`SAID_NOW`).
 `--deeper` after the `decode` example shows them, and `--limit=0.5`
 stops it after half a second. With the same recordings and no limit, every run gives the same, on any number of threads (`in_turn` in `later.rs`).

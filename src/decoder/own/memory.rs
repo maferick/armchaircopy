@@ -37,6 +37,8 @@ pub struct Memory {
     known: BTreeMap<u32, i64>,
     pub(super) locators: BTreeMap<u32, u32>,
     earlier: Vec<Earlier>,
+    /// The call sign of the user.
+    me: Option<u32>,
 }
 
 /// One of the things that a station may say now, with how unlikely that is as a natural logarithm.
@@ -54,8 +56,22 @@ fn part<S: Shape>(bits: u128, cost: f32, to_one: bool) -> Part {
 }
 
 pub fn groups_of<S: Shape>(w: &Word) -> Groups {
-    let group = |g: usize| (0..S::BITS).fold(0, |v, i| v << 1 | u8::from(bit(w, g * S::BITS + i)));
+    groups_where::<S>(|b| bit(w, b))
+}
+
+/// The bits for which this is true, as groups.
+fn groups_where<S: Shape>(is: impl Fn(usize) -> bool) -> Groups {
+    let group = |g: usize| (0..S::BITS).fold(0, |v, i| v << 1 | u8::from(is(g * S::BITS + i)));
     std::array::from_fn(|g| if g < S::DATA { group(g) } else { 0 })
+}
+
+/// The bits that say who sends a message, or both call signs, and that it is a normal one.
+pub fn sender<S: Shape>() -> Groups {
+    groups_where::<S>(|b| (29..58).contains(&b) || (74..77).contains(&b))
+}
+
+pub fn both_calls<S: Shape>() -> Groups {
+    groups_where::<S>(|b| b < 58 || (74..77).contains(&b))
 }
 
 /// Everything that a station may say now.
@@ -87,6 +103,11 @@ impl Guesses {
         self.to.len() * self.says.len()
     }
 
+    /// How unlikely this message is: that it goes to this station, and what it says then.
+    pub fn costs(&self, number: usize) -> (f32, f32) {
+        (self.to[number / self.says.len()].cost, self.says[number % self.says.len()].cost)
+    }
+
     pub fn word(&self, number: usize) -> Word {
         word_of(self.to[number / self.says.len()].bits ^ self.says[number % self.says.len()].bits)
     }
@@ -95,6 +116,11 @@ impl Guesses {
 impl Memory {
     pub fn is_known(&self, call: u32) -> bool {
         self.known.contains_key(&call)
+    }
+
+    /// Whether this is the call sign of the user.
+    pub fn is_me(&self, call: u32) -> bool {
+        self.me == Some(call)
     }
 
     /// Whether this station said before that it is here.
@@ -158,6 +184,7 @@ impl Memory {
         self.start::<S>(ask.when.map_or(0, |w| w.div_euclid(S::MODE.period_ms())));
         let ours = || [Some(&ask.me), ask.them.as_ref()].into_iter().flatten();
         ours().for_each(|call| self.expect(call));
+        self.me = number_of(&ask.me);
         self.calls.ours = ours().filter(|c| !c.is_empty()).cloned().collect();
     }
 
@@ -230,6 +257,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn what_is_known_already_does_not_count_twice() {
+        let word = |text: &str| word_of(with_check(super::super::pack(text).unwrap()));
+        let sent = groups_of::<Ft8>(&word("K1ABC PA0BWL -10"));
+        // Blocks of three symbols that are quite sure of what was sent. Together all patterns of a block are as likely as chance.
+        let value = |first: usize, pattern: u16| if sent[first..first + 3].iter().fold(0, |h, g| h << 3 | u16::from(*g)) == pattern { 256f32.ln() } else { (256.0f32 / 511.0).ln() };
+        let blocks: Vec<Score> = (0..19).map(|b| Score::new(b * 3, 3, 3, (0..512).map(|p| value(b * 3, p)).collect())).collect();
+        let beyond = |text: &str, known: Groups| Score::beyond(&blocks, &groups_of::<Ft8>(&word(text)), &known);
+        let all = Score::all_of(&blocks, &sent);
+        assert!((beyond("K1ABC PA0BWL -10", [0; 96]) - all).abs() < 0.01 && all > 100.0);
+        assert!(beyond("K1ABC PA0BWL -10", [7; 96]).abs() < 0.01);
+        // Of the whole message there is less and less left. With another one from the same sender nothing is.
+        let left = [sender::<Ft8>(), both_calls::<Ft8>()].map(|known| beyond("K1ABC PA0BWL -10", known));
+        assert!(all > left[0] + 10.0 && left[0] > left[1] + 10.0 && left[1] > 50.0, "{all} {left:?}");
+        assert!(beyond("DL1XYZ PA0BWL -14", sender::<Ft8>()) < 0.0);
+    }
+
+    #[test]
     fn messages_can_be_put_together_from_parts() {
         let mut m = Memory::default();
         let (a, b, c) = (FIRST_CALL + 5_000_000, FIRST_CALL + 6_000_000, FIRST_CALL + 7_000_000);
@@ -247,8 +291,8 @@ mod tests {
             let word = guesses.word(i);
             let groups = groups_of::<Ft8>(&word);
             let sum: f32 = (0..19).map(|b| value(b, groups[b * 3..][..3].iter().fold(0, |h, g| h << 3 | *g as usize))).sum();
-            let cost = guesses.to[i / guesses.says.len()].cost + guesses.says[i % guesses.says.len()].cost;
-            assert!((score - (sum - cost)).abs() < 1e-4);
+            let (to, says) = guesses.costs(i);
+            assert!((score - (sum - to - says)).abs() < 1e-4);
             all.push(word);
         });
         // CQ with or without locator, and two others with 100 texts each.

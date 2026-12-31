@@ -298,6 +298,17 @@ impl Score {
         scores.iter().map(|s| s.of(s.pattern(groups))).sum()
     }
 
+    /// The same, when these bits of the message are known already: only what the others say. For each block it is held against
+    /// all patterns that have those bits.
+    pub fn beyond(scores: &[Score], groups: &Groups, known: &Groups) -> f32 {
+        let one = |s: &Score| {
+            let (mine, known) = (s.pattern(groups), s.pattern(known));
+            let (sum, n) = (0..).zip(&s.values).filter(|(p, _)| (p ^ mine) & known == 0).fold((0.0, 0.0), |(sum, n), (_, v)| (sum + v.exp(), n + 1.0));
+            s.of(mine) - (sum / n).ln()
+        };
+        scores.iter().map(one).sum()
+    }
+
     /// Whether the message fits as well as the right one should, see [`as_expected`].
     pub fn as_expected(scores: &[Score], groups: &Groups) -> f32 {
         as_expected(scores.iter().map(|s| (&s.values[..], s.pattern(groups) as usize)))

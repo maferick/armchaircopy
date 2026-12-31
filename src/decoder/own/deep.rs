@@ -19,6 +19,10 @@ use super::signal::{Symbols, Tones, turn};
 const SYMBOLS: usize = Ft8::SYMBOLS;
 /// The first so many symbols of the message carry both call signs, and nothing else.
 const CALLS: usize = 19;
+/// And these the call sign of the sender, and nothing else.
+const SENDER: std::ops::Range<usize> = 10..19;
+/// Ways to line up the phase at each exact place.
+pub const LINE_UPS: usize = 3;
 const SYMBOL_S: f64 = 0.16;
 /// The symbols, rounded up to a multiple of eight: the processor does that many at once.
 const ROOM: usize = 80;
@@ -406,7 +410,37 @@ fn signal(heard: &PerTone) -> f32 {
 /// the known ones first, each judged by a path that only knows the ones before it. For a wrong message the average of
 /// e to this power is at most 1, so the chance that it comes above x by luck is at most e to the power -x.
 fn evidence(cells: &Cells, spread: &Spread, tones: &Tones) -> f32 {
-    luck(&fits_along(cells, spread, tones), tones)
+    luck(&fits_along(cells, spread, tones, &[]), tones)
+}
+
+/// For a message of which only the sender is certain: how much speaks for the rest of it, and how much for what comes after
+/// both call signs. The phase is lined up by the sender and the sync tones, so the rest has no part in that. Every way to follow
+/// it counts as much.
+pub fn beyond_the_sender(symbols: &Symbols, noise: &Noise, spreads: &[Spread], tones: &Tones) -> (f32, f32) {
+    let sender: Vec<usize> = SENDER.map(symbol_of::<Ft8>).collect();
+    let mut known = likely(None);
+    for k in &sender {
+        known[*k] = [-40.0; 8];
+        known[*k][tones[*k]] = 0.0;
+    }
+    let cells = Cells::new(symbols, noise);
+    let (mut rest, mut after_calls) = (vec![], vec![]);
+    for (hz, seconds) in cells.line_up(&known, LINE_UPS) {
+        let cells = cells.turned(hz, seconds);
+        for spread in spreads {
+            let mut fits = fits_along(&cells, spread, tones, &sender);
+            rest.push(luck(&fits, tones));
+            (0..CALLS).for_each(|group| fits[symbol_of::<Ft8>(group)] = [0.0; 8]);
+            after_calls.push(luck(&fits, tones));
+        }
+    }
+    (mean_of(&rest), mean_of(&after_calls))
+}
+
+/// The average of what these stand for, all being natural logarithms.
+fn mean_of(all: &[f32]) -> f32 {
+    let top = all.iter().fold(f32::MIN, |m, x| m.max(*x));
+    top + (all.iter().map(|x| (x - top).exp()).sum::<f32>() / all.len() as f32).ln()
 }
 
 /// How much better than chance these tones are, when the tones fit so well.
@@ -421,12 +455,12 @@ fn says(fits: &[f32; 8]) -> [f32; 8] {
     fits.map(|f| (0.95 * 8.0 * (f - all).exp() + 0.05).ln())
 }
 
-/// How well each tone fits at each symbol, along the path of this message.
-fn fits_along(cells: &Cells, spread: &Spread, tones: &Tones) -> PerTone {
-    let known: Vec<usize> = sync_of::<Ft8>().map(|(k, _)| k).collect();
+/// How well each tone fits at each symbol, along the path of this message. Besides the sync tones these symbols are known.
+fn fits_along(cells: &Cells, spread: &Spread, tones: &Tones, also_known: &[usize]) -> PerTone {
+    let known: Vec<usize> = sync_of::<Ft8>().map(|(k, _)| k).chain(also_known.iter().copied()).collect();
     let mut order: Vec<usize> = (0..SYMBOLS).filter(|k| cells.there[*k]).collect();
-    let far = |k: usize| [3usize, 39, 75].iter().map(|c| c.abs_diff(k)).min().unwrap_or(0);
-    order.sort_by_key(|k| if known.contains(k) { 0 } else { 1 + far(*k) });
+    // The nearest to what is known first.
+    order.sort_by_key(|k| known.iter().map(|c| c.abs_diff(*k)).min());
     let mut rows: Vec<Vec<f64>> = vec![];
     let mut seen: Vec<(f64, f64)> = vec![];
     let mut out = [[0f32; 8]; SYMBOLS];
@@ -581,7 +615,7 @@ impl Look {
     fn fits_together(&self, spreads: &[Spread], tones: &Tones) -> PerTone {
         let mut all = [[0f32; 8]; SYMBOLS];
         for p in &self.periods {
-            let fits = fits_along(&p.cells, &spreads[self.spread], tones);
+            let fits = fits_along(&p.cells, &spreads[self.spread], tones, &[]);
             all.iter_mut().zip(&fits).for_each(|(a, f)| a.iter_mut().zip(f).for_each(|(a, f)| *a += f));
         }
         all
