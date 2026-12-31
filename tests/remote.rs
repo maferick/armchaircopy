@@ -324,6 +324,44 @@ fn the_screen_of_the_station_is_on_the_laptop() {
     end(station, laptop, line);
 }
 
+/// The station keeps the lines, so they are all there for a laptop that joins later.
+#[test]
+fn what_is_for_the_user_is_on_the_laptop() {
+    let (station, air, laptop, line) = pair(|_| ());
+    let period = Mode::Ft8.period_of(now()) / 30_000 * 30_000 - 30_000;
+    station.lock(|s| {
+        s.heard(period, vec![heard("PA0BWL K1ABC FN42"), heard("PA0BWL JA1XYZ PM95"), heard("CQ G4ABC IO91")], now());
+        (0..250).for_each(|i| s.for_you.sent(period - i * 30_000, "CQ PA0BWL AA00", 1500.0));
+    });
+    let m = laptop.steers();
+    let lines = |s: &armchaircopy::station::Station| s.for_you.lines.iter().map(|l| (l.number, l.ours, l.said.text.clone())).collect::<Vec<_>>();
+    until("the lines", || m.lock().for_you.lines.len() == 252);
+    assert_eq!(lines(&m.lock()), station.lock(|s| lines(s)));
+    let said = |call: &str| m.lock().for_you.newest_from(call).cloned();
+
+    // Without a contact it is answered now. With one, it is the next.
+    laptop.act(Act::Next(said("K1ABC")));
+    until("the contact", || station.lock(|s| s.sequence.with().is_some_and(|w| w.call == "K1ABC")));
+    until("the contact on the laptop", || m.lock().sequence.with().is_some());
+    let second = said("JA1XYZ");
+    laptop.act(Act::Next(second.clone()));
+    until("the next one", || station.lock(|s| s.next.is_some()) && m.lock().next == second);
+    laptop.act(Act::Next(None));
+    until("nobody next", || station.lock(|s| s.next.is_none()) && m.lock().next.is_none());
+    assert!(!station.is_on() && air.0.lock().unwrap().is_empty(), "none of this turns sending on");
+
+    laptop.act(Act::Empty);
+    until("nothing", || station.lock(|s| s.for_you.lines.is_empty()) && m.lock().for_you.lines.is_empty());
+    station.lock(|s| s.for_you.sent(period, "K1ABC PA0BWL -09", 1500.0));
+    until("a new line", || lines(&m.lock()) == [(252, true, "K1ABC PA0BWL -09".to_string())]);
+
+    // The loudness is the one of the station, and the height of the waterfall is not.
+    m.change(|c| (c.fall_high, _) = (300.0, c.set_level(0.2)));
+    until("the loudness", || station.engine.config().level() == 0.2);
+    assert_eq!((station.engine.config().fall_high, laptop.engine.config().fall_high), (0.0, 300.0));
+    end(station, laptop, line);
+}
+
 /// Rules 1 and 9.
 #[test]
 fn nobody_can_reach_a_pc_that_does_not_allow_it() {

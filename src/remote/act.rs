@@ -13,6 +13,7 @@ use crate::config::Config;
 use crate::contact::{Heard, Step};
 use crate::decoder::Decode;
 use crate::engine::Engine;
+use crate::for_you::Said;
 use crate::log::Entry;
 use crate::mode::Mode;
 use crate::time::Ms;
@@ -23,6 +24,8 @@ pub enum Act {
     /// The contact, and what goes out.
     Stop,
     Answer { at: Ms, text: String, hz: f32, snr: f32, dt: f32, late: bool },
+    /// The same, but not before the contact of now is done. None: not any more.
+    Next(Option<Said>),
     CallCq,
     /// Another message of the contact, next or in the place of the one that just began.
     Choose { step: Step, at_once: bool },
@@ -38,6 +41,8 @@ pub enum Act {
     Log(Option<Box<Entry>>),
     LogNow,
     Erase,
+    /// The lines that are for the user.
+    Empty,
     DecodeAgain,
     Forget,
     /// From a recording to the live sound.
@@ -61,9 +66,9 @@ const SHARED: [&str; 20] = [
 const HARMLESS: [&str; 7] = ["depth", "deeper", "look_near_hz", "listen_hz", "paper", "places", "hear_hounds"];
 
 /// What a remote keeps of its own: how it looks, its language, its keys and its speaker.
-const OWN: [&str; 23] = [
+const OWN: [&str; 24] = [
     "look", "size", "text_size", "language", "bell", "keys_send", "miles", "short_countries", "show_country", "period_lines", "newest_on_top", "first_list", "show_deep",
-    "mark_call", "mark_grid", "marks", "fall", "site", "updates", "remote", "id", "name", "others",
+    "mark_call", "mark_grid", "marks", "fall", "fall_high", "site", "updates", "remote", "id", "name", "others",
 ];
 
 /// What never leaves the station: keys, and what the other side has no use for.
@@ -153,8 +158,8 @@ impl Act {
     /// Whether something else can go out because of it, now or later.
     pub fn starts(&self) -> bool {
         match self {
-            Act::Stop | Act::Sending(false) | Act::Tune(false) | Act::LastOne(true) => false,
-            Act::Log(_) | Act::LogNow | Act::Erase | Act::DecodeAgain | Act::Forget | Act::Live => false,
+            Act::Stop | Act::Sending(false) | Act::Tune(false) | Act::LastOne(true) | Act::Next(None) => false,
+            Act::Log(_) | Act::LogNow | Act::Erase | Act::Empty | Act::DecodeAgain | Act::Forget | Act::Live => false,
             Act::Set(m) => m.keys().any(|k| !HARMLESS.contains(&k.as_str())),
             _ => true,
         }
@@ -173,6 +178,16 @@ impl Act {
             Act::Answer { at, text, hz, snr, dt, late } => {
                 let mode = e.config().mode;
                 e.answer(at, &Heard { late, ..Heard::in_mode(Decode { text, dt, hz, snr }, mode) }, may_send);
+            }
+            Act::Next(None) => e.lock().next = None,
+            Act::Next(Some(said)) => {
+                let busy = |s: &crate::station::Station| !s.is_fox() && s.sequence.with().is_some();
+                let mut s = e.lock();
+                if busy(&s) {
+                    return s.answer_after_this(said, now);
+                }
+                drop(s);
+                e.answer(said.at, &said.heard(), may_send);
             }
             Act::CallCq => e.lock().call_cq(now),
             Act::Choose { step, at_once: true } => e.lock().choose_now(step, now),
@@ -197,6 +212,7 @@ impl Act {
             }
             Act::LogNow => e.lock().log_now(now),
             Act::Erase => e.lock().erase(),
+            Act::Empty => e.lock().for_you.lines.clear(),
             Act::DecodeAgain => e.decode_again(),
             Act::Forget => e.forget(),
             Act::Live => e.back_to_live(),

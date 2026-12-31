@@ -11,6 +11,7 @@ pub mod decoder;
 pub mod directed;
 pub mod engine;
 pub mod fetch;
+pub mod for_you;
 pub mod fox;
 pub mod history;
 pub mod log;

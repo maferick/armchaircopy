@@ -557,6 +557,10 @@ impl Running {
             if !periods.is_empty() {
                 s.out[SCREEN as usize].push(&wire::pack(&periods));
             }
+            let lines = s.sent.for_you(&station, 100);
+            if !lines.is_empty() {
+                s.out[SCREEN as usize].push(&wire::pack(&lines));
+            }
         }
         let books = if s.out[BOOKS as usize].left() < FULL { s.sent.books(&station) } else { None };
         let left = s.out[FALL as usize].left();

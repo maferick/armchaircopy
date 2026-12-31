@@ -57,7 +57,51 @@ impl Texture {
     }
 }
 
+/// The list keeps at least this much, with what is above it.
+const LIST: f32 = 224.0;
+const LEAST: f32 = 110.0;
+/// Of the room for the waterfall and the list together.
+const USUAL: f32 = 0.356;
+const GRIP: f32 = 14.0;
+
+/// How high the waterfall is with its scale. `kept`: what the user made of it, or 0.
+pub fn high(room: f32, kept: f32) -> f32 {
+    let usual = (room * USUAL).clamp(LEAST, 360.0);
+    (if kept > 0.0 { kept } else { usual }).clamp(LEAST, (room - LIST).max(LEAST))
+}
+
 impl Window {
+    /// The height of now. The setting is in points of the normal size, so that another size of the letters changes
+    /// nothing about it.
+    pub fn fall_high(&self, ui: &Ui, config: &Config) -> f32 {
+        // The mouse can go far above the waterfall, and that is not the usual height.
+        let kept = self.pull.map_or(config.fall_high / ui.ctx().zoom_factor(), |p| p.max(1.0));
+        high(ui.available_height(), kept)
+    }
+
+    /// The line under the waterfall that makes it higher or lower.
+    pub fn grip(&mut self, ui: &mut Ui, now: f32) {
+        let c = pal(ui.ctx());
+        let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), GRIP), Sense::click_and_drag());
+        let held = r.hovered() || r.dragged();
+        let bar = Rect::from_center_size(rect.center(), vec2(52.0, 4.0));
+        ui.painter().rect_filled(bar, 2.0, if held { RING } else { c.off });
+        if r.dragged() {
+            // Beyond the limits it does not go on, but the mouse may come back.
+            self.pull = Some(self.pull.unwrap_or(now) + r.drag_delta().y);
+        }
+        if r.drag_stopped() {
+            self.pull = None;
+            let kept = now * ui.ctx().zoom_factor();
+            self.change(move |c| c.fall_high = kept);
+        }
+        if r.double_clicked() {
+            self.pull = None;
+            self.change(|c| c.fall_high = 0.0);
+        }
+        r.on_hover_cursor(egui::CursorIcon::ResizeVertical).on_hover_text(tr("Drag this for a taller or lower waterfall. A double click puts the usual height back."));
+    }
+
     pub fn waterfall(&mut self, ui: &mut Ui, s: &Station, config: &Config, height: f32) {
         let c = pal(ui.ctx());
         let mode = config.mode;

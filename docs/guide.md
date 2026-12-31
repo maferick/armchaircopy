@@ -16,15 +16,17 @@ No radio at hand? Choose **Listen to an example** in the menu. You then see a bu
 ## The screen
 
 - **At the top:** the mode, the band, the time in UTC, and a bar that fills up during each period. A period of FT8 takes 15 seconds, and one of FT4 takes 7.5. The other modes are behind **Slow**.
-- **The waterfall** shows the band. Each signal is a stripe. The red mark is the place where you send. While you send it stands still. In Settings, Look you can let it go on.
+- **The waterfall** shows the band. Each signal is a stripe. The red mark is the place where you send. While you send it stands still. In Settings, Look you can let it go on. Drag the grip under it to make it taller or lower; a double click there puts the usual height back.
 - **The list** opens with **All messages**: everything that was heard, with the newest at the bottom. Green calls CQ, and orange is for you. **Calling now** shows only the stations that you can answer. **Near you** shows what is said at the place that you listen to. **Contacts** shows whom you worked and called. In Settings, Look you choose which list the program opens with.
-- **On the right:** the switch for sending, and your contact. The large button is always the next thing to do.
-- **At the bottom right:** whether the sound is good and the clock is right.
+- **On the right:** the switch for sending with the loudness, and your contact. The large button is always the next thing to do.
+- **For you**, below your contact, keeps every message to you and every message that you sent, with the newest at the bottom. Red is what you sent, orange is your contact, and blue is another station that calls you. A click on a line chooses that station. The lines stay until you click **Empty** or close the program.
+- **At the bottom right:** how much the clock is off, and how loud the sound of the radio is. Green is good. When something is wrong, it says what.
+- **Larger or smaller?** In Settings, Look you choose Compact, Normal, Larger or Largest.
 
 ## Listening
 
 - Set the radio to **USB** (or USB data) and to the frequency at the top of the screen.
-- Turn the sound of the radio up or down until it says **Sound is good**.
+- Turn the sound of the radio up or down until **Sound** at the bottom right is green, such as Sound -18 dB.
 - Messages appear at the end of each period. Nothing after a minute? Look at "When something goes wrong" below.
 - **The list holds still** while you move the mouse over it, so that you click the station that you meant. New messages wait, and come as soon as the mouse is away or lies still.
 - **A sound when somebody calls you:** turn it on in Settings, Listening. It is off at first. It never goes to the device that you chose for sending. Is your radio on this PC in another way? Then check there that the sound does not go to it.
@@ -38,6 +40,8 @@ No radio at hand? Choose **Listen to an example** in the menu. You then see a bu
 3. If sending is off, click **Turn sending on**. The block at the top right is red as long as sending is on.
 
 The rest goes by itself: your report, their report, and the greeting. The list on the right shows how far you are. Click a line there to send that message next. **Stop after this contact** turns sending off when it is finished, only this time.
+
+**Does somebody else call you meanwhile?** That station is blue under **For you**. Click **Answer** there, and it is answered as soon as your contact is done. Click once more to take that back.
 
 **Is the CQ not for you?** Some stations ask for a part of the world, such as CQ DX or CQ NA. If that is probably not you, the program asks before it answers. You can answer anyway. For CQ POTA or CQ SOTA it does not ask: everybody may answer those. In Settings, Contacts you can turn this question off.
 

@@ -84,9 +84,14 @@ impl ClockCheck {
         (all.len() >= STATIONS).then(|| all[all.len() / 2] - USUAL_S)
     }
 
-    pub fn verdict(&self, now: Ms) -> Verdict {
+    /// How many seconds this PC is fast, as far as anybody can say. Negative: slow.
+    pub fn fast(&self, now: Ms) -> Option<f32> {
         let server = self.server.filter(|(at, _)| (0..FRESH_MS).contains(&(now - at))).map(|(_, fast)| fast);
-        match server.or(self.searched).or_else(|| self.by_the_stations()) {
+        server.or(self.searched).or_else(|| self.by_the_stations())
+    }
+
+    pub fn verdict(&self, now: Ms) -> Verdict {
+        match self.fast(now) {
             None => Verdict::Unknown,
             Some(fast) if fast.abs() < TOO_FAR_S => Verdict::Good,
             Some(fast) => Verdict::Off(fast),

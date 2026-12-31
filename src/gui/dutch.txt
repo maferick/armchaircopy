@@ -291,14 +291,42 @@ No sound
 Geen geluid
 Waiting for sound
 Wacht op geluid
-The sound is silent
-Het geluid is stil
-The sound is too loud
-Het geluid is te hard
-Sound is good
-Geluid is goed
-Clock is right
-Klok loopt gelijk
+The sound is silent ({} dB)
+Het geluid is stil ({} dB)
+The sound is too loud ({} dB)
+Het geluid is te hard ({} dB)
+Sound {} dB
+Geluid {} dB
+Clock {} s
+Klok {} s
+How loud the sound of the radio is at its loudest. 0 dB is the most there can be, and further below 0 is softer. The program needs it between -75 and -1 dB.
+Hoe hard het geluid van de radio op zijn hardst is. 0 dB is het meeste dat kan, en verder onder 0 is zachter. Het programma heeft het nodig tussen -75 en -1 dB.
+How many seconds the clock is off: + is fast, - is slow. Up to half a second is fine for these modes.
+Hoeveel seconden de klok ernaast zit: + is voor, - is achter. Tot een halve seconde is goed voor deze modes.
+Empty
+Leeg
+Takes these lines away. The big list and the log stay as they are.
+Haalt deze regels weg. De grote lijst en het log blijven zoals ze zijn.
+Who calls you, and what you send, is kept here.
+Wie jou roept, en wat je zendt, blijft hier staan.
+Answer
+Antwoord
+Next
+Straks
+Answers {} now.
+Beantwoordt {} nu.
+Answers {} as soon as this contact is done.
+Beantwoordt {} zodra deze verbinding klaar is.
+{} is answered as soon as this contact is done.
+{} krijgt antwoord zodra deze verbinding klaar is.
+{} is answered as soon as this contact is done. Click to take that back.
+{} krijgt antwoord zodra deze verbinding klaar is. Klik om dat terug te nemen.
+After this contact {} is answered.
+Na deze verbinding krijgt {} antwoord.
+{} called you during the last contact, and is answered now.
+{} riep je tijdens de vorige verbinding, en krijgt nu antwoord.
+Drag this for a taller or lower waterfall. A double click puts the usual height back.
+Sleep hieraan voor een hogere of lagere waterval. Dubbelklikken zet de gewone hoogte terug.
 Clock not checked yet
 Klok nog niet nagekeken
 Calling now
@@ -432,7 +460,7 @@ Een vaste toon om een antenne mee af te stemmen. Stopt vanzelf na 12 seconden.
 Turn sending on first
 Zet eerst zenden aan
 Send a text
-Zend een tekst
+Zend tekst
 Call a station
 Roep een station
 "{}" goes out once, instead of your next message.
@@ -543,8 +571,8 @@ The report that you give. Drag it, or click and type.
 Het rapport dat je geeft. Sleep, of klik en typ.
 They hear you at
 Zij horen jou op
-Your messages, in order. Click one to send it next.
-Je berichten, op volgorde. Klik er een aan om die als volgende te zenden.
+Click to send this message next.
+Klik om dit bericht als volgende te zenden.
 (the report)
 (het rapport)
 This contact is complete and in the log.
@@ -556,7 +584,7 @@ Klik op het bericht dat nu uit moet.
 Goes out at {}.
 Gaat uit om {}.
 Sent {} of at most {} times. Next at {}.
-{} van hoogstens {} keer verzonden. Volgende om {}.
+{} van hoogstens {} keer verzonden. Weer om {}.
 Turn sending on
 Zet zenden aan
 Stop calling
@@ -1250,7 +1278,7 @@ CQ is voor
 Up to four letters, such as DX or POTA, or three digits.
 Hoogstens vier letters, zoals DX of POTA, of drie cijfers.
 Texts of at most 13 characters that you can pick under "Send a text".
-Teksten van hoogstens 13 tekens die je kunt kiezen bij "Zend een tekst".
+Teksten van hoogstens 13 tekens die je kunt kiezen bij "Zend tekst".
 too long, or a sign that FT8 does not have
 te lang, of een teken dat FT8 niet heeft
 Add
@@ -1391,8 +1419,8 @@ Light
 Licht
 Dark
 Donker
-Normal size
-Normale grootte
+Compact
+Compact
 Larger
 Groter
 Largest
@@ -2402,8 +2430,8 @@ Goes to the radio on {}.
 Gaat naar de radio op {}.
 Only somebody at {} can turn it on. There is a tick for that in its settings, Remote control.
 Alleen iemand bij {} kan dit aanzetten. Daar is een vinkje voor in de instellingen op die pc, Op afstand.
-Clock of {} is right
-Klok van {} loopt gelijk
+Clock of {} {} s
+Klok van {} {} s
 Clock of {} is not checked yet
 Klok van {} nog niet gecontroleerd
 The clock of {} is {} too {}. {}

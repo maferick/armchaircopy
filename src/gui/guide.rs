@@ -62,7 +62,7 @@ impl Window {
                     if l.contains(&format!("**{}**", tr("Who hears me"))) {
                         ui.horizontal(|ui| {
                             ui.add_space(24.0);
-                            self.who_hears_me(ui, config);
+                            self.who_hears_me(ui, config, &format!("{}  Who hears me", egui_phosphor::regular::ARROW_SQUARE_OUT));
                         });
                     }
                 }

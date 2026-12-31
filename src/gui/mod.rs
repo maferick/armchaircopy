@@ -5,6 +5,8 @@ mod contact;
 mod directed;
 mod emblem;
 mod files;
+mod foot;
+mod for_you;
 mod guide;
 mod heard;
 mod hold;
@@ -39,7 +41,7 @@ use armchaircopy::callers::{Caller, callers};
 use armchaircopy::config::{Config, List, SourceKind};
 use armchaircopy::contact::Heard;
 use armchaircopy::contest::Activity;
-use armchaircopy::engine::{Engine, Options, SILENT_DB};
+use armchaircopy::engine::{Engine, Options};
 use armchaircopy::message::is_whole_call;
 use armchaircopy::mode::Mode;
 use armchaircopy::places::{self, is_unusual, read_short};
@@ -49,6 +51,7 @@ use armchaircopy::station::Station;
 use armchaircopy::time::{self, Ms};
 use armchaircopy::update::HandOver;
 use armchaircopy::update::release::TRIAL;
+use foot::Light;
 use settings::Page;
 use theme::*;
 use words::{rich, tr};
@@ -99,6 +102,12 @@ pub struct Window {
     list: List,
     /// The keys up and down in a list of messages: so many further. Done when that list is drawn.
     walk: i32,
+    /// The line that was clicked in "For you". Its station can be gone from the lists.
+    from_line: Option<(Ms, Heard)>,
+    /// The last line there on the last screen.
+    newest_line: Option<(Ms, u64)>,
+    /// How high the waterfall is while the mouse pulls at it.
+    pull: Option<f32>,
     /// The last period on the last screen.
     newest: Option<Ms>,
     /// Whether this station was an expedition on the last screen.
@@ -189,6 +198,9 @@ impl Window {
             before: None,
             list: c.first_list,
             walk: 0,
+            from_line: None,
+            newest_line: None,
+            pull: None,
             newest: None,
             was_fox: false,
             only_cq: false,
@@ -307,8 +319,9 @@ impl Window {
             }
             egui::Panel::bottom("footer").exact_size(40.0).frame(bar(18, 4)).show(ui, |ui| self.footer(ui, &s, &config));
             // The switch for sending is there in every view.
+            let wide = (ui.available_width() * 0.306).clamp(336.0, 380.0);
             egui::Panel::right("contact")
-                .exact_size(336.0)
+                .exact_size(wide)
                 .resizable(false)
                 .show_separator_line(false)
                 .frame(egui::Frame::new().fill(c.panel).inner_margin(egui::Margin { left: 4, right: 18, top: 4, bottom: 10 }))
@@ -552,27 +565,21 @@ impl Window {
                 if far.is_none() && ui.add(egui::Button::new(tr(ear)).selected(listening)).on_hover_text(tr(hint)).clicked() {
                     self.work(move |e, _| e.listen(!listening));
                 }
-                let (text, color) = match s.level_db {
-                    _ if !listening && !s.recording => ("Not listening", c.warn_text),
-                    _ if s.trouble.is_some() || config.source == SourceKind::None && !s.recording => ("No sound", c.warn_text),
-                    None => ("Waiting for sound", c.muted),
-                    Some(db) if db < SILENT_DB => ("The sound is silent", c.warn_text),
-                    Some(db) if db > -1.0 => ("The sound is too loud", c.warn_text),
-                    Some(_) => ("Sound is good", c.good_text),
-                };
-                ui.label(rich(text).color(color));
+                let source = s.trouble.is_none() && (config.source != SourceKind::None || s.recording);
+                let (text, light) = foot::sound(listening || s.recording, source, s.level_db);
+                let hint = "How loud the sound of the radio is at its loudest. 0 dB is the most there can be, and further below 0 is softer. The program needs it between -75 and -1 dB.";
+                let r = ui.label(rich(text).color(light.color(c))).on_hover_text(tr(hint));
+                // The lamps stay where they are when the number gets shorter.
+                ui.add_space((if light == Light::Good { 88.0 } else { 0.0 } - r.rect.width()).max(0.0));
                 if let Some(db) = s.level_db {
                     lamps(ui, db, 12);
                 }
                 ui.add_space(16.0);
-                let clock = if s.clock_is_good(self.now()) { ("Clock is right", c.good_text) } else { ("Clock not checked yet", c.muted) };
-                if s.clock_warning(self.now()).is_none() && !s.recording {
-                    let text = match &far {
-                        Some(name) if clock.1 == c.good_text => format!("Clock of {name} is right"),
-                        Some(name) => format!("Clock of {name} is not checked yet"),
-                        None => clock.0.into(),
-                    };
-                    ui.label(rich(text).color(clock.1));
+                if !s.recording {
+                    let (now, clock) = (self.now(), &s.clock);
+                    let (text, light) = foot::clock(clock.fast(now), clock.verdict(now), far.as_deref());
+                    let hint = "How many seconds the clock is off: + is fast, - is slow. Up to half a second is fine for these modes.";
+                    ui.label(rich(text).color(light.color(c))).on_hover_text(tr(hint));
                 }
                 self.footer_left(ui, s, config);
             });
@@ -614,15 +621,20 @@ impl Window {
     }
 
     fn main(&mut self, ui: &mut Ui, s: &Station, config: &Config, callers: &[Caller]) {
-        let height = (ui.available_height() * 0.27).clamp(110.0, 260.0);
+        let height = self.fall_high(ui, config);
         let lost = self.is_lost();
         ui.scope(|ui| {
             if lost {
                 ui.disable();
             }
+            ui.spacing_mut().item_spacing.y = 0.0;
             self.waterfall(ui, s, config, height);
         });
-        ui.add_space(6.0);
+        // It is of this PC, so it works without a line as well.
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            self.grip(ui, height);
+        });
         if lost {
             self.seen_until(ui);
             ui.disable();
@@ -692,7 +704,7 @@ impl Window {
     /// The chosen station may have called again, and then its newest message counts. Whoever calls this
     /// station is chosen without a click, but never in the middle of something else.
     fn follow_selected(&mut self, s: &Station, callers: &[Caller]) {
-        let in_callers = self.list == List::Callers;
+        let in_callers = self.list == List::Callers && self.selected.as_ref().is_none_or(|x| self.from_line.as_ref() != Some(x));
         let newest = s.periods.back().map(|p| p.at);
         let came = std::mem::replace(&mut self.newest, newest) != newest;
         if let Some((at, h)) = &self.selected {
@@ -858,7 +870,19 @@ mod tests {
         ctx: Context,
         window: Window,
         time: f64,
+        step: f64,
         height: f32,
+        size: f32,
+        /// The texts on the last screen, and where they are.
+        texts: Vec<(String, Rect)>,
+    }
+
+    fn read(shape: &egui::Shape, clip: Rect, texts: &mut Vec<(String, Rect)>) {
+        match shape {
+            egui::Shape::Vec(all) => all.iter().for_each(|s| read(s, clip, texts)),
+            egui::Shape::Text(t) if clip.contains(t.visual_bounding_rect().center()) => texts.push((t.galley.text().into(), t.visual_bounding_rect())),
+            _ => (),
+        }
     }
 
     impl Hands {
@@ -876,15 +900,15 @@ mod tests {
             engine.lock().history = Default::default();
             let mut window = Window::new(engine);
             window.welcome = false;
-            let mut h = Hands { ctx, window, time: 0.0, height: 800.0 };
+            let mut h = Hands { ctx, window, time: 0.0, step: 0.1, height: 800.0, size: 1.0, texts: vec![] };
             (0..3).for_each(|_| h.frame(vec![]));
             h
         }
 
         fn frame(&mut self, events: Vec<Event>) {
-            self.time += 0.1;
+            self.time += self.step;
             let input = RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1240.0, self.height))),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1240.0, self.height) / self.size)),
                 time: Some(self.time),
                 focused: true,
                 events,
@@ -892,6 +916,32 @@ mod tests {
             };
             let mut out = self.ctx.run_ui(input, |ui| self.window.draw(ui));
             out.textures_delta.clear();
+            self.texts.clear();
+            out.shapes.iter().for_each(|s| read(&s.shape, s.clip_rect, &mut self.texts));
+        }
+
+        /// Where a text that ends like this is.
+        fn find(&self, text: &str) -> Option<Rect> {
+            self.texts.iter().find(|(t, _)| t.trim_end().ends_with(text)).map(|(_, r)| *r)
+        }
+
+        fn at(&self, text: &str) -> Pos2 {
+            self.find(text).unwrap_or_else(|| panic!("no \"{text}\" on the screen: {:?}", self.texts)).center()
+        }
+
+        fn press(&mut self, text: &str) {
+            let p = self.at(text);
+            self.click(p.x, p.y);
+        }
+
+        /// Pulls with the mouse, and lets go.
+        fn drag(&mut self, from: Pos2, to: Pos2) {
+            let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+            self.frame(vec![Event::PointerMoved(from)]);
+            self.frame(vec![button(from, true)]);
+            (1..=4).for_each(|i| self.frame(vec![Event::PointerMoved(from + (to - from) * i as f32 / 4.0)]));
+            self.frame(vec![button(to, false)]);
+            self.frame(vec![Event::PointerMoved(pos2(5.0, 5.0))]);
         }
 
         fn key(&mut self, modifiers: Modifiers, key: Key) {
@@ -1077,7 +1127,7 @@ mod tests {
         assert_eq!(shown(&h), all);
         // The search.
         let top = h.window.list_at.unwrap().min;
-        h.click(860.0, top.y - 18.0);
+        h.press("Find a call sign");
         h.write("k1");
         h.frame(vec![]);
         assert_eq!((h.window.past.find.as_str(), shown(&h).len()), ("K1", 3));
@@ -1160,17 +1210,22 @@ mod tests {
         h.key(Modifiers::NONE, Key::S);
         assert_eq!(asked(&h), [Act::CallCq, Act::Sending(true)]);
         // The button for sending, and the one for CQ under it.
-        h.click(1175.0, 143.0);
-        h.click(1000.0, 305.0);
+        h.press("Turn on");
+        h.press("Call CQ");
         assert_eq!(asked(&h), [Act::Sending(true), Act::CallCq]);
         // The modes at the top.
         h.click(340.0, 28.0);
         assert_eq!(asked(&h), [Act::Mode(Mode::Ft4)]);
 
         let m = steering(&mut h, Line::Lost(6000));
-        for at in [(1175.0, 143.0), (1000.0, 305.0), (340.0, 28.0), (480.0, 28.0), (400.0, 200.0), (60.0, 780.0), (935.0, 400.0), (1010.0, 400.0)] {
+        for text in ["Turn on", "Call CQ", "Tone", "Send a text", "Call a station", "Who hears me", "Empty"] {
+            h.press(text);
+        }
+        for at in [(340.0, 28.0), (480.0, 28.0), (400.0, 200.0), (60.0, 780.0)] {
             h.click(at.0, at.1);
         }
+        let loudness = h.at("Loudness");
+        h.click(loudness.x + 90.0, loudness.y);
         assert!(asked(&h).is_empty());
         // A key is refused, and the note says why.
         let was = m.config();
@@ -1185,10 +1240,210 @@ mod tests {
         // When it was on, there is a button for it too.
         m.lock().switch.set(true, time::now());
         h.frame(vec![]);
-        h.click(950.0, 218.0);
+        h.press("Turn off");
         assert_eq!(asked(&h), [Act::Sending(false)]);
         // Nothing of this went to the program on this PC.
         assert!(!h.window.own.lock().switch.is_on() && h.window.own.config().mode == Mode::Ft8);
+    }
+
+    /// A period with these messages in it, so many periods ago.
+    fn hears(h: &Hands, ago: i64, texts: &[&str]) -> Ms {
+        let at = Mode::Ft8.period_of(time::now()) - ago * Mode::Ft8.period_ms();
+        let heard = |t: &&str| Heard::new(armchaircopy::decoder::Decode { text: t.to_string(), dt: 0.1, hz: 900.0, snr: -9.0 });
+        h.window.engine.lock().heard(at, texts.iter().map(heard).collect(), at + 14_000);
+        at
+    }
+
+    #[test]
+    fn the_lines_for_you_answer_choose_and_go() {
+        let mut h = Hands::opens_with(List::All);
+        assert!(h.find("Who calls you, and what you send, is kept here.").is_some());
+        let at = hears(&h, 2, &["CQ K1ABC FN42", "PA0BWL W9XYZ EN37", "PA0BWL JA1XYZ PM95"]);
+        let answers = |h: &Hands| h.texts.iter().filter(|(t, _)| t == "Answer").map(|(_, r)| r.center()).collect::<Vec<_>>();
+        let with = |h: &Hands| h.window.engine.lock().sequence.with().map(|w| w.call.clone());
+        (0..3).for_each(|_| h.frame(vec![]));
+        assert_eq!(answers(&h).len(), 2);
+
+        // A click on a line chooses that station, whatever list is there, and answers nobody.
+        for list in [List::All, List::Callers, List::Here, List::Contacts] {
+            h.window.list = list;
+            h.frame(vec![]);
+            for call in ["W9XYZ", "JA1XYZ"] {
+                let line = answers(&h)[usize::from(call == "JA1XYZ")];
+                h.click(line.x - 100.0, line.y);
+                (0..2).for_each(|_| h.frame(vec![]));
+                let (when, chosen) = h.window.selected.clone().unwrap();
+                assert_eq!((when, chosen.message.from()), (at, Some(call)), "{list:?}");
+                assert_eq!(with(&h), None);
+            }
+        }
+        // Without a contact the button answers at once. The other one is for after the contact, and can be taken back.
+        let p = answers(&h)[0];
+        h.click(p.x, p.y);
+        assert_eq!(with(&h).as_deref(), Some("W9XYZ"));
+        h.frame(vec![]);
+        let next = |h: &Hands| h.window.engine.lock().next.as_ref().map(|n| n.text.clone());
+        assert_eq!(answers(&h).len(), 1, "the station of the contact has no button");
+        h.press("Answer");
+        assert_eq!((with(&h).as_deref(), next(&h).as_deref()), (Some("W9XYZ"), Some("PA0BWL JA1XYZ PM95")));
+        h.frame(vec![]);
+        assert!(h.find("After this contact JA1XYZ is answered.").is_some());
+        h.press("  Next");
+        assert_eq!(next(&h), None);
+        assert!(!h.window.engine.lock().switch.is_on(), "sending is a button of its own");
+
+        // They stay when the lists are emptied, and go with their own button. That leaves the lists.
+        h.window.engine.lock().erase();
+        h.frame(vec![]);
+        assert!(h.find("PA0BWL JA1XYZ PM95").is_some());
+        hears(&h, 1, &["PA0BWL G4ABC IO91"]);
+        h.frame(vec![]);
+        h.press("Empty");
+        h.frame(vec![]);
+        let s = h.window.engine.lock();
+        assert!(s.for_you.lines.is_empty() && s.periods.len() == 1);
+    }
+
+    #[test]
+    fn the_newest_line_for_you_stays_in_sight() {
+        let mut h = Hands::opens_with(List::All);
+        for i in (2..60).rev() {
+            hears(&h, i, &[&format!("PA0BWL K{}ABC FN42", i % 10)]);
+            h.frame(vec![Event::PointerMoved(pos2(5.0, 5.0))]);
+        }
+        let panel = |h: &Hands| h.find("For you").unwrap().left();
+        let last = |h: &Hands, text: &str| h.texts.iter().any(|(t, r)| t == text && r.left() > panel(h));
+        (0..3).for_each(|_| h.frame(vec![]));
+        assert!(last(&h, "PA0BWL K2ABC FN42") && !last(&h, "PA0BWL K1ABC EN37"));
+        // Also after somebody looked further back.
+        let over = pos2(1100.0, 700.0);
+        h.frame(vec![Event::PointerMoved(over)]);
+        h.frame(vec![Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, 400.0), source: egui::MouseWheelSource::Wheel, phase: egui::TouchPhase::Move, modifiers: Modifiers::NONE }]);
+        (0..20).for_each(|_| h.frame(vec![]));
+        hears(&h, 1, &["PA0BWL W9XYZ EN37"]);
+        (0..3).for_each(|_| h.frame(vec![]));
+        assert!(!last(&h, "PA0BWL W9XYZ EN37"), "it holds still under the mouse");
+        h.frame(vec![Event::PointerMoved(pos2(5.0, 5.0))]);
+        (0..20).for_each(|_| h.frame(vec![]));
+        assert!(last(&h, "PA0BWL W9XYZ EN37"));
+    }
+
+    #[test]
+    fn the_waterfall_can_be_pulled_higher() {
+        let mut h = Hands::opens_with(List::All);
+        // The buttons of the lists are right under it.
+        let below = |h: &Hands| h.at("Calling now").y;
+        let grip = |h: &Hands| pos2(430.0, below(h) - 31.0);
+        let usual = below(&h);
+        let (from, y) = (grip(&h), usual);
+        h.drag(from, from + vec2(0.0, 80.0));
+        assert!((below(&h) - y - 80.0).abs() < 1.0, "{} after {y}", below(&h));
+        let kept = h.config().fall_high;
+        assert!(kept > 300.0);
+        // It goes on from there, and never so far that there is no list, or no waterfall.
+        for far in [2000.0, -2000.0] {
+            let from = grip(&h);
+            h.drag(from, from + vec2(0.0, far));
+            let kept = h.config().fall_high;
+            if far > 0.0 { assert!(760.0 - below(&h) > 170.0 && kept > 380.0, "{kept}") } else { assert_eq!(kept, 110.0) }
+        }
+        // Another size of the letters leaves its height on the screen alone.
+        let from = grip(&h);
+        h.drag(from, from + vec2(0.0, 150.0));
+        let kept = h.config().fall_high;
+        assert_eq!(waterfall::high(690.0, kept), kept);
+        // Two quick clicks put the usual height back.
+        h.step = 0.02;
+        let p = grip(&h);
+        h.click(p.x, p.y);
+        h.click(p.x, p.y);
+        h.frame(vec![]);
+        assert!(h.config().fall_high == 0.0 && (below(&h) - usual).abs() < 0.1);
+        // In a low window the list keeps its room, whatever was chosen.
+        assert_eq!(waterfall::high(500.0, 900.0), 276.0);
+        assert!(waterfall::high(500.0, 0.0) < 200.0 && waterfall::high(2000.0, 0.0) == 360.0);
+    }
+
+    #[test]
+    fn the_loudness_is_one_setting() {
+        let mut h = Hands::new();
+        let slide = |h: &mut Hands, text: &str, part: f32| {
+            let r = h.find(text).unwrap();
+            h.click(r.right() + 8.0 + part * 200.0, r.center().y);
+            h.frame(vec![]);
+        };
+        // Sending off, on, and with a contact: always there, and the same number in Settings.
+        assert_eq!(h.config().level(), 0.5);
+        slide(&mut h, "Loudness", 0.2);
+        let first = h.config().level();
+        assert!(first < 0.4 && h.config().send_level == first, "{first}");
+        let shown = |h: &Hands, level: f32| h.texts.iter().filter(|(t, _)| *t == format!("{:.0}", level * 100.0)).count();
+        assert_eq!(shown(&h, first), 1);
+        h.window.engine.lock().set_sending(true, time::now());
+        h.frame(vec![]);
+        slide(&mut h, "Loudness", 0.7);
+        let second = h.config().level();
+        assert!(second > 0.5, "{second}");
+        h.window.draft.pretend = Some(Default::default());
+        h.window.engine.pretend(Config { send_to: armchaircopy::config::SendTo::ShackPatch, ..h.config() });
+        h.window.open_settings(Page::Sending);
+        (0..3).for_each(|_| h.frame(vec![]));
+        assert_eq!(shown(&h, second), 2, "in the card and on the page");
+        h.window.view = View::Main;
+        // Each band its own, when the user wants that.
+        h.window.engine.change(|c| c.levels_by_band = true);
+        h.frame(vec![]);
+        slide(&mut h, "Loudness", 0.3);
+        let on_20 = h.config().level();
+        h.window.engine.choose_frequency(7_074_000);
+        h.frame(vec![]);
+        slide(&mut h, "Loudness", 0.8);
+        assert!(h.config().level() > on_20);
+        h.window.engine.choose_frequency(14_074_000);
+        assert_eq!(h.config().level(), on_20);
+        // While the tone is on, it is about the tone.
+        let now = time::now();
+        h.window.engine.lock().on_air = Some(armchaircopy::station::OnAir { what: "a tone".into(), since: now, until: now + 60_000, tuning: true });
+        h.frame(vec![]);
+        slide(&mut h, "Loudness of the tone", 0.1);
+        assert!(h.config().tuning_level() < 0.4 && h.config().level() == on_20);
+    }
+
+    #[test]
+    fn compact_leaves_normal_alone() {
+        let places = |h: &Hands| h.texts.clone();
+        let mut h = Hands::opens_with(List::All);
+        assert_eq!((h.config().size, settings::SIZES[1]), (1.0, (1.0, "Normal")));
+        hears(&h, 1, &["PA0BWL W9XYZ EN37"]);
+        (0..3).for_each(|_| h.frame(vec![]));
+        let normal = places(&h);
+        let (size, name) = settings::SIZES[0];
+        assert_eq!((size, name), (0.84, "Compact"));
+        // Chosen in Settings, it counts at once, and it is one that is kept.
+        h.window.draft.pretend = Some(Default::default());
+        h.window.open_settings(Page::Look);
+        (0..3).for_each(|_| h.frame(vec![]));
+        h.press("Compact");
+        assert_eq!(h.config().size, size);
+        let mut kept = h.config();
+        kept.repair();
+        assert_eq!(kept.size, size);
+        h.size = size;
+        h.window.view = View::Main;
+        (0..3).for_each(|_| h.frame(vec![]));
+        let row = |t: &[(String, Rect)]| t.iter().find(|(t, _)| t == "PA0BWL W9XYZ EN37").unwrap().1.height();
+        assert!((h.ctx.zoom_factor() - size).abs() < 0.001);
+        assert!(row(&places(&h)) * size < row(&normal) * 0.9, "smaller letters on the glass");
+        // And back.
+        h.window.change(|c| c.size = 1.0);
+        h.frame(vec![]);
+        h.size = 1.0;
+        (0..4).for_each(|_| h.frame(vec![]));
+        let now = places(&h);
+        let still = |t: &str| normal.iter().find(|(x, _)| x == t) == now.iter().find(|(x, _)| x == t);
+        for text in ["PA0BWL W9XYZ EN37", "Call CQ", "Loudness", "Calling now", "For you", "Empty", "Who hears me"] {
+            assert!(still(text), "{text}");
+        }
     }
 
     #[test]
@@ -1510,8 +1765,8 @@ mod tests {
         (0..5).for_each(|_| h.frame(vec![]));
         assert!(opened(&h).is_empty(), "nothing opens by itself");
         let map = "https://pskreporter.info/pskmap.html#preset&callsign=PA0BWL&txrx=tx&timerange=3600".to_string();
-        // Below the contact, on a line of its own.
-        assert_eq!(find(&mut h, 960.0, 345..470), std::slice::from_ref(&map));
+        // Below the contact.
+        assert_eq!(find(&mut h, 1150.0, 345..470), std::slice::from_ref(&map));
         // And in the guide, right after the advice. On this screen the whole guide fits.
         (h.window.view, h.height) = (View::Guide, 6000.0);
         h.frame(vec![]);
@@ -1519,7 +1774,7 @@ mod tests {
         h.height = 800.0;
         h.window.view = View::Main;
         h.window.engine.pretend(Config { call: String::new(), ..h.config() });
-        assert!(find(&mut h, 960.0, 345..470).is_empty());
+        assert!(find(&mut h, 1150.0, 345..470).is_empty());
     }
 
     #[test]
@@ -1549,7 +1804,7 @@ mod tests {
         }
         // A click in the list picks somebody too.
         let texts = |h: &Hands| h.window.engine.lock().fox.line.iter().map(|l| l.call.clone()).collect::<Vec<_>>();
-        (34..48).for_each(|y| h.click(300.0, y as f32 * 10.0));
+        h.press("W9XYZ");
         assert_eq!(texts(&h), ["G4ABC", "K1ABC", "W9XYZ"]);
         h.key(Modifiers::NONE, Key::Escape);
         assert!(!h.window.engine.lock().fox.on && texts(&h).is_empty());

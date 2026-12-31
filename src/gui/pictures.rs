@@ -67,6 +67,33 @@ const WEAK: [&[Signal]; 2] = [
     &[("CQ G4ABC/P IO91", 1402.0, -21.8, 0.2), ("CQ KA1ABC FN42", 2680.0, -22.0, 0.3), ("PA3XYZ GM4ABC -20", 2150.0, -22.0, 0.1)],
 ];
 
+/// The same band with more on it: before, between, and when K1ABC answers and JA1XYZ calls too.
+const BUSY: [&[Signal]; 3] = [
+    &[
+        ("CQ K1ABC FN42", 742.0, -9.0, 0.1),
+        ("G4ABC W9XYZ -14", 1105.0, -12.0, 0.2),
+        ("CQ DX GM4ABC IO85", 1893.0, 3.0, 0.1),
+        ("KA1ABC G4ABC/P R-08", 2320.0, -14.0, 0.3),
+        ("CQ JA1XYZ PM95", 402.0, -16.0, 0.2),
+        ("W9XYZ PA3XYZ AA11", 1402.0, -6.0, 0.0),
+    ],
+    &[
+        ("W9XYZ G4ABC R-17", 1105.0, -8.0, 0.2),
+        ("G4ABC/P KA1ABC RR73", 2320.0, -5.0, 0.1),
+        ("CQ PA3XYZ AA11", 2611.0, 6.0, 0.1),
+        ("JA1XYZ W9XYZ EN37", 1750.0, -12.0, 0.1),
+        ("CQ G4ABC/P IO91", 620.0, -15.0, 0.3),
+    ],
+    &[
+        ("PA0BWL K1ABC -13", 742.0, -9.0, 0.1),
+        ("G4ABC W9XYZ RR73", 1105.0, -11.0, 0.2),
+        ("CQ DX GM4ABC IO85", 1893.0, 2.0, 0.1),
+        ("KA1ABC G4ABC/P 73", 2320.0, -13.0, 0.4),
+        ("PA0BWL JA1XYZ PM95", 402.0, -16.0, 0.2),
+        ("W9XYZ PA3XYZ -08", 1402.0, -6.0, 0.0),
+    ],
+];
+
 struct Noise(u32);
 
 impl Noise {
@@ -107,6 +134,8 @@ struct Studio {
     folder: std::path::PathBuf,
     language: Language,
     start: Ms,
+    /// The size of everything, for a look at all screens in another one.
+    size: Option<f32>,
     /// A click before the picture is taken, for a menu that has to be open.
     click: Option<Pos2>,
     /// The mouse is here in the picture, and this is heard after it came there.
@@ -114,7 +143,7 @@ struct Studio {
 }
 
 impl Studio {
-    fn new(folder: &Path, language: Language) -> Studio {
+    fn new((folder, size): (&Path, Option<f32>), language: Language) -> Studio {
         // Never run, so it touches no sound and no network. The settings file is never written.
         let engine = Engine::new(Options { config: folder.join("no-such-settings.json"), test: true, test_port: 47_000, exe: None, spot_server: None, wspr_server: None, update_server: None });
         let start = parse("20261228", "140500").expect("a real time");
@@ -125,8 +154,8 @@ impl Studio {
         let c = Config { call: "PA0BWL".into(), locator: "AA00aa".into(), source: SourceKind::ShackPatch, look: Look::Dark, dial: 14_074_000, send_hz: 1560.0, language, ..Config::default() };
         window.engine.lock().follow(&c);
         window.engine.pretend(c);
-        window.engine.lock().clock.server_says(start, 0.02);
-        Studio { window, decoder: best(), deeper: Deeper::new(), noise: Noise(99), folder: folder.into(), language, start, click: None, meanwhile: None }
+        window.engine.lock().clock.server_says(start, 0.12);
+        Studio { window, decoder: best(), deeper: Deeper::new(), noise: Noise(99), folder: folder.into(), language, start, size, click: None, meanwhile: None }
     }
 
     /// Puts one period of the band through the program. All stations are `off` seconds later than they should be.
@@ -169,11 +198,13 @@ impl Studio {
 
     fn picture(&mut self, name: &str) -> Result<()> {
         let ctx = Context::default();
-        theme::apply(&ctx, self.window.engine.config().look, 1.0);
+        // The window stays as large as it is, so at a smaller size there is more on it.
+        let size = self.size.unwrap_or(self.window.engine.config().size);
+        theme::apply(&ctx, self.window.engine.config().look, size);
         self.window.fall = Default::default();
         let mut painter = Painter::default();
         let input = |time| RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(SIZE[0] as f32, SIZE[1] as f32))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(SIZE[0] as f32, SIZE[1] as f32) / size)),
             time: Some(time),
             focused: true,
             ..RawInput::default()
@@ -199,7 +230,7 @@ impl Studio {
         painter.update(&mut out);
         let mut out = ctx.run_ui(input(5.5), |ui| self.window.draw(ui));
         painter.update(&mut out);
-        let image = painter.draw(&ctx, out, SIZE, 1.0);
+        let image = painter.draw(&ctx, out, SIZE, size);
         let path = self.folder.join(format!("{name}{}.png", if self.language == Language::Dutch { "-dutch" } else { "" }));
         let file = std::fs::File::create(&path).with_context(|| format!("cannot write {}", path.display()))?;
         let mut png = png::Encoder::new(std::io::BufWriter::new(file), SIZE[0] as u32, SIZE[1] as u32);
@@ -210,14 +241,40 @@ impl Studio {
     }
 }
 
-/// Draws every screen, in two languages.
-pub fn make(folder: &Path) -> Result<()> {
-    std::fs::create_dir_all(folder)?;
-    screens(folder, Language::English)?;
-    screens(folder, Language::Dutch)
+impl Studio {
+    /// A contact on a busier band, while a second station calls.
+    fn busy_band(&mut self) -> Result<()> {
+        let (t, period) = (self.start, Mode::Ft8.period_ms());
+        let mut s = Studio::new((&self.folder, self.size), self.language);
+        let ours = |s: &Studio, i: Ms| s.window.engine.lock().tick(t + i * period + 100);
+        s.hear(t, BUSY[0], 0.0);
+        s.hear(t + period, BUSY[1], 0.0);
+        s.hear(t + 2 * period, BUSY[0], 0.0);
+        {
+            let mut st = s.window.engine.lock();
+            st.set_sending(true, t);
+            let h = st.periods[2].heard.iter().find(|h| h.text == "CQ K1ABC FN42").context("the decoder missed the CQ")?.clone();
+            st.answer(t + 2 * period, &h, t + 3 * period - 500);
+        }
+        ours(&s, 3);
+        s.hear(t + 3 * period, BUSY[1], 0.0);
+        s.hear(t + 4 * period, BUSY[2], 0.0);
+        ours(&s, 5);
+        s.window.stopped_at = Some(t + 5 * period + 6000);
+        s.picture("for-you")?;
+        s.set(Config { size: super::settings::SIZES[0].0, ..s.window.engine.config() });
+        s.picture("main-compact")
+    }
 }
 
-fn screens(folder: &Path, language: Language) -> Result<()> {
+/// Draws every screen, in two languages.
+pub fn make(folder: &Path, size: Option<f32>) -> Result<()> {
+    std::fs::create_dir_all(folder)?;
+    screens((folder, size), Language::English)?;
+    screens((folder, size), Language::Dutch)
+}
+
+fn screens(folder: (&Path, Option<f32>), language: Language) -> Result<()> {
     let past = |call: &str, grid: &str, band: &str, day: &str, clock: &str, sent: &str, received: &str| Entry {
         call: call.into(),
         grid: Some(grid.into()),
@@ -291,7 +348,7 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     }
     s.window.list = List::Contacts;
     // The first line.
-    s.click = Some(pos2(300.0, 341.0));
+    s.click = Some(pos2(300.0, 412.0));
     let was = s.window.selected.clone();
     s.picture("contacts")?;
     s.window.selected = was;
@@ -436,6 +493,7 @@ fn screens(folder: &Path, language: Language) -> Result<()> {
     }
     s.window.stopped_at = Some(t + 3 * Mode::Ft8.period_ms() + 6000);
     s.picture("contact-sending-on")?;
+    s.busy_band()?;
 
     // An expedition that answers several stations at once, seen from both sides.
     let period = Mode::Ft8.period_ms();
@@ -627,7 +685,7 @@ mod tests {
     #[test]
     fn every_screen_can_be_drawn() {
         let folder = std::env::temp_dir().join(format!("armchaircopy-pictures-{}", std::process::id()));
-        make(&folder).unwrap();
+        make(&folder, None).unwrap();
         let names = [
             "main",
             "main-light",
@@ -660,6 +718,8 @@ mod tests {
             "clock-warning",
             "contact-sending-off",
             "contact-sending-on",
+            "for-you",
+            "main-compact",
             "log",
             "guide",
             "expedition-call",

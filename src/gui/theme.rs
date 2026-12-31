@@ -69,6 +69,8 @@ static DARK: Palette = Palette {
 pub const RING: Color32 = hex(0xB08D3C);
 pub const LAMP: Color32 = hex(0x3FAE5A);
 pub const AMBER: Color32 = hex(0xE39A1B);
+/// Somebody else than the station of the contact.
+pub const SKY: Color32 = hex(0x6AA8C6);
 /// Only for transmit.
 pub const RED: Color32 = hex(0xC8372D);
 

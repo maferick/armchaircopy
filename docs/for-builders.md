@@ -9,7 +9,7 @@ The other tests make their own recordings.
 
 `cargo build --release --locked`, `cargo test`, and `cargo test -p with-shackpatch both_ways` for
 the test with ShackPatch (two minutes). `python tools/build.py` makes the program to hand out. `--pictures <folder>`
-draws the screens and `--measure <WAV file>` measures the speed, both without a window.
+draws the screens (with `--pictures-size 0.84` as in Compact) and `--measure <WAV file>` measures the speed, both without a window.
 `python tools/installer.py` makes the installer from `tools/installer.iss`, the check sums, and the text of the release page. It needs Inno Setup 6.
 
 `python tools/options.py` makes [the list of options](../OPTIONS.md), and `python tools/notices.py` the list of other

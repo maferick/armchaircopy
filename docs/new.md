@@ -14,6 +14,19 @@ works in your home network, and through a VPN that you have.
 
 [How to set it up](guide.md#steering-from-another-pc), and [what keeps it safe](radio-control.md#steering-from-another-pc).
 
+**For you: your contact and your callers stay on the screen.** The panel on the right keeps every message to you and every message that you
+sent, while the band runs on in the big list. Somebody else who calls you during a contact is blue there, with a button **Answer**: that station
+is answered as soon as your contact is done. Without a contact it is answered at once. The lines go when you click **Empty**.
+[See it](../screenshots/for-you.png).
+
+**The waterfall is taller, and you choose how tall.** Drag the grip under it. A double click puts the usual height back.
+
+**The loudness is always at hand**, in the block at the top right where you turn sending on and off.
+
+**The clock and the sound are numbers now**, at the bottom right, such as Clock +0.1 s and Sound -18 dB. Green is good.
+
+**A fourth size, Compact**, in Settings, Look: everything a little smaller, so [more fits on the screen](../screenshots/main-compact.png).
+
 ## Version 0.5.4
 
 **No wrong call sign filled in.** When a weak station called somebody whom the program had not heard, it could show a call sign that it did

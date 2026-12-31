@@ -367,6 +367,8 @@ pub struct Config {
     pub mark_grid: bool,
     pub language: Language,
     pub fall: Fall,
+    /// How high the waterfall is, in points of the normal size. 0: as high as is usual.
+    pub fall_high: f32,
 
     /// This program's id in a ShackPatch station.
     pub id: String,
@@ -505,6 +507,7 @@ impl Default for Config {
             mark_grid: true,
             language: Language::English,
             fall: Fall::default(),
+            fall_high: 0.0,
             id: new_id(),
             station: None,
             line: None,
@@ -558,6 +561,7 @@ impl Config {
         fix(&mut self.text_size, 11.0, 28.0, 15.0);
         fix(&mut self.off_ppm, -100.0, 100.0, 0.0);
         fix(&mut self.off_hz, -1000.0, 1000.0, 0.0);
+        fix(&mut self.fall_high, 0.0, 4000.0, 0.0);
         fix(&mut self.fall.brightness, -1.0, 1.0, 0.0);
         fix(&mut self.fall.contrast, -1.0, 1.0, 0.0);
         fix(&mut self.fall.from_hz, 0.0, 2500.0, 0.0);

@@ -31,6 +31,9 @@ struct Cli {
     /// Draw pictures of the screens with pretend data in this folder, without opening a window, and stop.
     #[arg(long)]
     pictures: Option<PathBuf>,
+    /// With --pictures: all screens with everything this large. 1 is normal.
+    #[arg(long, value_name = "SIZE", requires = "pictures")]
+    pictures_size: Option<f32>,
     /// Measure how fast the program is, without opening a window: plays this WAV file for a minute.
     #[arg(long)]
     measure: Option<PathBuf>,
@@ -77,7 +80,7 @@ fn main() -> anyhow::Result<()> {
         return gui::measure::run(wav, cli.drawing_costs);
     }
     if let Some(folder) = cli.pictures {
-        return gui::pictures::make(&folder);
+        return gui::pictures::make(&folder, cli.pictures_size);
     }
     drop_own_console();
     let config = match (cli.config, cli.rig_name) {

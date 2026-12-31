@@ -88,9 +88,11 @@ pub fn wide(ui: &mut Ui, kind: Kind, enabled: bool, text: String, key: &str) -> 
 
 impl Window {
     pub fn contact(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
-        self.switch(ui, s);
+        self.switch(ui, s, config);
         ui.add_space(4.0);
+        let room = ui.available_height();
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            let top = ui.cursor().top();
             if s.to_log.is_some() || self.form.is_some() {
                 self.log_form(ui, s);
             }
@@ -102,6 +104,38 @@ impl Window {
                 self.progress(ui, s, config);
             }
             self.extras(ui, s, config);
+            // An expedition has the list of its callers, and in WSPR nobody calls.
+            if config.mode.has_contacts() && !s.is_fox() {
+                let used = ui.cursor().top() - top;
+                self.for_you(ui, s, (room - used - 2.0).max(super::for_you::LEAST));
+            }
+        });
+    }
+
+    /// The loudness of what goes out, or of the tone while that is on. The same setting as under Sending.
+    pub fn loudness(&mut self, ui: &mut Ui, s: &Station, config: &Config, on: bool) {
+        let c = pal(ui.ctx());
+        field_line(ui, |ui| {
+            if self.is_lost() {
+                ui.disable();
+            }
+            let tuning = s.on_air.as_ref().is_some_and(|a| a.tuning);
+            ui.label(rich(if tuning { "Loudness of the tone" } else { "Loudness" }).font(body(13.0)).color(if on { Color32::WHITE } else { c.muted }));
+            if on {
+                // Grey does not show on red.
+                let w = &mut ui.visuals_mut().widgets;
+                w.inactive.bg_fill = Color32::from_black_alpha(110);
+                w.inactive.fg_stroke.color = Color32::WHITE;
+                w.inactive.weak_bg_fill = c.panel;
+            }
+            let was = if tuning { config.tuning_level() } else { config.level() };
+            let mut percent = was * 100.0;
+            ui.spacing_mut().slider_width = (ui.available_width() - 66.0).max(60.0);
+            ui.add(egui::Slider::new(&mut percent, 0.0..=100.0).step_by(1.0).max_decimals(0).suffix(tr(" %")));
+            let level = percent / 100.0;
+            if (level - was).abs() > 0.001 {
+                self.change(move |c| if tuning { c.set_tuning_level(level) } else { c.set_level(level) });
+            }
         });
     }
 
@@ -112,20 +146,11 @@ impl Window {
         if self.is_lost() {
             ui.disable();
         }
-        if s.output.on_air() {
-            field_line(ui, |ui| {
-                let tuning = s.on_air.as_ref().is_some_and(|a| a.tuning);
-                ui.label(rich(if tuning { "Loudness of the tone" } else { "Loudness" }).font(body(13.0)).color(c.muted));
-                let was = if tuning { config.tuning_level() } else { config.level() };
-                let mut percent = was * 100.0;
-                ui.add(egui::Slider::new(&mut percent, 0.0..=100.0).step_by(1.0).max_decimals(0).suffix(tr(" %")));
-                let level = percent / 100.0;
-                if (level - was).abs() > 0.001 {
-                    self.change(move |c| if tuning { c.set_tuning_level(level) } else { c.set_level(level) });
-                }
-            });
-        }
         ui.horizontal_wrapped(|ui| {
+            // Four in a row.
+            ui.style_mut().text_styles.insert(egui::TextStyle::Button, body(14.0));
+            ui.spacing_mut().button_padding.x = 7.0;
+            ui.spacing_mut().item_spacing.x = 5.0;
             let tuning = s.on_air.as_ref().is_some_and(|a| a.tuning);
             let r = ui.add_enabled(s.switch.is_on() || tuning, Button::new(tr(if tuning { "Stop tone" } else { "Tone" })).selected(tuning));
             let r = r.on_hover_text(tr("A steady tone to tune an antenna with. It stops by itself after 12 seconds."));
@@ -143,7 +168,7 @@ impl Window {
                 }
             }
             if config.mode.has_contacts() {
-                self.who_hears_me(ui, config);
+                self.who_hears_me(ui, config, "Who hears me");
             }
         });
         if let Some(text) = &s.free {
@@ -183,9 +208,9 @@ impl Window {
     }
 
     /// The way to the map of PSK Reporter, with everybody who heard this station.
-    pub fn who_hears_me(&mut self, ui: &mut Ui, config: &Config) {
+    pub fn who_hears_me(&mut self, ui: &mut Ui, config: &Config, text: &str) {
         let address = pages::who_hears(&config.call).filter(|_| is_whole_call(&config.call));
-        let r = ui.add_enabled(address.is_some(), Button::new(tr(format!("{}  Who hears me", icon::ARROW_SQUARE_OUT))));
+        let r = ui.add_enabled(address.is_some(), Button::new(tr(text)));
         let hint = "Opens the map of PSK Reporter in your browser, with every station that heard you in the last hour and told that website. It sees your call sign then.";
         if r.on_hover_text(tr(hint)).on_disabled_hover_text(tr("Fill in your call sign first")).clicked()
             && let Some(a) = address
@@ -317,9 +342,9 @@ impl Window {
         }
     }
 
-    fn switch(&mut self, ui: &mut Ui, s: &Station) {
+    fn switch(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
         let c = pal(ui.ctx());
-        if self.sending_unknown(ui, s).is_some() {
+        if self.sending_unknown(ui, s, config).is_some() {
             return;
         }
         let on = s.switch.is_on();
@@ -357,6 +382,7 @@ impl Window {
             if let Some(ms) = left {
                 small(ui, format!("Goes off in {}:{:02}. Any key or click keeps it on.", ms / 60_000, ms / 1000 % 60), ink);
             }
+            self.loudness(ui, s, config, on);
         });
     }
 
@@ -465,7 +491,6 @@ impl Window {
                 }
             }
             ui.add_space(6.0);
-            small(ui, "Your messages, in order. Click one to send it next.", c.muted);
             // Whoever called CQ sends other messages than whoever answered.
             let called = matches!(now, Step::Cq | Step::Report | Step::RogerBye);
             let steps = if called { [Step::Cq, Step::Report, Step::RogerBye] } else { [Step::Answer, Step::RReport, Step::Bye] };
@@ -486,7 +511,7 @@ impl Window {
                     let text = rich(text).font(font).color(if step == now { c.ink } else { c.muted });
                     let can = s.sequence.with().is_some() && step != now && !lost;
                     let r = ui.add(Label::new(text).truncate().sense(if can { egui::Sense::click() } else { egui::Sense::hover() }));
-                    if can && r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    if can && r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr("Click to send this message next.")).clicked() {
                         self.want(Act::Choose { step, at_once: false });
                     }
                 });
@@ -508,6 +533,9 @@ impl Window {
                 None => String::new(),
             };
             ui.add(Label::new(tr(text)).wrap());
+            if let Some(who) = s.next.as_ref().and_then(|n| n.heard().message.from().map(String::from)) {
+                small(ui, format!("After this contact {who} is answered."), c.muted);
+            }
             ui.add_space(4.0);
             if !on && !lost && !s.sequence.is_complete() && wide(ui, Kind::Air, ready && self.may_turn_on(), "Turn sending on".into(), "S") {
                 self.want(Act::Sending(true));

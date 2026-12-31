@@ -16,15 +16,17 @@ Geen radio bij de hand? Kies **Luister naar een voorbeeld** in het menu. Dan zie
 ## Het scherm
 
 - **Bovenaan:** de mode, de band, de tijd in UTC en een balk die in elke periode volloopt. Een periode van FT8 duurt 15 seconden, een van FT4 duurt 7,5. De andere modes zitten achter **Langzaam**.
-- **De waterval** laat de band zien. Elk signaal is een streep. Het rode teken is de plek waar jij zendt. Terwijl je zendt staat hij stil. In Instellingen, Uiterlijk kun je hem laten doorlopen.
+- **De waterval** laat de band zien. Elk signaal is een streep. Het rode teken is de plek waar jij zendt. Terwijl je zendt staat hij stil. In Instellingen, Uiterlijk kun je hem laten doorlopen. Sleep aan de greep eronder om hem hoger of lager te maken; dubbelklikken zet de gewone hoogte terug.
 - **De lijst** begint met **Alle berichten**: alles wat er gehoord is, met het nieuwste onderaan. Groen roept CQ, en oranje is voor jou. **Roept nu** toont alleen de stations die je kunt antwoorden. **Bij jou** toont wat er gezegd wordt op de plek waar je luistert. **Verbindingen** toont wie je gewerkt en geroepen hebt. In Instellingen, Uiterlijk kies je met welke lijst het programma begint.
-- **Rechts:** de schakelaar voor het zenden, en je verbinding. De grote knop is altijd het volgende wat je kunt doen.
-- **Rechtsonder:** of het geluid goed is en of de klok gelijk loopt.
+- **Rechts:** de schakelaar voor het zenden met het volume, en je verbinding. De grote knop is altijd het volgende wat je kunt doen.
+- **Voor jou**, onder je verbinding, bewaart elk bericht aan jou en elk bericht dat jij zond, met het nieuwste onderaan. Rood is wat jij zond, oranje is je verbinding, en blauw is een ander station dat je roept. Een klik op een regel kiest dat station. De regels blijven staan tot je op **Leeg** klikt of het programma sluit.
+- **Rechtsonder:** hoeveel de klok ernaast zit, en hoe hard het geluid van de radio is. Groen is goed. Is er iets mis, dan staat er wat.
+- **Groter of kleiner?** In Instellingen, Uiterlijk kies je Compact, Normaal, Groter of Grootst.
 
 ## Luisteren
 
 - Zet de radio op **USB** (of USB-data) en op de frequentie die bovenaan staat.
-- Zet het geluid van de radio harder of zachter tot er **Geluid is goed** staat.
+- Zet het geluid van de radio harder of zachter tot **Geluid** rechtsonder groen is, zoals Geluid -18 dB.
 - Berichten verschijnen aan het eind van elke periode. Na een minuut nog niets? Kijk onderaan bij "Als er iets misgaat".
 - **De lijst staat stil** zolang je er met de muis overheen beweegt, zodat je op het station klikt dat je bedoelt. Nieuwe berichten wachten, en komen zodra de muis weg is of stilligt.
 - **Een geluid als iemand je roept:** zet dat aan in Instellingen, Luisteren. Eerst staat het uit. Het gaat nooit naar het apparaat dat je voor zenden koos. Zit je radio op een andere manier aan deze pc? Kijk daar dan of het geluid niet naar de radio gaat.
@@ -38,6 +40,8 @@ Geen radio bij de hand? Kies **Luister naar een voorbeeld** in het menu. Dan zie
 3. Staat zenden uit, klik dan op **Zet zenden aan**. Het blok rechtsboven is rood zolang zenden aan staat.
 
 De rest gaat vanzelf: jouw rapport, hun rapport en de groet. De lijst rechts laat zien hoe ver je bent. Klik daar op een regel om dat bericht als volgende te zenden. **Stop na deze verbinding** zet het zenden uit als het klaar is, alleen deze keer.
+
+**Roept iemand anders je intussen?** Dat station staat blauw onder **Voor jou**. Klik daar op **Antwoord**, en het krijgt antwoord zodra je verbinding klaar is. Klik nog eens om dat terug te nemen.
 
 **Is de CQ niet voor jou?** Sommige stations vragen om een deel van de wereld, zoals CQ DX of CQ NA. Ben jij dat waarschijnlijk niet, dan vraagt het programma het eerst. Je kunt toch antwoorden. Bij CQ POTA of CQ SOTA vraagt het niets: daar mag iedereen op antwoorden. In Instellingen, Verbindingen kun je deze vraag uitzetten.
 

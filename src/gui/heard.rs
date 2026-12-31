@@ -199,7 +199,7 @@ fn period(ui: &Ui, rect: Rect, at: Ms, n: usize, sent: bool) {
 }
 
 /// A coloured row with a bar in front.
-fn tint(ui: &Ui, rect: Rect, color: Color32, strength: f32) {
+pub fn tint(ui: &Ui, rect: Rect, color: Color32, strength: f32) {
     let rect = rect.shrink2(vec2(0.0, 1.0));
     ui.painter().rect_filled(rect, 4.0, color.gamma_multiply(strength));
     ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(4.0, rect.height())), 2.0, color);

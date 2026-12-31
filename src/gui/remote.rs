@@ -97,6 +97,7 @@ impl Window {
         let began = Arc::ptr_eq(&self.engine, &self.own);
         self.engine = to;
         (self.selected, self.asking, self.before, self.newest, self.held, self.form) = (None, None, None, None, None, None);
+        (self.from_line, self.newest_line, self.pull) = (None, None, None);
         (self.extra, self.sure, self.draft.loaded) = (None, None, false);
         (self.fall, self.past) = Default::default();
         if began {
@@ -166,7 +167,7 @@ impl Window {
     }
 
     /// The switch for sending in words, while this PC steers and the station did not say yet how it is. None: it did.
-    pub fn sending_unknown(&mut self, ui: &mut Ui, s: &Station) -> Option<()> {
+    pub fn sending_unknown(&mut self, ui: &mut Ui, s: &Station, config: &Config) -> Option<()> {
         let c = pal(ui.ctx());
         let steer = self.steer.clone()?;
         let (name, stopping, lost) = (&steer.name, steer.stopping.sending, self.is_lost());
@@ -200,6 +201,7 @@ impl Window {
             if lost && was_on && !stopping && ui.button(tr("Turn off")).clicked() {
                 self.todo.push(Do::Act(Act::Sending(false)));
             }
+            self.loudness(ui, s, config, false);
         });
         Some(())
     }

@@ -11,6 +11,7 @@ use crate::contact::{Heard, News, Sequence, Step};
 use crate::country::Countries;
 use crate::decoder::tones_of;
 use crate::contest::{self, Activity, Score};
+use crate::for_you::{self, ForYou};
 use crate::fox::{self, APART_HZ, Fox, Plan};
 use crate::history::{Attempt, History, Said};
 use crate::log::{Entry, Log};
@@ -103,6 +104,8 @@ pub struct Station {
     /// The settings that it works with.
     pub set: Config,
     pub periods: VecDeque<Period>,
+    /// Every message to this station and from it. These stay when the periods go.
+    pub for_you: ForYou,
     pub waterfall: Waterfall,
     /// Loudest sample of about the last second, in dB below the most there can be.
     pub level_db: Option<f32>,
@@ -118,6 +121,8 @@ pub struct Station {
     pub proof: Option<(Ms, String, Option<bool>)>,
     /// What the station got for that, only while the program runs.
     proof_key: Option<String>,
+    /// The user wants to answer this one as soon as the contact of now is done.
+    pub next: Option<for_you::Said>,
     /// A text of the user, that goes out once instead of the next message.
     pub free: Option<String>,
     pub switch: Switch,
@@ -179,6 +184,7 @@ impl Station {
         let mut s = Station {
             set: c.clone(),
             periods: VecDeque::new(),
+            for_you: ForYou::default(),
             waterfall: Waterfall::default(),
             level_db: None,
             trouble: None,
@@ -188,6 +194,7 @@ impl Station {
             fox: Fox::default(),
             proof: None,
             proof_key: None,
+            next: None,
             free: None,
             switch: Switch::default(),
             leaving: false,
@@ -231,6 +238,7 @@ impl Station {
         let old = std::mem::replace(&mut self.set, c.clone());
         if (&old.call, old.here().get(..4)) != (&c.call, c.here().get(..4)) {
             self.sequence = Sequence::new(&c.call, c.here());
+            self.next = None;
             self.set_sending(false, 0);
         }
         // Another band or mode is another contact, and the log must not say the wrong one.
@@ -239,6 +247,7 @@ impl Station {
             let next = self.beacon_next && c.mode == Mode::Wspr;
             self.halt();
             self.beacon_next = next;
+            self.for_you.moved();
         }
         if old.rules.activity != c.rules.activity {
             self.proof = None;
@@ -389,6 +398,7 @@ impl Station {
     pub fn heard(&mut self, at: Ms, mut heard: Vec<Heard>, now: Ms) {
         self.leave_out(&mut heard);
         heard.iter_mut().for_each(|h| self.look_up(h));
+        self.for_the_user(at, &heard);
         if !self.recording {
             (self.decoded, self.open) = (Some(at), Some(at));
             self.who_calls(&heard, at);
@@ -446,6 +456,17 @@ impl Station {
         }
     }
 
+    /// An expedition has the list of its callers for this, and in WSPR nobody calls. A recording is of another time.
+    fn keeps_for_you(&self) -> bool {
+        !self.recording && !self.is_fox() && self.set.mode.has_contacts()
+    }
+
+    fn for_the_user(&mut self, at: Ms, heard: &[Heard]) {
+        if self.keeps_for_you() {
+            self.for_you.heard(at, heard);
+        }
+    }
+
     /// A Hound only wants to see the Fox, below the others.
     fn leave_out(&self, heard: &mut Vec<Heard>) {
         if self.sequence.is_hound() && !self.set.hear_hounds && !self.recording {
@@ -460,6 +481,7 @@ impl Station {
         let known: Vec<String> = self.period(at).heard.iter().map(|h| h.text.clone()).collect();
         let mut new: Vec<Heard> = heard.into_iter().filter(|h| !known.contains(&h.text)).collect();
         new.iter_mut().for_each(|h| self.look_up(h));
+        self.for_the_user(at, &new);
         self.events.push(Event::Heard { period: at, mode: self.set.mode, heard: new.clone(), recording: self.recording });
         let n = new.len();
         let all = &mut self.period(at).heard;
@@ -481,6 +503,7 @@ impl Station {
         if heard.is_empty() {
             return 0;
         }
+        self.for_the_user(at, &heard);
         if !self.recording && self.open == Some(at) {
             self.who_calls(&heard, at);
             self.they_said(&heard, at);
@@ -648,6 +671,7 @@ impl Station {
             self.set_sending(false, now);
             self.say(now, "Sending went off after this contact.");
         }
+        self.begin_next(now);
         if self.switch.left_alone(now) {
             self.set_sending(false, now);
             self.say(now, format!("Sending went off: nobody used the program for {} minutes.", self.alone_min()));
@@ -699,6 +723,32 @@ impl Station {
                 self.set_sending(false, now);
                 self.say(now, format!("Sending is off, because it failed: {e:#}."));
             }
+        }
+    }
+
+    /// The contact is done, and the user said who comes after it. That is nobody at the program now, so it does not
+    /// keep sending on.
+    fn begin_next(&mut self, now: Ms) {
+        if self.sequence.step().is_some() || self.recording {
+            return;
+        }
+        let Some(said) = self.next.take() else { return };
+        let h = said.heard();
+        let Some(who) = h.message.from().map(String::from) else { return };
+        // It may have called again, or gone further.
+        let said = self.for_you.newest_from(&who).filter(|s| s.at > said.at).cloned().unwrap_or(said);
+        if self.sequence.answer(&said.heard(), said.at) {
+            self.looked = None;
+            self.not_too_late(said.at, said.late, now);
+            self.say(now, format!("{who} called you during the last contact, and is answered now."));
+        }
+    }
+
+    /// An answer to something that was found late does not start late as well.
+    fn not_too_late(&mut self, at: Ms, late: bool, now: Ms) {
+        let (mode, period) = (self.set.mode, self.set.mode.period_of(now));
+        if late && at + mode.period_ms() == period && now > period + mode.starts_ms() {
+            self.hold = Some(period);
         }
     }
 
@@ -801,6 +851,9 @@ impl Station {
                 self.beacon_next = false;
                 self.period(period).sent.push(text.clone());
                 let hz = self.sent_hz.unwrap_or(self.set.send_hz);
+                if self.keeps_for_you() {
+                    self.for_you.sent(period, &text, hz);
+                }
                 self.events.push(Event::Sent { at: period, mode, hz, text });
             }
             What::Several(_, texts) => {
@@ -839,10 +892,7 @@ impl Station {
             return;
         }
         self.now_please(now);
-        let (mode, period) = (self.set.mode, self.set.mode.period_of(now));
-        if h.late && at + mode.period_ms() == period && now > period + mode.starts_ms() {
-            self.hold = Some(period);
-        }
+        self.not_too_late(at, h.late, now);
         if self.is_fox() {
             if let Some(from) = h.message.from() {
                 self.fox.pick(from, false);
@@ -851,8 +901,18 @@ impl Station {
         }
         if self.sequence.answer(h, at) {
             self.free = None;
+            self.next.take_if(|n| n.heard().message.from() == h.message.from());
         } else {
             self.say(now, "There is no call sign to answer in that message.");
+        }
+    }
+
+    /// Answers this station when the contact of now is done. The user can take that back with [`Self::next`].
+    pub fn answer_after_this(&mut self, said: for_you::Said, now: Ms) {
+        self.touched(now);
+        if let Some(who) = said.heard().message.from() {
+            self.say(now, format!("{who} is answered as soon as this contact is done."));
+            self.next = Some(said);
         }
     }
 
@@ -905,7 +965,7 @@ impl Station {
             return;
         }
         self.now_please(now);
-        self.free = None;
+        (self.free, self.next) = (None, None);
         if self.is_fox() {
             self.fox.on = !self.on_usual_place();
             if !self.fox.on {
@@ -968,7 +1028,7 @@ impl Station {
         self.sequence.stop();
         self.fox.stop();
         self.output.stop();
-        (self.free, self.on_air, self.off_at, self.morse_due, self.beacon_next) = (None, None, None, false, false);
+        (self.free, self.next, self.on_air, self.off_at, self.morse_due, self.beacon_next) = (None, None, None, None, false, false);
     }
 
     /// Stops the contact, and what goes out.
@@ -1097,6 +1157,7 @@ impl Station {
         (self.open, self.second) = (None, None);
         if recording {
             self.sequence.stop();
+            self.next = None;
         }
     }
 
@@ -1117,6 +1178,7 @@ mod tests {
     use super::*;
     use crate::decoder::Decode;
     use crate::config::{HIGHEST_BEACON_HZ as HIGHEST, LOWEST_BEACON_HZ as LOWEST};
+    use crate::mode::Wide;
     use crate::sending::ALONE_MS;
     use std::sync::{Arc, Mutex};
 
@@ -1248,6 +1310,134 @@ mod tests {
         s.call_cq(T + 60_000);
         (0..240).for_each(|i| s.tick(T + 60_000 + i * 250));
         assert!(!s.switch.is_on() && ear.0.lock().unwrap().is_empty());
+    }
+
+    /// What K1ABC says in the periods from T, with this station answering in between.
+    fn during_a_contact(s: &mut Station, others: &[&[&str]]) -> Ms {
+        s.clock.server_says(T, 0.0);
+        s.set_sending(true, T);
+        let mut at = T;
+        for (i, texts) in others.iter().enumerate() {
+            s.heard(at, texts.iter().map(|t| heard(t)).collect(), at + 14_300);
+            if i == 0 {
+                s.answer(at, &heard(texts[0]), at + 14_500);
+            }
+            at += PERIOD_MS;
+            (0..59).for_each(|t| s.tick(at + t * 250));
+            s.heard(at, vec![], at + 14_300);
+            at += PERIOD_MS;
+        }
+        at
+    }
+
+    fn for_the_user(s: &Station) -> Vec<(bool, String)> {
+        s.for_you.lines.iter().map(|l| (l.ours, l.said.text.clone())).collect()
+    }
+
+    #[test]
+    fn what_is_kept_for_the_user() {
+        let line = |ours, text: &str| (ours, text.to_string());
+        let (mut s, _) = station("PA0BWL");
+        let at = during_a_contact(&mut s, &[
+            &["CQ K1ABC FN42", "G4ABC W9XYZ -14"],
+            &["PA0BWL K1ABC -13", "PA0BWL JA1XYZ PM95", "W9XYZ G4ABC R-17"],
+            &["PA0BWL K1ABC RR73", "K1ABC GM4ABC IO85"],
+        ]);
+        let wanted = [
+            line(true, "K1ABC PA0BWL AA00"),
+            line(false, "PA0BWL K1ABC -13"),
+            line(false, "PA0BWL JA1XYZ PM95"),
+            line(true, "K1ABC PA0BWL R-09"),
+            line(false, "PA0BWL K1ABC RR73"),
+            line(true, "K1ABC PA0BWL 73"),
+        ];
+        // Not what others say to each other, and nothing twice when the period is looked at again.
+        assert_eq!(for_the_user(&s), wanted);
+        assert_eq!(s.for_you.lines[0].said.at, T + PERIOD_MS);
+        // The lines outlive the lists, another band and another mode.
+        s.erase();
+        s.follow(&Config { mode: Mode::Jt65(Wide::A), band: "40m".into(), dial: 7_076_000, ..s.set.clone() });
+        assert_eq!(for_the_user(&s), wanted);
+        let at = Mode::Jt65(Wide::A).period_of(at) + 60_000;
+        s.heard(at, vec![heard("PA0BWL G4ABC IO91")], at + 55_000);
+        assert_eq!(s.for_you.lines.len(), 7, "the slow modes with contacts are the same");
+
+        // WSPR has nobody who calls, an expedition has its own list of callers, and a recording is not of now.
+        let calls = |s: &mut Station| s.heard(at, vec![heard("PA0BWL K1ABC FN42")], at + 100);
+        s.follow(&Config { mode: Mode::Wspr, ..s.set.clone() });
+        calls(&mut s);
+        let mut fox = Config { mode: Mode::Ft8, dial: 14_095_000, ..s.set.clone() };
+        fox.rules.activity = Activity::Fox;
+        s.follow(&fox);
+        assert!(s.is_fox());
+        calls(&mut s);
+        fox.rules.activity = Activity::Normal;
+        s.follow(&fox);
+        s.recording = true;
+        calls(&mut s);
+        assert_eq!(s.for_you.lines.len(), 7);
+        s.recording = false;
+        // In contests, and on the side that calls the expedition, it works as always.
+        for activity in [Activity::Hound, Activity::WwDigi] {
+            fox.rules.activity = activity;
+            s.follow(&fox);
+            let was = s.for_you.lines.len();
+            let at = at + 30_000 * was as Ms;
+            s.heard(at, vec![heard("PA0BWL K1ABC FN42")], at + 14_000);
+            assert_eq!(s.for_you.lines.len(), was + 1, "{activity:?}");
+        }
+    }
+
+    #[test]
+    fn who_waits_is_answered_after_the_contact() {
+        let first: [&[&str]; 2] = [&["CQ K1ABC FN42"], &["PA0BWL K1ABC -13", "PA0BWL JA1XYZ PM95"]];
+        let said = |s: &Station| s.for_you.newest_from("JA1XYZ").unwrap().clone();
+        let contact = |s: &Station| s.sequence.with().map(|w| w.call.clone());
+        let sent = |ear: &Ear| ear.0.lock().unwrap().iter().map(|(_, t)| t.clone()).collect::<Vec<_>>();
+        // The rest of the contact with K1ABC, and what comes after it.
+        let rest = |s: &mut Station, from: Ms, texts: [&str; 3]| {
+            for (i, t) in texts.into_iter().enumerate() {
+                let at = from + 2 * i as Ms * PERIOD_MS;
+                s.heard(at, (!t.is_empty()).then(|| heard(t)).into_iter().collect(), at + 14_300);
+                (0..59).for_each(|t| s.tick(at + PERIOD_MS + t * 250));
+                s.heard(at + PERIOD_MS, vec![], at + PERIOD_MS + 14_300);
+            }
+        };
+
+        let (mut s, ear) = station("PA0BWL");
+        let at = during_a_contact(&mut s, &first);
+        let ja = said(&s);
+        s.answer_after_this(ja.clone(), at - 100);
+        assert_eq!(contact(&s).as_deref(), Some("K1ABC"), "first this one");
+        assert_eq!(s.note.as_ref().unwrap().1, "JA1XYZ is answered as soon as this contact is done.");
+        rest(&mut s, at, ["PA0BWL K1ABC RR73", "PA0BWL JA1XYZ PM95", ""]);
+        assert_eq!(sent(&ear)[..4], ["K1ABC PA0BWL AA00", "K1ABC PA0BWL R-09", "K1ABC PA0BWL 73", "JA1XYZ PA0BWL -09"]);
+        assert!(contact(&s).as_deref() == Some("JA1XYZ") && s.next.is_none() && s.log.entries.len() == 1);
+
+        // Taken back, or everything stopped: then nobody follows.
+        for stops in [true, false] {
+            let (mut s, ear) = station("PA0BWL");
+            let at = during_a_contact(&mut s, &first);
+            s.answer_after_this(ja.clone(), at - 100);
+            if stops { s.stop(at - 50) } else { s.next = None }
+            rest(&mut s, at, ["PA0BWL K1ABC RR73", "", ""]);
+            assert!(!sent(&ear).iter().any(|t| t.starts_with("JA1XYZ")) && s.next.is_none());
+        }
+
+        // With "Stop after this contact" sending goes off, and the next one is ready for when it goes on.
+        let (mut s, ear) = station("PA0BWL");
+        let at = during_a_contact(&mut s, &first);
+        s.answer_after_this(ja.clone(), at - 100);
+        s.last_one = true;
+        rest(&mut s, at, ["PA0BWL K1ABC RR73", "", ""]);
+        assert!(!s.switch.is_on() && !sent(&ear).iter().any(|t| t.starts_with("JA1XYZ")));
+
+        // Another band: that station is not there.
+        let (mut s, _) = station("PA0BWL");
+        let at = during_a_contact(&mut s, &first);
+        s.answer_after_this(ja, at - 100);
+        s.follow(&Config { band: "40m".into(), dial: 7_074_000, ..s.set.clone() });
+        assert!(s.next.is_none());
     }
 
     #[test]

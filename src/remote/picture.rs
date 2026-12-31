@@ -2,17 +2,17 @@
 //! it becomes the same screen again.
 
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::act;
-use crate::clock::Verdict;
 use crate::config::Config;
 use crate::contact::Heard;
 use crate::decoder::Decode;
+use crate::for_you;
 use crate::history::Attempt;
 use crate::log::Entry;
 use crate::mode::Mode;
@@ -64,6 +64,8 @@ fn hash(p: &Period) -> u64 {
 pub struct Sent {
     small: Pieces,
     periods: BTreeMap<Ms, u64>,
+    /// The lines that are for the user, by their numbers.
+    lines: BTreeSet<u64>,
     entries: Option<(usize, Option<Entry>)>,
     size: (usize, u64),
     tries: HashMap<i64, u64>,
@@ -97,18 +99,15 @@ impl Sent {
         for (k, v) in act::for_a_remote(c) {
             all.insert(format!("set {k}"), v);
         }
-        let fast = match s.clock.verdict(now) {
-            Verdict::Unknown => None,
-            Verdict::Good => Some(0.0),
-            Verdict::Off(fast) => Some(fast),
-        };
         let rest = [
             ("sequence", value(&s.sequence)),
             ("fox", value(&s.fox)),
             ("trouble", value(&s.trouble)),
             ("recording", value(&s.recording)),
-            ("clock", value(&fast)),
+            ("clock", value(&s.clock.fast(now))),
             ("proof", value(&s.proof)),
+            ("next", value(&s.next)),
+            ("waiting since", value(&s.for_you.since)),
             ("free", value(&s.free)),
             ("last one", value(&s.last_one)),
             ("beacon next", value(&s.beacon_next)),
@@ -149,6 +148,21 @@ impl Sent {
                 }
             }
         }
+        out
+    }
+
+    /// The lines that are for the user: the newest ones that are not there yet, at most so many, and which are gone.
+    pub fn for_you(&mut self, s: &Station, most: usize) -> Pieces {
+        let mut out = Pieces::new();
+        let there: BTreeSet<u64> = s.for_you.lines.iter().map(|l| l.number).collect();
+        for n in self.lines.difference(&there) {
+            out.insert(format!("{LINE}{n}"), Value::Null);
+        }
+        self.lines.retain(|n| there.contains(n));
+        for l in s.for_you.lines.iter().rev().filter(|l| !self.lines.contains(&l.number)).take(most) {
+            out.insert(format!("{LINE}{}", l.number), value(l));
+        }
+        self.lines.extend(out.values().filter_map(|v| v.get("number")?.as_u64()));
         out
     }
 
@@ -227,6 +241,7 @@ impl Sent {
 }
 
 const FEW: u64 = 60;
+const LINE: &str = "line ";
 
 /// The strength in 32 steps, which nobody can see from 256 in colours, and which is much smaller.
 fn rows<'a>(all: impl Iterator<Item = &'a Row>, older: bool) -> Option<Vec<u8>> {
@@ -281,6 +296,13 @@ pub fn show(s: &mut Station, pieces: Pieces) -> Got {
             got.settings.insert(k.into(), v);
             continue;
         }
+        if let Some(n) = k.strip_prefix(LINE).and_then(|n| n.parse::<u64>().ok()) {
+            s.for_you.lines.retain(|l| l.number != n);
+            if let Ok(l) = serde_json::from_value::<for_you::Line>(v) {
+                s.for_you.put(l);
+            }
+            continue;
+        }
         if let Ok(at) = k.parse::<Ms>() {
             let i = s.periods.partition_point(|p| p.at < at);
             if s.periods.get(i).is_some_and(|p| p.at == at) {
@@ -303,6 +325,8 @@ pub fn show(s: &mut Station, pieces: Pieces) -> Got {
             "recording" => put(&mut s.recording, v),
             "clock" => s.clock.station_says(serde_json::from_value(v).unwrap_or_default()),
             "proof" => put(&mut s.proof, v),
+            "next" => put(&mut s.next, v),
+            "waiting since" => put(&mut s.for_you.since, v),
             "free" => put(&mut s.free, v),
             "last one" => put(&mut s.last_one, v),
             "beacon next" => put(&mut s.beacon_next, v),

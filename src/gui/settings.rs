@@ -1390,9 +1390,12 @@ fn station_page(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     muted(ui, "HamQTH.com and QRZCQ.com show it without an account. QRZ.com may ask you to log in before it shows everything.");
 }
 
+/// How large everything is. The first one is new, and the second one stays what somebody begins with.
+pub const SIZES: [(f32, &str); 4] = [(0.84, "Compact"), (1.0, "Normal"), (1.15, "Larger"), (1.35, "Largest")];
+
 fn look(_: &mut Window, ui: &mut Ui, _: &Station, c: &mut Config) {
     choose(ui, &mut c.look, &[(Look::Windows, "Like Windows"), (Look::Light, "Light"), (Look::Dark, "Dark")]);
-    choose(ui, &mut c.size, &[(1.0, "Normal size"), (1.15, "Larger"), (1.35, "Largest")]);
+    choose(ui, &mut c.size, &SIZES);
 }
 
 /// Each language by its own name, so that somebody can always find their own.
