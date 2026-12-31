@@ -28,6 +28,9 @@ use crate::update::release::Version;
 const HERE_MS: u64 = 250;
 /// A stop is said so often until the station confirms it.
 const STOP_MS: u64 = 100;
+/// A command goes out again after about this, also when the line is slower. It is small and counts only once, and the
+/// station refuses one that comes too late.
+const AGAIN_MS: u64 = 800;
 /// Without a word of the station for so long there is no line.
 const LOST_MS: u64 = 3000;
 /// What is on the screen is older than this: the line is slow.
@@ -893,7 +896,7 @@ fn link(e: &Arc<Engine>, s: &mut State, socket: &UdpSocket, c: &Config, news: &m
                 send(&Said::Came { pipe: pipe as u8, turn, next, more }.bytes());
             }
         }
-        l.out.due(t, l.trip, |number, last, data| send(&wire::piece(0, turn, number, last, data)));
+        l.out.due(t, l.trip.min(AGAIN_MS), |number, last, data| send(&wire::piece(0, turn, number, last, data)));
     }
 }
 
