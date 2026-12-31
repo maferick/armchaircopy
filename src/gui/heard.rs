@@ -259,6 +259,7 @@ fn message(ui: &Ui, rect: Rect, h: &Heard, s: &Station, config: &Config, now: Op
     let size = config.text_size + 2.0;
     let font: FontId = if for_me || cq { strong(size) } else { body(size) };
     let text = p.layout_job(text_with_marks(&h.text, font, ink, now, config));
+    let end = rect.left() + TEXT + text.size().x;
     p.galley(pos2(rect.left() + TEXT, y - text.size().y / 2.0), text, ink);
     let known = h.message.from().is_some_and(|f| s.log.has(f, &config.band));
     let news = marked.map(|(k, _)| k.names().1).filter(|t| !t.is_empty());
@@ -271,7 +272,12 @@ fn message(ui: &Ui, rect: Rect, h: &Heard, s: &Station, config: &Config, now: Op
         _ => None,
     };
     if let Some((text, color)) = tag {
-        p.text(pos2(rect.right() - 10.0, y), Align2::RIGHT_CENTER, tr(text), body(13.0), color);
+        let text = p.layout_no_wrap(tr(text), body(13.0), color);
+        let left = rect.right() - 10.0 - text.size().x;
+        // The colour of the line says it too, so in a narrow list the message comes first.
+        if end + 8.0 <= left {
+            p.galley(pos2(left, y - text.size().y / 2.0), text, color);
+        }
     }
     // The country and the distance, where there is room.
     if rect.width() > 700.0 {

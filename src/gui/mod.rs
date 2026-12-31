@@ -5,6 +5,7 @@ mod contact;
 mod directed;
 mod emblem;
 mod files;
+mod fit;
 mod foot;
 mod for_you;
 mod guide;
@@ -51,6 +52,7 @@ use armchaircopy::station::Station;
 use armchaircopy::time::{self, Ms};
 use armchaircopy::update::HandOver;
 use armchaircopy::update::release::TRIAL;
+use fit::Top;
 use foot::Light;
 use settings::Page;
 use theme::*;
@@ -181,6 +183,21 @@ fn lamps(ui: &mut Ui, db: f32, n: i32) {
         let at = egui::Rect::from_min_size(rect.min + vec2(i as f32 * 7.0, 0.0), vec2(5.0, 12.0));
         ui.painter().rect_filled(at, 1.0, if i < lit { if i == n - 1 { AMBER } else { LAMP } } else { c.off });
     }
+}
+
+fn mhz(hz: u64) -> String {
+    let khz = format!("{:.4}", hz as f64 / 1e6);
+    khz.strip_suffix('0').unwrap_or(&khz).to_string()
+}
+
+fn dial_text(config: &Config, unit: bool) -> String {
+    format!("{}   {}{}", config.band, mhz(config.dial), if unit { " MHz" } else { "" })
+}
+
+/// Nearly nobody uses this mode on this frequency. An expedition is always somewhere else.
+fn on_an_unusual_place(config: &Config) -> bool {
+    let away = matches!(config.rules.activity, Activity::Hound | Activity::Fox);
+    !away && is_unusual(&config.places, config.mode, config.dial)
 }
 
 impl Window {
@@ -382,17 +399,46 @@ impl Window {
     fn header(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
         let c = pal(ui.ctx());
         let now = self.now();
+        let lost = self.is_lost();
+        let radio = self.engine.radio_view().filter(|_| !lost).map(|r| match (&r.trouble, &r.careful) {
+            (Some(_), _) => ("Radio does not answer", c.warn_text, r.trouble),
+            (None, Some(_)) => ("Look at the radio", c.warn_text, r.careful),
+            (None, None) => ("Radio linked", c.good_text, None),
+        });
+        let call = if config.call.is_empty() { "No call sign yet" } else { &config.call };
+        let copy = self.engine.copy_name();
+        let slow = if config.mode.is_slow() { config.mode.name() } else { "Slow" };
+        let dial = dial_text(config, true);
         ui.horizontal_centered(|ui| {
-            ui.label(rich(if config.call.is_empty() { "No call sign yet" } else { &config.call }).font(strong(24.0)));
-            if !self.special(ui, config) && !config.here().is_empty() {
+            let top = Top::new(ui, &fit::Texts {
+                call,
+                special: Some(config.rules.activity).filter(|a| *a != Activity::Normal).map(|a| a.name()),
+                locator: config.here(),
+                copy: &copy,
+                modes: Mode::QUICK.iter().map(|m| m.name()).chain([slow]).collect(),
+                dial: &dial,
+                warns: on_an_unusual_place(config),
+                radio: radio.as_ref().map(|r| r.0),
+            });
+            ui.spacing_mut().item_spacing.x = fit::between(&top);
+            ui.spacing_mut().button_padding.x = fit::padding(&top);
+            ui.label(rich(call).font(strong(24.0)));
+            if !self.special(ui, config) && top.locator && !config.here().is_empty() {
                 ui.label(rich(config.here()).font(body(16.0)).color(c.muted));
             }
-            let copy = self.engine.copy_name();
-            if !copy.is_empty() {
-                ui.label(rich(copy).font(strong(16.0)).color(c.warn_text)).on_hover_text(tr("The name of this copy of the program"));
+            if !copy.is_empty() && top.copy > 24.0 {
+                let hint = "The name of this copy of the program";
+                let shown = rich(&copy).font(strong(16.0)).color(c.warn_text);
+                if top.copy.is_finite() {
+                    ui.scope(|ui| {
+                        ui.set_max_width(top.copy);
+                        ui.add(Label::new(shown).truncate()).on_hover_text(tr(&copy)).on_hover_text(tr(hint));
+                    });
+                } else {
+                    ui.label(shown).on_hover_text(tr(hint));
+                }
             }
-            ui.add_space(8.0);
-            let lost = self.is_lost();
+            ui.add_space(fit::between(&top));
             ui.scope(|ui| {
                 if lost {
                     ui.disable();
@@ -410,43 +456,43 @@ impl Window {
                 if lost {
                     ui.disable();
                 }
-                self.dial(ui, config);
+                self.dial(ui, config, &top);
             });
-            if let Some(r) = self.engine.radio_view().filter(|_| !lost) {
-                let (text, color) = match (&r.trouble, &r.careful) {
-                    (Some(_), _) => ("Radio does not answer", c.warn_text),
-                    (None, Some(_)) => ("Look at the radio", c.warn_text),
-                    (None, None) => ("Radio linked", c.good_text),
-                };
-                let label = ui.label(rich(text).font(body(13.0)).color(color));
-                if let Some(why) = r.trouble.or(r.careful) {
+            if let Some((text, color, why)) = radio {
+                let shown = if top.radio { rich(text).font(body(13.0)) } else { RichText::new(icon::RADIO).font(body(18.0)) };
+                let mut label = ui.label(shown.color(color));
+                if !top.radio {
+                    label = label.on_hover_text(tr(text));
+                }
+                if let Some(why) = why {
                     label.on_hover_text(tr(why));
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 self.menu(ui, s, config);
-                for (view, text) in [(View::Settings, format!("{}  Settings", icon::GEAR)), (View::Log, format!("{}  Log", icon::NOTEBOOK))] {
-                    if ui.add(egui::Button::new(tr(text)).selected(self.view == view)).clicked() {
+                for (view, mark, name) in [(View::Settings, icon::GEAR, "Settings"), (View::Log, icon::NOTEBOOK, "Log")] {
+                    let text = if top.names { format!("{mark}  {name}") } else { mark.into() };
+                    let mut r = ui.add(egui::Button::new(tr(text)).selected(self.view == view));
+                    if !top.names {
+                        r = r.on_hover_text(tr(name));
+                    }
+                    if r.clicked() {
                         self.draft.loaded = false;
                         self.view = if self.view == view { View::Main } else { view };
                     }
                 }
-                ui.add_space(8.0);
-                self.period_clock(ui, s, now);
+                ui.add_space(fit::between(&top));
+                self.period_clock(ui, s, now, &top);
             });
         });
     }
 
     /// The band and the frequency.
-    fn dial(&mut self, ui: &mut Ui, config: &Config) {
+    fn dial(&mut self, ui: &mut Ui, config: &Config, top: &Top) {
         let c = pal(ui.ctx());
-        let mhz = |hz: u64| {
-            let khz = format!("{:.4}", hz as f64 / 1e6);
-            khz.strip_suffix('0').unwrap_or(&khz).to_string()
-        };
         let now = self.now();
         let mut chosen = None;
-        egui::ComboBox::from_id_salt("band").selected_text(tr(format!("{}   {} MHz", config.band, mhz(config.dial)))).width(148.0).height(480.0).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt("band").selected_text(tr(dial_text(config, top.mhz))).width(fit::dial_width(top)).height(480.0).show_ui(ui, |ui| {
             for p in places::of(&config.places, config.mode, config.region, now) {
                 let band = places::band_of(p.hz).unwrap_or("");
                 let note = if p.note.is_empty() { String::new() } else { format!("   {}", p.note) };
@@ -469,20 +515,25 @@ impl Window {
         if let Some(hz) = chosen {
             self.want(Act::Frequency(hz));
         }
-        // An expedition is always somewhere else.
-        let away = matches!(config.rules.activity, Activity::Hound | Activity::Fox);
-        if !away && is_unusual(&config.places, config.mode, config.dial) {
+        if on_an_unusual_place(config) {
             ui.label(RichText::new(icon::WARNING).font(body(18.0)).color(c.warn_text)).on_hover_text(tr(format!("Nearly nobody uses {} on this frequency.", config.mode.name())));
         }
     }
 
     /// The time in UTC, and how far the period is.
-    fn period_clock(&self, ui: &mut Ui, s: &Station, now: Ms) {
+    fn period_clock(&self, ui: &mut Ui, s: &Station, now: Ms, top: &Top) {
         let c = pal(ui.ctx());
-        ui.label(rich("UTC").font(body(13.0)).color(c.muted));
-        ui.add(Label::new(rich(time::hms(now)).font(strong(24.0))));
+        if top.utc {
+            ui.label(rich("UTC").font(body(13.0)).color(c.muted));
+        }
+        let clock = ui.add(Label::new(rich(time::hms(now)).font(strong(24.0))));
         let mode = s.set.mode;
-        let (rect, r) = ui.allocate_exact_size(vec2(110.0, 10.0), egui::Sense::hover());
+        let (rect, r) = if top.bar > 0.0 {
+            ui.allocate_exact_size(vec2(top.bar, 10.0), egui::Sense::hover())
+        } else {
+            let under = egui::Rect::from_min_size(clock.rect.left_bottom(), vec2(clock.rect.width(), 4.0));
+            (under, ui.interact(under.expand(3.0), ui.scope_id().with("period"), egui::Sense::hover()))
+        };
         r.on_hover_text(tr(format!("The period of {}. Messages appear at its end.", mode.period_text())));
         let p = ui.painter();
         p.rect_filled(rect, 5.0, c.off);
@@ -653,22 +704,36 @@ impl Window {
 
     /// Which list it is, and your place in the waterfall.
     fn above_the_list(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
-        ui.horizontal(|ui| {
-            let contacts = config.mode.has_contacts();
-            if !contacts {
-                ui.label(rich("Whom you hear").font(strong(17.0)));
-            }
-            for (list, text) in [(List::Callers, "Calling now"), (List::All, "All messages"), (List::Here, "Near you"), (List::Contacts, "Contacts")].into_iter().filter(|_| contacts) {
-                let text = rich(text).font(strong(17.0));
-                let r = ui.add(egui::Button::new(text).selected(self.list == list));
+        let contacts = config.mode.has_contacts();
+        let names = [(List::Callers, "Calling now"), (List::All, "All messages"), (List::Here, "Near you"), (List::Contacts, "Contacts")];
+        let fits = fit::lists(ui, &names.map(|n| n.1));
+        let (letters, pad, gap) = fit::LISTS[fits];
+        let buttons = |w: &mut Window, ui: &mut Ui| {
+            ui.spacing_mut().button_padding.x = pad;
+            ui.spacing_mut().item_spacing.x = gap;
+            for (list, text) in names {
+                let text = rich(text).font(strong(letters));
+                let r = ui.add(egui::Button::new(text).selected(w.list == list));
                 let r = match list {
                     List::Here => r.on_hover_text(tr("Messages at the place that you listen to, and everything of your contact")),
                     List::Contacts => r.on_hover_text(tr("Whom you worked and whom you called, and how it went")),
                     _ => r,
                 };
                 if r.clicked() {
-                    self.list = list;
+                    w.list = list;
                 }
+            }
+        };
+        let own_line = contacts && fits == fit::LISTS.len() - 1;
+        if own_line {
+            ui.horizontal(|ui| buttons(self, ui));
+        }
+        ui.horizontal(|ui| {
+            if !contacts {
+                ui.label(rich("Whom you hear").font(strong(17.0)));
+            }
+            if contacts && !own_line {
+                ui.scope(|ui| buttons(self, ui));
             }
             if self.list == List::All && contacts {
                 ticks(ui, |ui| ui.checkbox(&mut self.only_cq, tr("Only CQ")));
@@ -871,6 +936,7 @@ mod tests {
         window: Window,
         time: f64,
         step: f64,
+        width: f32,
         height: f32,
         size: f32,
         /// The texts on the last screen, and where they are.
@@ -880,7 +946,8 @@ mod tests {
     fn read(shape: &egui::Shape, clip: Rect, texts: &mut Vec<(String, Rect)>) {
         match shape {
             egui::Shape::Vec(all) => all.iter().for_each(|s| read(s, clip, texts)),
-            egui::Shape::Text(t) if clip.contains(t.visual_bounding_rect().center()) => texts.push((t.galley.text().into(), t.visual_bounding_rect())),
+            egui::Shape::Rect(r) if r.rect.height() == 10.0 && r.rect.width() > 30.0 => texts.push(("a bar".into(), r.rect)),
+            egui::Shape::Text(t) if clip.contains(t.visual_bounding_rect().center()) => texts.push((t.galley.text().into(), t.visual_bounding_rect().intersect(clip))),
             _ => (),
         }
     }
@@ -900,7 +967,7 @@ mod tests {
             engine.lock().history = Default::default();
             let mut window = Window::new(engine);
             window.welcome = false;
-            let mut h = Hands { ctx, window, time: 0.0, step: 0.1, height: 800.0, size: 1.0, texts: vec![] };
+            let mut h = Hands { ctx, window, time: 0.0, step: 0.1, width: 1240.0, height: 800.0, size: 1.0, texts: vec![] };
             (0..3).for_each(|_| h.frame(vec![]));
             h
         }
@@ -908,7 +975,7 @@ mod tests {
         fn frame(&mut self, events: Vec<Event>) {
             self.time += self.step;
             let input = RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1240.0, self.height) / self.size)),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(self.width, self.height) / self.size)),
                 time: Some(self.time),
                 focused: true,
                 events,
@@ -1407,6 +1474,92 @@ mod tests {
         h.frame(vec![]);
         slide(&mut h, "Loudness of the tone", 0.1);
         assert!(h.config().tuning_level() < 0.4 && h.config().level() == on_20);
+    }
+
+    #[test]
+    fn nothing_covers_something_else_in_any_size() {
+        let mut h = Hands::opens_with(List::All);
+        h.window.engine.lock().level_db = Some(-18.0);
+        h.window.engine.lock().clock.server_says(time::now(), 0.1);
+        hears(&h, 1, &["PA0BWL W9XYZ EN37"]);
+        let entry = |call: &str, sent: &str| armchaircopy::log::Entry { call: call.into(), grid: Some("EN37".into()), band: "20m".into(), mode: "FT8".into(), sent: sent.into(), received: "-13".into(), began: time::now(), ended: time::now(), ..Default::default() };
+        h.window.engine.lock().log = armchaircopy::log::Log::in_memory(vec![entry("KA1ABC", "-09"), entry("GM4ABC/P", "+12")]);
+        let mut wrong = in_every_size(&mut h);
+        h.window.view = View::Log;
+        wrong.extend(in_every_size(&mut h));
+        for (page, ..) in Page::ALL {
+            h.window.open_settings(page);
+            h.window.draft.pretend = Some(Default::default());
+            wrong.extend(in_every_size(&mut h).into_iter().map(|w| format!("{w} ({page:?})")));
+        }
+        h.window.view = View::Main;
+        // The longest words there are: everything wrong, and the station is another PC.
+        let m = steering(&mut h, Line::Good);
+        let steer = h.window.own.guest.steer().unwrap();
+        for trouble in [None, Some("no answer".to_string())] {
+            let radio = armchaircopy::radio::RadioView { trouble, ..Default::default() };
+            let around = armchaircopy::remote::picture::Around { radio: Some(radio), ..Default::default() };
+            h.window.own.guest.pretend(m.clone(), steer.clone(), around);
+            for (level, fast) in [(Some(0.0), Some(2.0)), (Some(-90.0), None), (None, None)] {
+                let mut s = m.lock();
+                (s.level_db, s.clock) = (level, Default::default());
+                if let Some(f) = fast {
+                    s.clock.server_says(time::now(), f);
+                }
+                s.note = Some((time::now(), "JA1XYZ called you during the last contact, and is answered now.".into()));
+                drop(s);
+                (0..2).for_each(|_| h.frame(vec![]));
+                wrong.extend(in_every_size(&mut h));
+            }
+        }
+        assert!(wrong.is_empty(), "{} times:\n{}", wrong.len(), wrong.join("\n"));
+    }
+
+    /// The texts that lie over each other in the bars at the top and the bottom, and above the list.
+    fn in_every_size(h: &mut Hands) -> Vec<String> {
+        let mut wrong = vec![];
+        let start = h.config();
+        for language in [armchaircopy::config::Language::English, armchaircopy::config::Language::Dutch] {
+            for (size, name) in settings::SIZES {
+                for (width, height) in [(960.0, 600.0), (1240.0, 800.0), (1920.0, 1040.0)] {
+                    for (mode, activity) in [(Mode::Ft8, Activity::Normal), (Mode::Ft8, Activity::Hound), (Mode::Ft8, Activity::Fox), (Mode::Ft8, Activity::FieldDay), (Mode::Jt65(Default::default()), Activity::Normal), (Mode::Wspr, Activity::Normal)] {
+                        for list in [List::All, List::Callers, List::Contacts] {
+                            let mut c = Config { language, size, mode, first_list: list, ..start.clone() };
+                            c.rules.activity = activity;
+                            // The longest one.
+                            c.set_dial(if mode == Mode::Wspr { 14_095_600 } else { start.dial });
+                            h.window.engine.pretend(c);
+                            h.window.engine.lock().follow(&h.window.engine.config());
+                            if activity == Activity::Fox {
+                                let calls = ["PA0BWL K1ABC FN42", "PA0BWL GM4ABC IO85", "PA0BWL JA1XYZ PM95"];
+                                let heard = calls.map(|t| Heard::new(armchaircopy::decoder::Decode { text: t.into(), dt: 0.1, hz: 1900.0, snr: -9.0 }));
+                                let s = &mut *h.window.engine.lock();
+                                s.fox.heard(&heard, Mode::Ft8.period_of(time::now()), &s.countries, |_| false);
+                                assert_eq!(s.fox.list().len(), 3);
+                            }
+                            h.ctx.set_zoom_factor(size);
+                            (h.size, h.width, h.height, h.window.list) = (size, width, height, list);
+                            (0..3).for_each(|_| h.frame(vec![Event::PointerMoved(pos2(5.0, 5.0))]));
+                            let texts: Vec<_> = h.texts.iter().filter(|(t, _)| !t.is_empty()).collect();
+                            for (i, (a, x)) in texts.iter().enumerate() {
+                                for (b, y) in &texts[i + 1..] {
+                                    // The full part of the bar lies on the bar.
+                                    if *a != *b && x.expand2(vec2(1.0, -2.0)).intersects(y.expand2(vec2(1.0, -2.0))) {
+                                        wrong.push(format!("{name} {width} {language:?} {mode:?} {activity:?} {list:?}: {a} {x:?} and {b} {y:?}"));
+                                    }
+                                }
+                                if x.right() > width / size {
+                                    wrong.push(format!("{name} {width} {language:?}: {a} goes off the screen"));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        words::speak(armchaircopy::config::Language::English);
+        h.window.engine.pretend(start);
+        wrong
     }
 
     #[test]

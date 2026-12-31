@@ -335,20 +335,29 @@ impl Window {
         });
         ui.add_space(4.0);
         let wanted: Vec<String> = self.draft.find.to_lowercase().split_whitespace().map(String::from).collect();
-        egui::Panel::left("pages").exact_size(182.0).resizable(false).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
+        // Without room for the names, the marks are enough.
+        let names = ui.available_width() > 480.0;
+        egui::Panel::left("pages").exact_size(if names { 182.0 } else { 52.0 }).resizable(false).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
             for (page, icon, name) in Page::ALL {
                 let on = self.page == page && wanted.is_empty();
-                let text = rich(format!("{icon}  {name}")).font(if on { strong(16.0) } else { body(16.0) });
-                let button = egui::Button::new(text).selected(on).frame(on).min_size(vec2(163.0, 32.0)).wrap_mode(egui::TextWrapMode::Extend).right_text("");
-                if ui.add(button).clicked() {
+                let text = if names { format!("{icon}  {name}") } else { icon.into() };
+                let text = rich(text).font(if on { strong(16.0) } else { body(16.0) });
+                let button = egui::Button::new(text).selected(on).frame(on).min_size(vec2(if names { 163.0 } else { 38.0 }, 32.0)).wrap_mode(egui::TextWrapMode::Extend).right_text("");
+                let mut r = ui.add(button);
+                if !names {
+                    r = r.on_hover_text(tr(name));
+                }
+                if r.clicked() {
                     self.page = page;
                     self.draft.find.clear();
                 }
             }
         });
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-            ScrollArea::vertical().id_salt(self.page as usize).auto_shrink(false).show(ui, |ui| {
-                ui.set_max_width(ui.available_width().min(620.0));
+            // What is too wide for a narrow window can be moved to the side.
+            let room = ui.available_width() - 12.0;
+            ScrollArea::both().id_salt(self.page as usize).auto_shrink(false).show(ui, |ui| {
+                ui.set_max_width(room.min(620.0));
                 let (mut found, mut left_out) = (false, false);
                 let mut groups: Vec<&Group> = GROUPS.iter().collect();
                 if config.remote.allow {

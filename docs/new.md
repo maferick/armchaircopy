@@ -25,7 +25,7 @@ is answered as soon as your contact is done. Without a contact it is answered at
 
 **The clock and the sound are numbers now**, at the bottom right, such as Clock +0.1 s and Sound -18 dB. Green is good.
 
-**A fourth size, Compact**, in Settings, Look: everything a little smaller, so [more fits on the screen](../screenshots/main-compact.png).
+**A fourth size, Compact**, in Settings, Look: everything a little smaller, so [more fits on the screen](../screenshots/main-compact.png). The larger sizes fit in a small window too: what matters least there becomes shorter or moves to a line of its own.
 
 ## Version 0.5.4
 

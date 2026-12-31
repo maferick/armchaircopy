@@ -318,6 +318,11 @@ impl Window {
         let mut rules = was.clone();
         field_line(ui, |ui| {
             let c = pal(ui.ctx());
+            // With a bar next to it there is a little less room.
+            if ui.available_width() < 300.0 {
+                ui.spacing_mut().item_spacing.x = 5.0;
+                ui.spacing_mut().button_padding.x = 6.0;
+            }
             let everybody = if rules.activity.cq().is_empty() || config.mode.is_slow() { "everybody" } else { rules.activity.cq() };
             ui.label(rich("CQ for").font(body(13.0)).color(c.muted));
             let shown = if rules.wanted.is_empty() { everybody } else { &rules.wanted }.to_string();

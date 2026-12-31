@@ -44,6 +44,7 @@ const WIDE: [(f32, Column); 7] = [
     (0.69, Column::How),
 ];
 const NARROW: [(f32, Column); 5] = [(0.045, Column::Day), (0.21, Column::Time), (0.34, Column::Station), (0.52, Column::Band), (0.62, Column::How)];
+const NARROWEST: [(f32, Column); 3] = [(0.065, Column::Day), (0.31, Column::Station), (0.53, Column::How)];
 
 impl Column {
     fn name(self) -> &'static str {
@@ -209,7 +210,11 @@ impl Window {
             });
             return;
         }
-        let columns: &[(f32, Column)] = if ui.available_width() > 700.0 { &WIDE } else { &NARROW };
+        let columns: &[(f32, Column)] = match ui.available_width() {
+            w if w > 700.0 => &WIDE,
+            w if w > 430.0 => &NARROW,
+            _ => &NARROWEST,
+        };
         let head = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover()).0;
         for (x, column) in columns {
             ui.painter().text(pos2(head.left() + x * head.width(), head.center().y), Align2::LEFT_CENTER, tr(column.name()), body(13.0), c.muted);

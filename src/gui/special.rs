@@ -1,6 +1,6 @@
 //! Everything for contests and expeditions: the settings, the panel and the list of the Fox, and how it goes.
 
-use eframe::egui::{self, Align, Align2, Button, DragValue, Label, Layout, ScrollArea, Sense, Ui, pos2, vec2};
+use eframe::egui::{self, Align, Button, DragValue, Label, Layout, ScrollArea, Sense, Ui, pos2, vec2};
 use egui_phosphor::regular as icon;
 
 use armchaircopy::config::{Config, PROOF_URL};
@@ -351,17 +351,24 @@ impl Window {
     pub fn fox_list(&mut self, ui: &mut Ui, s: &Station, config: &Config) {
         let c = pal(ui.ctx());
         let mut f = config.fox.clone();
+        let narrow = ui.available_width() < 480.0;
+        let calling = rich(format!("Calling now: {}", s.fox.calling())).font(body(13.0)).color(c.muted);
         field_line(ui, |ui| {
             let shown = Order::ALL.iter().find(|(o, _)| *o == f.order).map_or("", |(_, n)| n);
-            egui::ComboBox::from_id_salt("fox order").selected_text(tr(shown)).width(200.0).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("fox order").selected_text(tr(shown)).width(if narrow { 130.0 } else { 200.0 }).truncate().show_ui(ui, |ui| {
                 for (o, name) in Order::ALL {
                     ui.selectable_value(&mut f.order, o, tr(name));
                 }
             });
             ui.label(rich("Not stronger than").font(body(13.0)).color(c.muted));
             ui.add(DragValue::new(&mut f.most_db).range(-15..=30).suffix(tr(" dB")));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(rich(format!("Calling now: {}", s.fox.calling())).font(body(13.0)).color(c.muted)));
+            if !narrow {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(calling.clone()));
+            }
         });
+        if narrow {
+            ui.label(calling);
+        }
         if f != config.fox {
             self.change(move |c| c.fox = f);
         }
@@ -395,9 +402,14 @@ impl Window {
                 };
                 let country = s.countries.of(&h.call, false).map(|c| c.name.clone()).unwrap_or_default();
                 let waits = format!("since {}", &hms(h.since)[..5]);
-                let cells = [(0.02, h.call.clone(), strong(18.0), c.ink), (0.22, country, body(14.0), c.muted), (0.46, h.grid.clone().unwrap_or_default(), body(14.0), c.muted), (0.56, far, body(14.0), c.muted)];
-                for (x, text, font, color) in cells.into_iter().chain([(0.72, format!("{} dB", report(h.db)), strong(15.0), c.ink), (0.86, waits, body(13.0), c.muted)]) {
-                    p.text(pos2(rect.left() + x * rect.width(), rect.center().y), Align2::LEFT_CENTER, tr(text), font, color);
+                let db = format!("{} dB", report(h.db));
+                let grid = h.grid.clone().unwrap_or_default();
+                // Where each one starts, as part of the width. Without room, the country and the locator go.
+                let at = if narrow { [0.02, 1.0, 1.0, 0.33, 0.56, 0.76] } else { [0.02, 0.22, 0.46, 0.56, 0.72, 0.86] };
+                let cells = [(h.call.clone(), strong(18.0), c.ink), (country, body(14.0), c.muted), (grid, body(14.0), c.muted), (far, body(14.0), c.muted), (db, strong(15.0), c.ink), (waits, body(13.0), c.muted)];
+                for (k, (text, font, color)) in cells.into_iter().enumerate().filter(|(k, _)| at[*k] < 1.0) {
+                    let next = at[k + 1..].iter().find(|x| **x < 1.0).unwrap_or(&1.0);
+                    super::fit::cut(ui, pos2(rect.left() + at[k] * rect.width(), rect.center().y), (next - at[k]) * rect.width() - 6.0, &text, font, color);
                 }
                 if r.clicked() || r.secondary_clicked() {
                     let (call, first) = (h.call.clone(), r.secondary_clicked());
@@ -416,21 +428,32 @@ impl Window {
         }
         let k = s.score(self.now());
         card(ui, c.row, LAMP, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(rich(a.name()).font(strong(19.0)));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add_enabled(k.contacts > 0, Button::new(tr("Save the file for the makers..."))).clicked() {
-                        self.pick_file(Pick::SaveContest);
-                    }
-                    if ui.button(tr("New contest, and the form...")).clicked() {
-                        self.open_settings(Page::Special);
-                    }
+            const FILE: &str = "Save the file for the makers...";
+            const NEW: &str = "New contest, and the form...";
+            let button = |ui: &Ui, text| super::fit::text_width(ui, text, body(16.0)) + 40.0;
+            let beside = ui.available_width() > super::fit::text_width(ui, a.name(), strong(19.0)) + button(ui, FILE) + button(ui, NEW);
+            let mut buttons = |ui: &mut Ui| {
+                if ui.add_enabled(k.contacts > 0, Button::new(tr(FILE))).clicked() {
+                    self.pick_file(Pick::SaveContest);
+                }
+                if ui.button(tr(NEW)).clicked() {
+                    self.open_settings(Page::Special);
+                }
+            };
+            if beside {
+                ui.horizontal(|ui| {
+                    ui.label(rich(a.name()).font(strong(19.0)));
+                    ui.with_layout(Layout::right_to_left(Align::Center), buttons);
                 });
-            });
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 26.0;
+            } else {
+                ui.label(rich(a.name()).font(strong(19.0)));
+                ui.horizontal_wrapped(|ui| buttons(ui));
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = if ui.available_width() < 560.0 { 16.0 } else { 26.0 };
                 let mut one = |value: String, name: &str| {
-                    ui.vertical(|ui| {
+                    let wide = super::fit::text_width(ui, name, body(13.0)).max(super::fit::text_width(ui, &value, strong(24.0))) + 1.0;
+                    ui.allocate_ui_with_layout(vec2(wide, 43.0), Layout::top_down(Align::Min), |ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         ui.label(rich(value).font(strong(24.0)));
                         small(ui, name, c.muted);
